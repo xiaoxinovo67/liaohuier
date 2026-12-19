@@ -862,6 +862,7 @@
     if (key === 'friends') { showFriends(); return; }
     if (key === 'game') { setView('game'); }
   }
+  window.xyActivateMobileTab = activateMobileTab;
   if (mobileTabsEl) mobileTabsEl.addEventListener('click', (e) => {
     if (suppressMobileTabClick) { e.preventDefault(); e.stopPropagation(); return; }
     const tab = e.target.closest('[data-mtab]');

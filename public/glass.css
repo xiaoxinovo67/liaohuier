@@ -545,3 +545,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 /* 隐藏属性永远优先，避免 .app / .modal 的 display 覆盖 hidden */
 [hidden],.app[hidden],.view[hidden],.modal[hidden],.attach-panel[hidden]{display:none!important}
+
+
+/* ---------- LiquidGlass-Vue 真实折射玻璃导航（手机端） ---------- */
+.liquid-dock-mount{display:none}
+.liquid-dock-ready .mobile-tabs.dock{display:none!important}
+@media (max-width:860px){
+  .liquid-dock-ready .liquid-dock-mount{display:block}
+  .xy-liquid-dock-wrap{position:fixed; z-index:70; left:12px; right:12px; bottom:calc(10px + env(safe-area-inset-bottom,0px)); display:flex; justify-content:center; pointer-events:none}
+  .xy-liquid-dock-wrap .xy-glass-tabbar{pointer-events:auto; width:100%; max-width:410px; --bar-height:64px; --bar-color:#314c6a; --bar-active:#087CEB; --bar-highlight:rgba(8,124,235,.12); --bar-fallback:255 255 255}
+  [data-theme="peach"] .xy-liquid-dock-wrap .xy-glass-tabbar{--bar-color:#6e3a50; --bar-active:#E24C84; --bar-highlight:rgba(226,76,132,.12)}
+  .xy-tab-ico-wrap{position:relative; display:inline-flex; align-items:center; justify-content:center}
+  .xy-tab-ico{width:22px; height:22px; display:block; pointer-events:none}
+  .xy-tab-badge{position:absolute; top:-7px; right:-12px; min-width:16px; height:16px; padding:0 4px; border-radius:9px; background:#FF5B62; color:#fff; font-size:9.5px; font-style:normal; font-weight:700; line-height:16px; text-align:center; border:1.5px solid rgba(255,255,255,.92); box-shadow:0 2px 5px rgba(220,60,70,.28); pointer-events:none; z-index:2}
+}

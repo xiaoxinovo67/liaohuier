@@ -10,6 +10,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://liaohuier-production.up.railway.app; font-src 'self' data:; connect-src 'self' https://liaohuier-production.up.railway.app; media-src 'self' blob: https://liaohuier-production.up.railway.app; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="liquid-dock.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="glass.css">
 <link rel="stylesheet" href="wallpapers.css">
@@ -440,6 +441,9 @@
     <button class="mtab" type="button" data-mtab="me"><svg class="ico"><use href="#i-user"/></svg><span>我的</span></button>
   </nav>
 
+  <!-- LiquidGlass-Vue 真实折射液态玻璃导航（WebGL2；失败时回退到上面的 CSS 导航） -->
+  <div id="liquidDockMount" class="liquid-dock-mount"></div>
+
   <div class="scrim" id="scrim" hidden></div>
 </div>
 
@@ -618,5 +622,6 @@
 
 <script src="config.js"></script>
 <script src="app.js" defer></script>
+<script type="module" src="liquid-dock.js"></script>
 </body>
 </html>

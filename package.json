@@ -1,6 +1,6 @@
 {
   "name": "liaohuier-chat",
-  "version": "2.5.4",
+  "version": "2.5.5",
   "private": true,
   "description": "昕屿 · 双主题聊天室（v2.5 零依赖 Node 后端 + 漂流瓶/好友 + 本地音乐 + 管理后台 + 安卓客户端）",
   "main": "server.js",
