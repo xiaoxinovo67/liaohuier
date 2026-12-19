@@ -1,19 +1,26 @@
 /* ============================================================
-   聊会儿 · 前端逻辑（零框架，原生 JS）
+   聊会儿 · 前端逻辑 v2（零框架，原生 JS）
    ------------------------------------------------------------
    和 server.js 的约定：
-     GET  /api/bootstrap                    房间列表 + 在线成员
-     GET  /api/rooms/:id/messages?limit=300 某个房间最近的消息
-     POST /api/rooms/:id/messages           发消息
-     DELETE /api/messages/:id?clientId=     删自己的消息
-     POST /api/rooms                        新建房间
-     POST /api/me                           登记 / 修改昵称
-     POST /api/typing                       正在输入
-     GET  /api/events（SSE）                 实时收到：
-          presence / message / message:delete / room / typing
+     POST /api/auth/register                 注册（第一个账号自动成为管理员）
+     POST /api/auth/login                    登录
+     POST /api/auth/logout                   退出
+     GET  /api/auth/me                       当前登录用户
+     POST /api/auth/profile                  修改昵称
+     POST /api/auth/password                 修改密码
+     GET  /api/bootstrap                     房间列表 + 在线成员 + 公告设置
+     GET  /api/rooms/:id/messages?limit=300  某个房间最近的消息
+     POST /api/rooms/:id/messages            发消息
+     DELETE /api/messages/:id                删自己的消息
+     POST /api/rooms                         新建房间
+     POST /api/typing                        正在输入
+     GET  /api/events?token=（SSE）          实时事件
    ============================================================ */
 (() => {
   'use strict';
+
+  const API_BASE = String(window.LH_API_BASE || '').replace(/\/+$/, '');
+  const apiUrl = (path) => API_BASE + path;
 
   /* ================= 小工具 ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -24,13 +31,9 @@
 
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+    set(k, v) { try { localStorage.setItem(k, String(v)); } catch {} },
+    del(k) { try { localStorage.removeItem(k); } catch {} },
   };
-
-  function uuid() {
-    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch {}
-    return 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
-  }
 
   /** 建 DOM 元素：el('div', 'cls', { text:'x', dataset:{id:'1'}, 'aria-label':'y' }) */
   function el(tag, cls, attrs) {
@@ -99,17 +102,26 @@
     return (d.getMonth() + 1) + '/' + d.getDate();
   }
 
+  function fmtDateTime(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  const fmtUntil = (until) => until ? fmtDateTime(until) + ' 前' : '永久';
+
   /* ================= 状态 ================= */
   const state = {
-    clientId: (() => { let id = store.get('lh_client'); if (!id) { id = uuid(); store.set('lh_client', id); } return id; })(),
-    name: store.get('lh_name') || '',
+    token: store.get('lh_token') || '',
+    me: null,
+    settings: { announcement: '', allowRegister: true, readOnly: false },
     rooms: [],
     online: [],
     currentRoomId: null,
     messages: [],
     unread: {},
     replyTo: null,
-    typing: new Map(),     // clientId -> { clientId, name, roomId, until }
+    typing: new Map(),     // userId -> { userId, name, roomId, until }
     nearBottom: true,
     pendingNew: 0,
     connected: false,
@@ -119,28 +131,48 @@
   };
 
   async function api(path, opts = {}) {
-    const res = await fetch(path, {
-      method: opts.method || 'GET',
-      headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
-      cache: 'no-store',
-    });
+    const headers = {};
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (state.token) headers.Authorization = 'Bearer ' + state.token;
+    let res;
+    try {
+      res = await fetch(API_BASE + path, {
+        method: opts.method || 'GET',
+        headers: Object.keys(headers).length ? headers : undefined,
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        cache: 'no-store',
+      });
+    } catch {
+      const e = new Error('网络连接失败，请检查网络后再试');
+      e.network = true;
+      throw e;
+    }
     let data = null;
     try { data = await res.json(); } catch {}
     if (!res.ok || !data || data.ok === false) {
-      throw new Error((data && data.msg) || ('请求失败（' + res.status + '）'));
+      const err = new Error((data && data.msg) || ('请求失败（' + res.status + '）'));
+      err.code = data && data.code;
+      err.status = res.status;
+      err.data = data;
+      if (state.token && !opts.noAuthRedirect && (err.code === 'UNAUTH' || err.code === 'BANNED')) {
+        handleAuthLost(err);
+      }
+      throw err;
     }
     return data;
   }
 
   /* ================= 轻提示 ================= */
-  function toast(text) {
+  function toast(text, kind) {
     const box = $('#toasts');
+    if (!box) return;
     const t = el('div', 'toast');
-    t.appendChild(icon('i-check'));
+    const ic = icon(kind === 'warn' ? 'i-bell' : 'i-check');
+    if (kind === 'warn') ic.classList.add('is-warn');
+    t.appendChild(ic);
     t.appendChild(document.createTextNode(text));
     box.appendChild(t);
-    setTimeout(() => { t.classList.add('is-leaving'); setTimeout(() => t.remove(), 240); }, 2200);
+    setTimeout(() => { t.classList.add('is-leaving'); setTimeout(() => t.remove(), 240); }, 2600);
   }
 
   /* ================= 弹层 ================= */
@@ -154,41 +186,260 @@
   }
   function closeModal(m) { m.hidden = true; }
 
+  function closeAllModals() { for (const x of allModals) x.hidden = true; }
+
   document.addEventListener('click', (e) => {
     const closer = e.target.closest('[data-close]');
     if (closer) { const mm = closer.closest('.modal'); if (mm) closeModal(mm); }
   });
 
+  /* ================= 登录 / 注册 ================= */
+  const authView = $('#authView');
+  const bootScreen = $('#bootScreen');
+
+  function setAuthError(id, msg) {
+    const box = $(id);
+    if (!msg) { box.hidden = true; box.textContent = ''; return; }
+    box.textContent = msg;
+    box.hidden = false;
+  }
+
+  function switchAuthTab(tab) {
+    for (const b of $$('[data-auth-tab]')) {
+      const on = b.dataset.authTab === tab;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    $('#formLogin').hidden = tab !== 'login';
+    $('#formRegister').hidden = tab !== 'register';
+    setAuthError('#loginErr', '');
+    setAuthError('#regErr', '');
+    const focusSel = tab === 'login' ? '#loginUsername' : '#regNickname';
+    setTimeout(() => { const f = $(focusSel); if (f) f.focus(); }, 40);
+  }
+
+  function showAuth(message) {
+    if (state.es) { try { state.es.close(); } catch {} state.es = null; }
+    bootScreen.hidden = true;
+    $('#app').hidden = true;
+    authView.hidden = false;
+    document.body.classList.add('auth-mode');
+    closeDrawers();
+    closeAllModals();
+    switchAuthTab('login');
+    const last = store.get('lh_last_user');
+    if (last) $('#loginUsername').value = last;
+    if (message) setAuthError('#loginErr', message);
+  }
+
+  function hideAuth() {
+    authView.hidden = true;
+    document.body.classList.remove('auth-mode');
+  }
+
+  let authLostLock = false;
+  function handleAuthLost(err) {
+    if (authLostLock) return;
+    authLostLock = true;
+    setTimeout(() => { authLostLock = false; }, 600);
+    forceLogout(err && err.message ? err.message : '登录已失效，请重新登录');
+  }
+
+  function forceLogout(message) {
+    if (state.es) { try { state.es.close(); } catch {} state.es = null; }
+    state.token = '';
+    state.me = null;
+    state.connected = false;
+    state.booted = false;
+    state.rooms = [];
+    state.online = [];
+    state.messages = [];
+    state.currentRoomId = null;
+    state.replyTo = null;
+    state.typing.clear();
+    store.del('lh_token');
+    showAuth(message || '');
+    $('#app').hidden = true;
+  }
+
+  async function logout() {
+    if (state.es) { try { state.es.close(); } catch {} state.es = null; }
+    state.connected = false;
+    try { await api('/api/auth/logout', { method: 'POST', noAuthRedirect: true }); } catch {}
+    forceLogout();
+  }
+
+  /* ================= 启动后进入聊天 ================= */
+  async function enterApp(d) {
+    state.token = d.token;
+    store.set('lh_token', d.token);
+    store.set('lh_last_user', d.user.username);
+    state.me = d.user;
+    state.settings = d.settings || state.settings;
+    bootScreen.hidden = true;
+    hideAuth();
+    $('#app').hidden = false;
+    renderMe();
+    applySettings();
+    await startChat();
+  }
+
+  async function startChat() {
+    try {
+      const d = await api('/api/bootstrap');
+      if (d.user) state.me = d.user;
+      if (d.settings) state.settings = d.settings;
+      state.rooms = d.rooms || [];
+      state.online = d.online || [];
+    } catch (err) {
+      if (state.me) toast(err.message || '连不上服务器，正在重试…', 'warn');
+    }
+    renderMe();
+    applySettings();
+    renderRooms();
+    renderMembers();
+    const saved = store.get('lh_room');
+    const first = sortedRooms().find((r) => r.id === saved) || sortedRooms()[0] || null;
+    if (first) await openRoom(first.id);
+    connectSSE();
+    state.booted = true;
+    if (state.settings.announcement) {
+      toast('公告：' + state.settings.announcement.slice(0, 60), 'warn');
+    }
+  }
+
+  $$('[data-auth-tab]').forEach((b) => {
+    b.addEventListener('click', () => switchAuthTab(b.dataset.authTab));
+  });
+
+  $('#formLogin').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = $('#loginUsername').value.trim();
+    const password = $('#loginPassword').value;
+    if (!username || !password) { setAuthError('#loginErr', '请输入用户名和密码'); return; }
+    const btn = $('#btnLogin');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = '登录中…';
+    setAuthError('#loginErr', '');
+    try {
+      const d = await api('/api/auth/login', { method: 'POST', body: { username, password }, noAuthRedirect: true });
+      $('#loginPassword').value = '';
+      await enterApp(d);
+    } catch (err) {
+      setAuthError('#loginErr', err.message || '登录失败，请重试');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '登录';
+    }
+  });
+
+  $('#formRegister').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const nickname = $('#regNickname').value.trim().replace(/\s+/g, ' ');
+    const username = $('#regUsername').value.trim();
+    const password = $('#regPassword').value;
+    const password2 = $('#regPassword2').value;
+    if (!nickname) { setAuthError('#regErr', '请填写昵称'); return; }
+    if (!/^[A-Za-z0-9_\u4e00-\u9fa5]{2,20}$/.test(username)) { setAuthError('#regErr', '用户名需为 2–20 位中文、字母、数字或下划线'); return; }
+    if (password.length < 6) { setAuthError('#regErr', '密码至少 6 位'); return; }
+    if (password !== password2) { setAuthError('#regErr', '两次输入的密码不一样'); return; }
+    const btn = $('#btnRegister');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = '注册中…';
+    setAuthError('#regErr', '');
+    try {
+      const d = await api('/api/auth/register', { method: 'POST', body: { nickname, username, password }, noAuthRedirect: true });
+      $('#regPassword').value = '';
+      $('#regPassword2').value = '';
+      await enterApp(d);
+      if (d.firstAdmin) {
+        setTimeout(() => toast('你是第一位注册用户，已自动成为管理员'), 400);
+      } else {
+        setTimeout(() => toast('注册成功，欢迎加入聊会儿'), 400);
+      }
+    } catch (err) {
+      setAuthError('#regErr', err.message || '注册失败，请重试');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '注册并进入';
+    }
+  });
+
+  /* ================= 公告 / 禁言 / 全站只读 ================= */
+  function composerBlocked() {
+    if (!state.me) return true;
+    if (state.me.mute) return true;
+    if (state.settings.readOnly && state.me.role !== 'admin') return true;
+    return false;
+  }
+
+  function refreshComposerState() {
+    const blocked = composerBlocked();
+    input.disabled = blocked;
+    btnEmoji.disabled = blocked;
+    $('#composer').classList.toggle('is-blocked', blocked);
+    const room = state.rooms.find((r) => r.id === state.currentRoomId);
+    if (!state.me) input.placeholder = '请先登录';
+    else if (state.me.mute) input.placeholder = '你已被禁言，暂时不能发言';
+    else if (state.settings.readOnly && state.me.role !== 'admin') input.placeholder = '全站维护中，暂时不能发言';
+    else input.placeholder = '发消息到 #' + (room ? room.name : '房间');
+    updateSendState();
+  }
+
+  function applySettings() {
+    const ann = state.settings.announcement || '';
+    const ro = !!state.settings.readOnly;
+    const mute = state.me && state.me.mute;
+    $('#annBanner').hidden = !ann;
+    if (ann) $('#annText').textContent = ann;
+    $('#roBanner').hidden = !ro;
+    if (ro) {
+      $('#roText').textContent = (state.me && state.me.role === 'admin')
+        ? '全站只读已开启：普通用户暂时不能发言（管理员不受影响）'
+        : '全站维护中：暂时只能浏览，不能发言';
+    }
+    $('#muteBanner').hidden = !mute;
+    if (mute) {
+      $('#muteText').textContent = '你已被禁言：' + fmtUntil(mute.until) + (mute.reason ? ' · 原因：' + mute.reason : '');
+    }
+    $('#siteBanners').hidden = !ann && !ro && !mute;
+    refreshComposerState();
+  }
+
   /* ================= 自己（左下角） ================= */
   function renderMe() {
+    const name = state.me ? state.me.nickname : '未登录';
     const av = $('#meAvatar');
-    av.style.setProperty('--av', String(hueOf(state.name || '?')));
-    av.querySelector('.av-t').textContent = firstChar(state.name || '?');
-    $('#meName').textContent = state.name || '还没起名';
+    av.style.setProperty('--av', String(hueOf(name || '?')));
+    av.querySelector('.av-t').textContent = firstChar(name || '?');
+    $('#meName').textContent = name || '未登录';
     updateMeState();
   }
 
   function updateMeState() {
     const st = $('#meState');
     const txt = $('#meStateText');
-    if (!state.connected) { st.className = 'me-state is-wait'; txt.textContent = '重连中…'; }
-    else if (!state.name) { st.className = 'me-state is-wait'; txt.textContent = '等你起名'; }
-    else { st.className = 'me-state is-on'; txt.textContent = '在线'; }
+    if (!state.me) { st.className = 'me-state is-wait'; txt.textContent = '未登录'; }
+    else if (!state.connected) { st.className = 'me-state is-wait'; txt.textContent = '重连中…'; }
+    else { st.className = 'me-state is-on'; txt.textContent = state.me.role === 'admin' ? '在线 · 管理员' : '在线'; }
   }
 
-  /* ================= 昵称弹层 ================= */
-  let nameModalFirst = false;
-  function openNameModal(first) {
-    nameModalFirst = !!first;
-    $('#modalNameTitle').textContent = first ? '给自己起个名字' : '改个昵称';
-    $('#modalNameDesc').textContent = first
-      ? '它会显示在你的消息旁边，最多 16 个字，随时可以在左下角修改。'
-      : '改完立刻生效；以前发过的消息还是原来的名字。';
-    $('#btnNameSubmit').textContent = first ? '进入聊天室' : '保存';
-    const inp = $('#inputName');
-    inp.value = state.name || '';
+  /* ================= 个人资料 / 账号设置弹层 ================= */
+  function openProfileModal() {
+    if (!state.me) return;
+    $('#profileWho').textContent = '@' + state.me.username;
+    const role = $('#profileRole');
+    role.textContent = state.me.role === 'admin' ? '管理员' : '普通用户';
+    role.classList.toggle('is-admin', state.me.role === 'admin');
+    $('#btnAdminPanel').hidden = state.me.role !== 'admin';
+    $('#inputName').value = state.me.nickname || '';
     $('#nameErr').hidden = true;
-    inp.removeAttribute('aria-invalid');
+    $('#pwdErr').hidden = true;
+    $('#inputOldPwd').value = '';
+    $('#inputNewPwd').value = '';
+    $('#inputName').removeAttribute('aria-invalid');
     openModal(modalName, '#inputName');
   }
 
@@ -199,7 +450,7 @@
     $('#inputName').setAttribute('aria-invalid', 'true');
   }
 
-  $('#btnProfile').addEventListener('click', () => openNameModal(false));
+  $('#btnProfile').addEventListener('click', openProfileModal);
 
   const RANDOM_NAMES = ['南栀', '小满', '青柠', '阿澈', '木野', '晚风', '夏至', '北岛', '拾光', '林檎', '星河', '阿雾', '山茶', '知夏', '月见', '眠眠'];
   $('#btnRandomName').addEventListener('click', () => {
@@ -209,6 +460,7 @@
     $('#inputName').value = pick;
     $('#inputName').focus();
     $('#nameErr').hidden = true;
+    $('#inputName').removeAttribute('aria-invalid');
   });
 
   $('#formName').addEventListener('submit', async (e) => {
@@ -218,18 +470,50 @@
     const btn = $('#btnNameSubmit');
     btn.disabled = true;
     try {
-      await api('/api/me', { method: 'POST', body: { clientId: state.clientId, name } });
-      const first = !state.name;
-      state.name = name;
-      store.set('lh_name', name);
+      const d = await api('/api/auth/profile', { method: 'POST', body: { nickname: name } });
+      if (d.user) state.me = d.user;
       renderMe();
+      updateMeState();
       closeModal(modalName);
-      toast(first ? '欢迎，' + name : '昵称已更新');
+      toast('昵称已更新');
     } catch (err) {
       showNameErr(err.message || '没保存成功，再试一次');
     } finally {
       btn.disabled = false;
     }
+  });
+
+  $('#formPassword').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const oldPassword = $('#inputOldPwd').value;
+    const newPassword = $('#inputNewPwd').value;
+    const errEl = $('#pwdErr');
+    errEl.hidden = true;
+    if (!oldPassword || newPassword.length < 6) {
+      errEl.textContent = '请输入原密码，新密码至少 6 位。';
+      errEl.hidden = false;
+      return;
+    }
+    const btn = $('#btnChangePwd');
+    btn.disabled = true;
+    try {
+      await api('/api/auth/password', { method: 'POST', body: { oldPassword, newPassword } });
+      $('#inputOldPwd').value = '';
+      $('#inputNewPwd').value = '';
+      toast('密码已修改');
+      closeModal(modalName);
+    } catch (err) {
+      errEl.textContent = err.message || '修改失败，请重试';
+      errEl.hidden = false;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('#btnLogout').addEventListener('click', () => { closeModal(modalName); logout(); });
+  $('#btnAdminPanel').addEventListener('click', () => {
+    closeModal(modalName);
+    window.location.href = apiUrl('/admin');
   });
 
   /* ================= 房间列表 ================= */
@@ -282,6 +566,11 @@
 
   /* ================= 新建房间 ================= */
   $('#btnNewRoom').addEventListener('click', () => {
+    if (composerBlocked()) {
+      if (state.me && state.me.mute) toast('你已被禁言，暂时不能新建房间', 'warn');
+      else if (state.settings.readOnly) toast('全站维护中，暂时不能新建房间', 'warn');
+      return;
+    }
     $('#inputRoomName').value = '';
     $('#inputRoomTopic').value = '';
     $('#roomNameErr').hidden = true;
@@ -303,7 +592,7 @@
     const btn = $('#btnRoomSubmit');
     btn.disabled = true;
     try {
-      const d = await api('/api/rooms', { method: 'POST', body: { clientId: state.clientId, roomName, topic } });
+      const d = await api('/api/rooms', { method: 'POST', body: { roomName, topic } });
       if (!state.rooms.some((r) => r.id === d.room.id)) state.rooms.push(d.room);
       closeModal(modalRoom);
       await openRoom(d.room.id);
@@ -334,6 +623,10 @@
     return arr.length > n ? arr.slice(0, n).join('') + '…' : t;
   }
 
+  function isMine(m) {
+    return !!(state.me && m && m.userId && m.userId === state.me.id);
+  }
+
   function renderMessages(newId) {
     msgList.textContent = '';
 
@@ -351,8 +644,8 @@
         prevBody = null;
       }
 
-      const mine = m.clientId === state.clientId;
-      const key = m.clientId || ('name:' + m.name);
+      const mine = isMine(m);
+      const key = m.userId || m.clientId || ('name:' + m.name);
 
       // 同一个人 5 分钟以内连发 → 并进同一组（和示例页一样只有一条头像/名字行）
       if (key !== prevKey || m.ts - prevTs > 5 * 60 * 1000) {
@@ -404,7 +697,7 @@
 
   function renderTypingRows() {
     $$('.typing-row', msgList).forEach((n) => n.remove());
-    const typers = [...state.typing.values()].filter((t) => t.roomId === state.currentRoomId && t.clientId !== state.clientId && t.until > Date.now());
+    const typers = [...state.typing.values()].filter((t) => t.roomId === state.currentRoomId && (!state.me || t.userId !== state.me.id) && t.until > Date.now());
     if (!typers.length) return;
     const row = el('div', 'typing-row');
     row.appendChild(makeAvatar(typers[0].name, 'sm'));
@@ -448,7 +741,7 @@
 
   async function deleteMessage(m) {
     try {
-      await api('/api/messages/' + encodeURIComponent(m.id) + '?clientId=' + encodeURIComponent(state.clientId), { method: 'DELETE' });
+      await api('/api/messages/' + encodeURIComponent(m.id), { method: 'DELETE' });
       toast('已删除');
     } catch (err) {
       toast(err.message || '删除失败');
@@ -459,7 +752,7 @@
   function startReply(m) {
     state.replyTo = { id: m.id, name: m.name, text: m.text };
     updateReplyBar();
-    $('#input').focus();
+    if (!composerBlocked()) $('#input').focus();
   }
   function clearReply() { state.replyTo = null; updateReplyBar(); }
   function updateReplyBar() {
@@ -469,7 +762,7 @@
     $('#replyText').textContent = truncate(state.replyTo.text, 60);
     bar.hidden = false;
   }
-  $('#btnReplyClose').addEventListener('click', () => { clearReply(); $('#input').focus(); });
+  $('#btnReplyClose').addEventListener('click', () => { clearReply(); if (!composerBlocked()) $('#input').focus(); });
 
   /* ================= 滚动 / 新消息提示 ================= */
   function showJumpNew() {
@@ -503,19 +796,19 @@
     input.style.height = 'auto';
     if (input.value) input.style.height = Math.min(Math.max(input.scrollHeight, 44), 148) + 'px';
   }
-  function updateSendState() { btnSend.disabled = !input.value.trim(); }
+  function updateSendState() { btnSend.disabled = composerBlocked() || !input.value.trim(); }
 
   let lastTypingSent = 0, typingStopTimer = 0, typingIsOn = false;
 
   function onInputChanged() {
     autoGrow();
     updateSendState();
-    if (!state.name || !state.currentRoomId) return;
+    if (!state.me || !state.currentRoomId || composerBlocked()) return;
     const now = Date.now();
     if (now - lastTypingSent > 1500) {
       lastTypingSent = now;
       typingIsOn = true;
-      api('/api/typing', { method: 'POST', body: { clientId: state.clientId, name: state.name, roomId: state.currentRoomId, typing: true } }).catch(() => {});
+      api('/api/typing', { method: 'POST', body: { roomId: state.currentRoomId, typing: true }, noAuthRedirect: true }).catch(() => {});
     }
     clearTimeout(typingStopTimer);
     typingStopTimer = setTimeout(stopTypingNow, 2600);
@@ -527,7 +820,8 @@
     if (!typingIsOn) return;
     typingIsOn = false;
     lastTypingSent = 0;
-    api('/api/typing', { method: 'POST', body: { clientId: state.clientId, name: state.name, roomId: state.currentRoomId, typing: false } }).catch(() => {});
+    if (!state.me || !state.currentRoomId) return;
+    api('/api/typing', { method: 'POST', body: { roomId: state.currentRoomId, typing: false }, noAuthRedirect: true }).catch(() => {});
   }
 
   input.addEventListener('input', onInputChanged);
@@ -542,9 +836,13 @@
   btnSend.addEventListener('click', sendMessage);
 
   async function sendMessage() {
+    if (composerBlocked()) {
+      if (state.me && state.me.mute) toast('你已被禁言，暂时不能发言', 'warn');
+      else if (state.settings.readOnly) toast('全站维护中，暂时不能发言', 'warn');
+      return;
+    }
     const text = input.value.trim();
     if (!text || state.sending) return;
-    if (!state.name) { openNameModal(!state.name); return; }
     if (!state.currentRoomId) { toast('先选一个房间'); return; }
 
     state.sending = true;
@@ -561,9 +859,8 @@
     try {
       const d = await api('/api/rooms/' + encodeURIComponent(roomId) + '/messages', {
         method: 'POST',
-        body: { clientId: state.clientId, name: state.name, text, replyToId },
+        body: { text, replyToId },
       });
-      // 正常情况下 SSE 会把这条消息推回来；SSE 掉线时用接口返回值兜底
       if (!state.connected && d && d.message) {
         onMessageEvent({ roomId, message: d.message });
       }
@@ -571,7 +868,7 @@
       input.value = text;
       autoGrow();
       updateSendState();
-      toast(err.message || '发送失败，稍后再试');
+      toast(err.message || '发送失败，稍后再试', 'warn');
     } finally {
       state.sending = false;
       updateSendState();
@@ -583,7 +880,7 @@
     emojiPop.hidden = !show;
     btnEmoji.setAttribute('aria-expanded', show ? 'true' : 'false');
   }
-  btnEmoji.addEventListener('click', () => toggleEmoji(emojiPop.hidden));
+  btnEmoji.addEventListener('click', () => { if (!composerBlocked()) toggleEmoji(emojiPop.hidden); });
 
   emojiPop.addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -596,6 +893,7 @@
   });
 
   function insertAtCaret(str) {
+    if (composerBlocked()) return;
     const start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
     const end = typeof input.selectionEnd === 'number' ? input.selectionEnd : start;
     input.value = input.value.slice(0, start) + str + input.value.slice(end);
@@ -613,8 +911,8 @@
     for (const p of state.online.slice(0, 3)) box.appendChild(makeAvatar(p.name, 'xs'));
   }
 
-  function isTypingInRoom(clientId, roomId) {
-    const t = state.typing.get(clientId);
+  function isTypingInRoom(userId, roomId) {
+    const t = state.typing.get(userId);
     return !!(t && t.roomId === roomId && t.until > Date.now());
   }
 
@@ -622,15 +920,15 @@
     const list = $('#memberList');
     list.textContent = '';
     const online = state.online.filter((p) => p.name);
-    // 自己排到最后，别人在前
-    const sorted = [...online].sort((a, b) => (a.clientId === state.clientId ? 1 : 0) - (b.clientId === state.clientId ? 1 : 0));
+    const myId = state.me ? state.me.id : '';
+    const sorted = [...online].sort((a, b) => (a.id === myId ? 1 : 0) - (b.id === myId ? 1 : 0));
 
     for (const p of sorted) {
-      const typing = isTypingInRoom(p.clientId, state.currentRoomId);
+      const typing = isTypingInRoom(p.id, state.currentRoomId);
       const li = el('li', 'member' + (typing ? ' is-typing' : ''));
       li.appendChild(makeAvatar(p.name, 'sm'));
       const body = el('span', 'member-body');
-      body.appendChild(el('span', 'member-name', { text: p.name + (p.clientId === state.clientId ? '（你）' : '') }));
+      body.appendChild(el('span', 'member-name', { text: p.name + (p.id === myId ? '（你）' : '') + (p.role === 'admin' ? ' · 管理员' : '') }));
       const st = el('span', 'member-state');
       st.appendChild(el('i', 'dot'));
       st.appendChild(document.createTextNode(typing ? '正在输入…' : '在线'));
@@ -677,7 +975,7 @@
     const room = state.rooms.find((r) => r.id === id);
     $('#roomName').textContent = room ? room.name : '房间';
     $('#roomTopic').textContent = room ? (room.topic || '') : '';
-    input.placeholder = '发消息到 #' + (room ? room.name : '');
+    refreshComposerState();
     renderRooms();
     closeDrawers();
 
@@ -691,7 +989,7 @@
       renderMembers();
       requestAnimationFrame(() => { messagesEl.scrollTop = messagesEl.scrollHeight; state.nearBottom = true; });
     } catch (err) {
-      if (seq === roomSeq) toast(err.message || '加载消息失败');
+      if (seq === roomSeq && state.me) toast(err.message || '加载消息失败', 'warn');
     }
   }
 
@@ -704,9 +1002,12 @@
   }
 
   /* ================= SSE 实时事件 ================= */
+  let lastAuthCheck = 0;
+
   function connectSSE() {
     if (state.es) { try { state.es.close(); } catch {} }
-    const url = '/api/events?clientId=' + encodeURIComponent(state.clientId) + '&name=' + encodeURIComponent(state.name || '');
+    if (!state.token) return;
+    const url = apiUrl('/api/events?token=' + encodeURIComponent(state.token));
     const es = new EventSource(url);
     state.es = es;
 
@@ -719,6 +1020,20 @@
     es.onerror = () => {
       state.connected = false;
       updateMeState();
+      if (!state.token) return;
+      const now = Date.now();
+      if (now - lastAuthCheck > 8000) {
+        lastAuthCheck = now;
+        const tokenAt = state.token;
+        api('/api/auth/me', { noAuthRedirect: false }).then((d) => {
+          if (state.token === tokenAt && d.user) {
+            state.me = d.user;
+            state.settings = d.settings || state.settings;
+            renderMe();
+            applySettings();
+          }
+        }).catch(() => {});
+      }
     };
 
     es.addEventListener('presence', (e) => {
@@ -727,6 +1042,44 @@
         state.online = d.online || [];
         renderMembers();
       } catch {}
+    });
+
+    es.addEventListener('me:update', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        if (d.user) state.me = d.user;
+        if (d.settings) state.settings = d.settings;
+        renderMe();
+        applySettings();
+        renderMembers();
+      } catch {}
+    });
+
+    es.addEventListener('settings', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        if (d.settings) state.settings = d.settings;
+        applySettings();
+      } catch {}
+    });
+
+    es.addEventListener('toast', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        if (d.text) toast(d.text, 'warn');
+      } catch {}
+    });
+
+    es.addEventListener('banned', (e) => {
+      let msg = '账号已被封禁';
+      try { const d = JSON.parse(e.data); if (d.msg) msg = d.msg; } catch {}
+      forceLogout(msg);
+    });
+
+    es.addEventListener('kicked', (e) => {
+      let msg = '你已被强制下线，请重新登录';
+      try { const d = JSON.parse(e.data); if (d.reason) msg = d.reason; if (d.msg) msg = d.msg; } catch {}
+      forceLogout(msg);
     });
 
     es.addEventListener('message', (e) => {
@@ -754,15 +1107,66 @@
       } catch {}
     });
 
+    es.addEventListener('room:update', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        const r = d.room;
+        if (!r) return;
+        const i = state.rooms.findIndex((x) => x.id === r.id);
+        if (i >= 0) state.rooms[i] = r; else state.rooms.push(r);
+        if (state.currentRoomId === r.id) {
+          $('#roomName').textContent = r.name;
+          $('#roomTopic').textContent = r.topic || '';
+          refreshComposerState();
+        }
+        renderRooms();
+      } catch {}
+    });
+
+    es.addEventListener('room:delete', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        state.rooms = state.rooms.filter((r) => r.id !== d.roomId);
+        renderRooms();
+        if (state.currentRoomId === d.roomId) {
+          state.currentRoomId = null;
+          state.messages = [];
+          renderMessages();
+          const next = sortedRooms()[0];
+          if (next) { openRoom(next.id); toast('当前房间已被管理员删除，已切换到「' + next.name + '」', 'warn'); }
+          else { $('#roomName').textContent = '房间'; $('#roomTopic').textContent = ''; }
+        }
+      } catch {}
+    });
+
+    es.addEventListener('room:purged', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        if (d.room) {
+          const i = state.rooms.findIndex((x) => x.id === d.roomId);
+          if (i >= 0) state.rooms[i] = d.room;
+        } else {
+          const r = state.rooms.find((x) => x.id === d.roomId);
+          if (r) r.last = null;
+        }
+        if (state.currentRoomId === d.roomId) {
+          state.messages = [];
+          renderMessages();
+          requestAnimationFrame(() => { messagesEl.scrollTop = 0; });
+        }
+        renderRooms();
+      } catch {}
+    });
+
     es.addEventListener('typing', (e) => {
       try {
         const d = JSON.parse(e.data);
-        if (d.clientId === state.clientId) return;
+        if (!state.me || d.userId === state.me.id) return;
         if (d.typing && d.roomId) {
-          state.typing.set(d.clientId, { clientId: d.clientId, name: d.name || '有人', roomId: d.roomId, until: Date.now() + 4600 });
+          state.typing.set(d.userId, { userId: d.userId, name: d.name || '有人', roomId: d.roomId, until: Date.now() + 4600 });
           scheduleTypingPrune();
         } else {
-          state.typing.delete(d.clientId);
+          state.typing.delete(d.userId);
         }
         refreshTypingUI();
       } catch {}
@@ -774,13 +1178,13 @@
     if (!msg) return;
 
     const room = state.rooms.find((r) => r.id === d.roomId);
-    if (room) room.last = { name: msg.name, text: msg.text.slice(0, 80), ts: msg.ts };
+    if (room) room.last = { userId: msg.userId || '', name: msg.name, text: msg.text.slice(0, 80), ts: msg.ts };
 
-    // 这个人发消息了 → 不再显示“正在输入”
-    if (state.typing.delete(msg.clientId)) refreshTypingUI();
+    if (msg.userId && state.typing.delete(msg.userId)) refreshTypingUI();
 
     renderRooms();
 
+    const mine = isMine(msg);
     if (d.roomId === state.currentRoomId) {
       if (state.messages.some((m) => m.id === msg.id)) return;
       const wasNear = state.nearBottom;
@@ -788,13 +1192,13 @@
       if (state.messages.length > 500) state.messages.splice(0, state.messages.length - 500);
       renderMessages(msg.id);
 
-      if (msg.clientId === state.clientId || wasNear) {
+      if (mine || wasNear) {
         requestAnimationFrame(() => scrollToBottom(true));
       } else {
         state.pendingNew++;
         showJumpNew();
       }
-    } else if (msg.clientId !== state.clientId) {
+    } else if (!mine) {
       state.unread[d.roomId] = (state.unread[d.roomId] || 0) + 1;
       renderRooms();
     }
@@ -802,9 +1206,13 @@
 
   async function resync() {
     try {
-      const d = await api('/api/bootstrap?clientId=' + encodeURIComponent(state.clientId));
+      const d = await api('/api/bootstrap');
+      if (d.user) state.me = d.user;
+      if (d.settings) state.settings = d.settings;
       state.rooms = d.rooms || [];
       state.online = d.online || [];
+      renderMe();
+      applySettings();
       renderRooms();
       renderMembers();
       if (state.currentRoomId) {
@@ -913,7 +1321,7 @@
 
   /* ================= 全局键盘 ================= */
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (state.me) openSearch(); return; }
     if (e.key === 'Escape') {
       if (!emojiPop.hidden) { toggleEmoji(false); return; }
       const open = allModals.filter((m) => !m.hidden).pop();
@@ -927,25 +1335,33 @@
     renderMe();
     updateMeState();
 
-    try {
-      const d = await api('/api/bootstrap?clientId=' + encodeURIComponent(state.clientId));
-      state.rooms = d.rooms || [];
-      state.online = d.online || [];
-    } catch (err) {
-      toast('连不上服务器，正在重试…');
+    if (state.token) {
+      try {
+        const d = await api('/api/auth/me');
+        if (d && d.user) {
+          state.me = d.user;
+          state.settings = d.settings || state.settings;
+          bootScreen.hidden = true;
+          hideAuth();
+          $('#app').hidden = false;
+          renderMe();
+          applySettings();
+          await startChat();
+          return;
+        }
+      } catch (err) {
+        bootScreen.hidden = true;
+        if (err && err.network) {
+          showAuth('暂时连不上服务器，请检查网络后重试');
+          return;
+        }
+        if (authView.hidden === false) return; // api() 已经触发 forceLogout 并显示了提示
+        showAuth(err && err.message ? err.message : '登录已失效，请重新登录');
+        return;
+      }
     }
 
-    renderRooms();
-    renderMembers();
-
-    const saved = store.get('lh_room');
-    const first = sortedRooms().find((r) => r.id === saved) || sortedRooms()[0] || state.rooms[0] || null;
-    if (first) await openRoom(first.id);
-
-    connectSSE();
-    state.booted = true;
-
-    if (!state.name) openNameModal(true);
+    showAuth();
   }
 
   boot();
