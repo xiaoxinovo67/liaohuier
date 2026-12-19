@@ -3,14 +3,10 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-# 先拷基础文件，再解压 v2.5.0 发布包覆盖（发布包含最新 server.js / public）
+# 只拷运行需要的三个东西：清单、后端、前端
 COPY package.json ./
 COPY server.js ./
 COPY public ./public
-RUN wget -qO /tmp/site.tgz "https://aka.doubaocdn.com/s/0bDVqixrFX" \
- && echo "6a08fdccad647bdabd327bb93524c28866eb94428343bcde99cebb3bf3406bea  /tmp/site.tgz" | sha256sum -c - \
- && tar -xzf /tmp/site.tgz -C /app \
- && rm -f /tmp/site.tgz
 
 # 数据目录（聊天记录 db.json 存在这里）
 ENV PORT=3000 \
