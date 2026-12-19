@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#05070c">
+<title>聊会儿 · 管理后台</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M20 11.5a7.6 7.6 0 0 1-11.1 6.7L4.5 19.6l1.4-4.3A7.6 7.6 0 1 1 20 11.5z"/><circle cx="8.6" cy="11.5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="11.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.4" cy="11.5" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 19v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V19"/><circle cx="9" cy="7" r="3.2"/><path d="M22 19v-1.5a4 4 0 0 0-3-3.87M16.5 4.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11.5a7.6 7.6 0 0 1-11.1 6.7L4.5 19.6l1.4-4.3A7.6 7.6 0 1 1 20 11.5z"/></symbol>
+    <symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .32 1.77l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.6 1.6 0 0 0 15 19.4a1.6 1.6 0 0 0-.97 1.47V21a2 2 0 1 1-4 0v-.09A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.77.32l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.6 1.6 0 0 0 4.6 15a1.6 1.6 0 0 0-1.47-.97H3a2 2 0 1 1 0-4h.09A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.32-1.77l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.6 1.6 0 0 0 9 4.6a1.6 1.6 0 0 0 .97-1.47V3a2 2 0 1 1 4 0v.09A1.6 1.6 0 0 0 15 4.6a1.6 1.6 0 0 0 1.77-.32l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.6 1.6 0 0 0 19.4 9c.14.35.38.66.7.87.27.18.6.28.93.28H21a2 2 0 1 1 0 4h-.09a1.6 1.6 0 0 0-1.47.85z"/></symbol>
+    <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7M9 9h2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h12"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0 2 5"/><path d="M20 4v7h-7"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><path d="M15 8l4 4-4 4M19 12H9"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2"/><path d="M6.5 7l.8 12a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12M10 11v5.5M14 11v5.5"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9l5 6M21 9l-5 6"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 7-3 7-3 8h18c0-1-3-1-3-8"/><path d="M10 21h4"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  </defs>
+</svg>
+
+<div class="bg" aria-hidden="true">
+  <i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="blob b4"></i>
+  <div class="bg-grid"></div>
+  <div class="bg-vignette"></div>
+</div>
+
+<!-- 启动检查 -->
+<div class="boot-screen" id="bootScreen">
+  <div class="boot-inner">
+    <span class="boot-mark"><svg class="ico"><use href="#i-shield"/></svg></span>
+    <b>管理后台</b>
+    <span>正在验证管理员身份…</span>
+  </div>
+</div>
+
+<!-- 管理员登录 -->
+<div class="auth-wrap" id="adminAuth" hidden>
+  <form class="auth-card glass" id="adminLoginForm" novalidate>
+    <div class="brand-row">
+      <span class="brand-mark"><svg class="ico"><use href="#i-logo"/></svg></span>
+      <span class="brand-name">聊会儿</span>
+      <span class="brand-tag">管理后台</span>
+    </div>
+    <h1>管理员登录</h1>
+    <p class="auth-sub">用管理员账号登录，管理用户、消息、房间和全站设置。</p>
+    <div class="field">
+      <label for="admUser">用户名</label>
+      <input class="input" id="admUser" type="text" maxlength="20" autocomplete="username" autocapitalize="off" placeholder="输入管理员用户名">
+    </div>
+    <div class="field">
+      <label for="admPass">密码</label>
+      <input class="input" id="admPass" type="password" maxlength="128" autocomplete="current-password" placeholder="输入密码">
+    </div>
+    <p class="auth-error" id="admErr" hidden></p>
+    <button class="btn btn-primary auth-submit" id="admLoginBtn" type="submit">进入管理后台</button>
+    <p class="auth-foot"><a href="/">← 返回聊天室</a><span>·</span><span>仅管理员账号可进入</span></p>
+  </form>
+</div>
+
+<!-- 后台主体 -->
+<div class="shell" id="adminShell" hidden>
+  <aside class="sidebar" id="admSidebar">
+    <div class="side-head">
+      <div class="brand-row">
+        <span class="brand-mark"><svg class="ico"><use href="#i-logo"/></svg></span>
+        <span class="brand-name">聊会儿</span>
+        <span class="brand-tag">管理</span>
+      </div>
+      <button class="icon-btn only-mobile" type="button" id="btnCloseNav" aria-label="关闭菜单"><svg class="ico"><use href="#i-close"/></svg></button>
+    </div>
+
+    <nav class="nav" id="admNav" aria-label="后台导航">
+      <button class="nav-item is-active" type="button" data-view="overview"><svg class="ico"><use href="#i-grid"/></svg><span>概览</span></button>
+      <button class="nav-item" type="button" data-view="users"><svg class="ico"><use href="#i-users"/></svg><span>用户管理</span><em id="navUserBadge"></em></button>
+      <button class="nav-item" type="button" data-view="messages"><svg class="ico"><use href="#i-chat"/></svg><span>消息管理</span></button>
+      <button class="nav-item" type="button" data-view="rooms"><svg class="ico"><use href="#i-hash"/></svg><span>房间管理</span></button>
+      <button class="nav-item" type="button" data-view="settings"><svg class="ico"><use href="#i-settings"/></svg><span>公告与设置</span></button>
+      <button class="nav-item" type="button" data-view="audit"><svg class="ico"><use href="#i-log"/></svg><span>操作日志</span></button>
+    </nav>
+
+    <div class="side-foot">
+      <div class="admin-me">
+        <span class="avatar" id="admAvatar"><i>管</i></span>
+        <span class="admin-me-body"><b id="admName">管理员</b><small id="admWho">@admin</small></span>
+      </div>
+      <div class="side-actions">
+        <a class="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener">聊天室</a>
+        <button class="btn btn-ghost btn-sm" type="button" id="btnAdminLogout"><svg class="ico"><use href="#i-logout"/></svg>退出</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn only-mobile" type="button" id="btnOpenNav" aria-label="打开菜单"><svg class="ico"><use href="#i-menu"/></svg></button>
+      <div class="top-title">
+        <h2 id="viewTitle">概览</h2>
+        <p id="viewSub">服务器实时状态</p>
+      </div>
+      <div class="top-actions">
+        <span class="health" id="healthPill"><i></i><span>已连接</span></span>
+        <button class="btn btn-ghost btn-sm" type="button" id="btnRefresh"><svg class="ico"><use href="#i-refresh"/></svg>刷新</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- 概览 -->
+      <section class="view" id="view-overview">
+        <div class="stats-grid" id="statsGrid"></div>
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head"><h3>最近注册</h3><button class="link-btn" type="button" data-goto="users">全部用户 →</button></div>
+            <div id="recentUsers" class="mini-list"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>当前在线</h3><span class="panel-meta" id="onlineCount">0 人</span></div>
+            <div id="onlineList" class="mini-list"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>最近管理操作</h3><button class="link-btn" type="button" data-goto="audit">查看全部 →</button></div>
+          <div id="recentAudit" class="audit-list"></div>
+        </div>
+      </section>
+
+      <!-- 用户管理 -->
+      <section class="view" id="view-users" hidden>
+        <div class="toolbar">
+          <div class="search-box">
+            <svg class="ico"><use href="#i-search"/></svg>
+            <input id="userSearch" type="search" placeholder="搜索昵称 / 用户名 / ID" autocomplete="off">
+          </div>
+          <div class="segmented" id="userFilters">
+            <button type="button" class="is-active" data-filter="all">全部</button>
+            <button type="button" data-filter="online">在线</button>
+            <button type="button" data-filter="muted">禁言中</button>
+            <button type="button" data-filter="banned">封禁中</button>
+            <button type="button" data-filter="admin">管理员</button>
+          </div>
+          <button class="btn btn-primary btn-sm push-right" type="button" id="btnNewUser"><svg class="ico"><use href="#i-plus"/></svg>新建账号</button>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>用户列表</h3><span class="panel-meta" id="userTotal">0 人</span></div>
+          <div class="user-list" id="userList"></div>
+        </div>
+      </section>
+
+      <!-- 消息管理 -->
+      <section class="view" id="view-messages" hidden>
+        <div class="toolbar">
+          <div class="search-box">
+            <svg class="ico"><use href="#i-search"/></svg>
+            <input id="msgSearch" type="search" placeholder="搜索消息内容 / 发言人" autocomplete="off">
+          </div>
+          <select class="select" id="msgRoomFilter" aria-label="按房间筛选"><option value="">全部房间</option></select>
+          <button class="btn btn-ghost btn-sm" type="button" id="btnMsgFilter">筛选</button>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>消息列表</h3><span class="panel-meta" id="msgTotal">0 条</span></div>
+          <div class="msg-list" id="msgList"></div>
+        </div>
+      </section>
+
+      <!-- 房间管理 -->
+      <section class="view" id="view-rooms" hidden>
+        <div class="toolbar">
+          <div class="toolbar-title"><h3>全部房间</h3><p>改名、改话题、清空消息或删除房间</p></div>
+          <button class="btn btn-primary btn-sm push-right" type="button" id="btnNewRoom"><svg class="ico"><use href="#i-plus"/></svg>新建房间</button>
+        </div>
+        <div class="room-grid" id="roomGrid"></div>
+      </section>
+
+      <!-- 公告与设置 -->
+      <section class="view" id="view-settings" hidden>
+        <div class="panel settings-panel">
+          <div class="panel-head"><h3>全站设置</h3><span class="panel-meta">保存后立即推送到所有在线客户端</span></div>
+          <form id="settingsForm" novalidate>
+            <div class="field">
+              <label for="setAnn">全站公告</label>
+              <textarea class="input textarea" id="setAnn" maxlength="300" rows="4" placeholder="比如：欢迎来到聊会儿，友善聊天～（留空则不显示）"></textarea>
+              <span class="hint">最多 300 字，会显示在每个客户端聊天区顶部；保存后在线用户立刻看到。</span>
+            </div>
+            <div class="switch-row">
+              <div><b>开放新用户注册</b><p>关闭后，普通用户不能自行注册，只有管理员能新建账号；已登录用户不受影响。</p></div>
+              <label class="switch"><input type="checkbox" id="setReg"><span></span></label>
+            </div>
+            <div class="switch-row">
+              <div><b>全站只读（维护模式）</b><p>开启后普通用户只能浏览，不能发消息、不能新建房间；管理员不受影响。</p></div>
+              <label class="switch"><input type="checkbox" id="setRo"><span></span></label>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit" id="btnSaveSettings">保存设置</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- 操作日志 -->
+      <section class="view" id="view-audit" hidden>
+        <div class="panel">
+          <div class="panel-head"><h3>管理员操作日志</h3><span class="panel-meta" id="auditTotal">0 条</span></div>
+          <div class="audit-list" id="auditList"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="nav-scrim" id="navScrim" hidden></div>
+</div>
+
+<!-- 通用弹层 -->
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-scrim" data-modal-close></div>
+  <div class="modal-card">
+    <button class="icon-btn modal-close" type="button" data-modal-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div class="modal-head">
+      <h2 id="modalTitle">标题</h2>
+      <p id="modalDesc"></p>
+    </div>
+    <div id="modalBody"></div>
+    <p class="form-error" id="modalErr" hidden></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" type="button" data-modal-close>取消</button>
+      <button class="btn btn-primary" type="button" id="modalConfirm">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="/admin.js"></script>
+</body>
+</html>
