@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* ============================================================
-   聊会儿 · 服务端 v2.1（零依赖 Node，Node 18+；含安全加固）
+   昕屿 · 服务端 v2.5（零依赖 Node，Node 18+）
    ------------------------------------------------------------
    · 账号系统：注册 / 登录 / token 会话（scrypt 密码哈希）
    · 聊天室：房间、消息、在线状态、SSE 实时推送、输入中
@@ -27,15 +27,27 @@ const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '2.2.0';
+const VERSION = '2.5.0';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
 const MAX_ROOM_NAME = 20;
 const MAX_TOPIC = 40;
-const MAX_MSGS_PER_ROOM = 5000;
+const MAX_MSGS_PER_ROOM = 2000;
+const RETENTION_HOURS = Math.min(720, Math.max(1, Number(process.env.MESSAGE_RETENTION_HOURS) || 48));
+const MESSAGE_RETENTION_MS = RETENTION_HOURS * 3600 * 1000;
+const MAX_UPLOAD_IMAGE = 4 * 1024 * 1024;
+const MAX_UPLOAD_VIDEO = 10 * 1024 * 1024;
+const MAX_UPLOAD_AUDIO = 2 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = MAX_UPLOAD_VIDEO;
 const MAX_ANNOUNCEMENT = 300;
+const MAX_BOTTLE_TEXT = 300;
+const MAX_BOTTLE_REPLY = 200;
+const MAX_BOTTLES_PER_USER = 20;
+const MAX_BOTTLE_REPLIES = 60;
+const MAX_FRIEND_REQUESTS = 20;
 const SESSION_TTL = 30 * 24 * 60 * 60 * 1000; // 普通用户登录状态最多保持 30 天
 const USER_IDLE_MS = 14 * 24 * 60 * 60 * 1000; // 普通用户 14 天不用自动过期
 const ADMIN_SESSION_TTL = 7 * 24 * 60 * 60 * 1000; // 管理员登录状态最多 7 天
@@ -87,6 +99,9 @@ function makeFreshDb() {
     users: [],
     sessions: {},
     audit: [],
+    bottles: [],
+    friendRequests: [],
+    friendships: [],
     settings: { ...DEFAULT_SETTINGS },
   };
 }
@@ -100,6 +115,12 @@ function loadDb() {
     if (!Array.isArray(d.rooms)) d.rooms = [];
     if (!Array.isArray(d.messages)) d.messages = [];
     if (!Array.isArray(d.audit)) d.audit = [];
+    if (!Array.isArray(d.bottles)) d.bottles = [];
+    if (!Array.isArray(d.friendRequests)) d.friendRequests = [];
+    if (!Array.isArray(d.friendships)) d.friendships = [];
+    d.bottles = d.bottles.filter((b) => b && typeof b === 'object' && b.id && b.userId);
+    d.friendRequests = d.friendRequests.filter((r) => r && r.id && r.fromId && r.toId && r.status === 'pending');
+    d.friendships = d.friendships.filter((f) => f && f.a && f.b && f.a !== f.b);
     if (!d.sessions || typeof d.sessions !== 'object' || Array.isArray(d.sessions)) d.sessions = {};
     if (!d.settings || typeof d.settings !== 'object' || Array.isArray(d.settings)) d.settings = {};
     // 只保留已知设置项，避免数据文件里混入奇怪字段
@@ -121,6 +142,7 @@ function loadDb() {
 }
 
 const db = loadDb();
+try { fs.mkdirSync(UPLOAD_DIR, { recursive: true, mode: 0o700 }); } catch {}
 
 let saveTimer = 0;
 function writeDbFile() {
@@ -172,7 +194,7 @@ const COMMON_SEC_HEADERS = {
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-  'Permissions-Policy': 'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
+  'Permissions-Policy': 'accelerometer=(), camera=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(self), payment=(), usb=()',
   'X-Permitted-Cross-Domain-Policies': 'none',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Resource-Policy': 'same-origin',
@@ -335,6 +357,22 @@ function readBody(req) {
   });
 }
 
+function readRawBody(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const declared = Number(req.headers['content-length'] || 0);
+    if (declared > maxBytes) { req.resume(); return reject(httpErr(413, '文件太大啦')); }
+    let size = 0; let done = false; const chunks = [];
+    req.on('data', (c) => {
+      if (done) return;
+      size += c.length;
+      if (size > maxBytes) { done = true; chunks.length = 0; req.resume(); reject(httpErr(413, '文件太大啦')); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => { if (!done) { done = true; resolve(Buffer.concat(chunks)); } });
+    req.on('error', (e) => { if (!done) { done = true; reject(e); } });
+  });
+}
+
 function normalizeIp(raw) {
   let ip = String(raw || '').trim();
   if (ip.startsWith('[') && ip.includes(']')) ip = ip.slice(1, ip.indexOf(']'));
@@ -390,7 +428,7 @@ function roomPublic(room) {
   const last = roomLastMessage(room.id);
   return {
     id: room.id, name: room.name, topic: room.topic, createdAt: room.createdAt,
-    last: last ? { userId: last.userId || '', name: last.name, text: last.text.slice(0, 80), ts: last.ts } : null,
+    last: last ? { userId: last.userId || '', name: last.name, text: String(last.text || '[消息]').slice(0, 80), ts: last.ts } : null,
   };
 }
 
@@ -399,6 +437,127 @@ function publicMessage(m) {
   return {
     id: m.id, roomId: m.roomId, seq: m.seq, userId: m.userId,
     name: m.name, text: m.text, ts: m.ts, replyTo: m.replyTo || null,
+    kind: m.kind || 'text', media: m.media || null,
+  };
+}
+
+/* ---------------- 媒体上传 / 保留策略 ---------------- */
+const UPLOAD_MIME = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+  mp4: 'video/mp4', webm: 'video/webm',
+  m4a: 'audio/mp4', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav',
+};
+const UPLOAD_EXT_BY_MIME = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+  'video/mp4': 'mp4', 'video/webm': 'webm',
+  'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/webm': 'webm',
+};
+const MEDIA_NAME_RE = /^[iva]_[a-f0-9]{24}\.[a-z0-9]{2,5}$/;
+function uploadKindFromName(name) {
+  if (!MEDIA_NAME_RE.test(name)) return '';
+  return name[0] === 'i' ? 'image' : name[0] === 'v' ? 'video' : 'audio';
+}
+function uploadMimeFromName(name) {
+  const ext = path.extname(name).slice(1).toLowerCase();
+  if (name[0] === 'a' && ext === 'mp4') return 'audio/mp4';
+  if (name[0] === 'a' && ext === 'webm') return 'audio/webm';
+  if (name[0] === 'v' && ext === 'webm') return 'video/webm';
+  if (name[0] === 'i' && ext === 'jpg') return 'image/jpeg';
+  return UPLOAD_MIME[ext] || 'application/octet-stream';
+}
+function sniffUpload(buf, baseMime) {
+  if (!buf || buf.length < 4) return false;
+  const ascii = (a, b) => buf.slice(a, b).toString('latin1');
+  if (baseMime === 'image/jpeg') return buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF;
+  if (baseMime === 'image/png') return buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]));
+  if (baseMime === 'image/webp') return ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP';
+  if (baseMime === 'video/mp4' || baseMime === 'audio/mp4') return buf.length >= 12 && ascii(4, 8) === 'ftyp';
+  if (baseMime === 'video/webm' || baseMime === 'audio/webm') return buf[0] === 0x1A && buf[1] === 0x45 && buf[2] === 0xDF && buf[3] === 0xA3;
+  if (baseMime === 'audio/ogg') return ascii(0, 4) === 'OggS';
+  if (baseMime === 'audio/wav') return ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE';
+  if (baseMime === 'audio/mpeg') return ascii(0, 3) === 'ID3' || (buf[0] === 0xFF && (buf[1] & 0xE0) === 0xE0);
+  return false;
+}
+function mediaFileByName(name) {
+  if (!MEDIA_NAME_RE.test(name)) return '';
+  return path.join(UPLOAD_DIR, name);
+}
+function removeMediaByName(name) {
+  const fp = mediaFileByName(name);
+  if (!fp) return false;
+  if (db.messages.some((m) => m.media && m.media.url === '/media/' + name)) return false;
+  try { fs.unlinkSync(fp); return true; } catch { return false; }
+}
+function cleanupMediaFromMessages(removed) {
+  let files = 0;
+  for (const m of removed) {
+    if (!m || !m.media || !m.media.url) continue;
+    const name = String(m.media.url).replace(/^\/media\//, '');
+    if (removeMediaByName(name)) files++;
+  }
+  return files;
+}
+function cleanupOrphanUploads(maxAgeMs = MESSAGE_RETENTION_MS) {
+  let files = 0;
+  const now = Date.now();
+  let names = [];
+  try { names = fs.readdirSync(UPLOAD_DIR); } catch { return 0; }
+  for (const name of names) {
+    if (!MEDIA_NAME_RE.test(name)) continue;
+    if (db.messages.some((m) => m.media && m.media.url === '/media/' + name)) continue;
+    const fp = path.join(UPLOAD_DIR, name);
+    try {
+      const st = fs.statSync(fp);
+      if (now - st.mtimeMs >= maxAgeMs) { fs.unlinkSync(fp); files++; }
+    } catch {}
+  }
+  return files;
+}
+function purgeOldMessages(cutoffTs, opts = {}) {
+  const roomId = opts.roomId || null;
+  const removed = db.messages.filter((m) => (!roomId || m.roomId === roomId) && (Number(m.ts) || 0) < cutoffTs);
+  if (!removed.length) return { removed: 0, files: 0 };
+  const ids = new Set(removed.map((m) => m.id));
+  db.messages = db.messages.filter((m) => !ids.has(m.id));
+  const files = cleanupMediaFromMessages(removed);
+  saveDbNow();
+  if (opts.broadcast !== false) broadcast('messages:bulk-delete', { ids: [...ids], roomId });
+  return { removed: removed.length, files };
+}
+function runRetentionCleanup() {
+  const res = purgeOldMessages(Date.now() - MESSAGE_RETENTION_MS, { broadcast: true });
+  const orphan = cleanupOrphanUploads(MESSAGE_RETENTION_MS);
+  if (res.removed || res.files || orphan) console.log(`[retention] 清理 ${res.removed} 条超过 ${RETENTION_HOURS} 小时的消息，删除 ${res.files + orphan} 个媒体文件`);
+  return { ...res, orphan };
+}
+
+function areFriends(a, b) {
+  if (!a || !b || a === b) return false;
+  return db.friendships.some((f) => (f.a === a && f.b === b) || (f.a === b && f.b === a));
+}
+
+function friendUserView(u, viewerId) {
+  return {
+    id: u.id,
+    name: u.nickname || u.username,
+    online: isUserOnline(u.id),
+    banned: !!u.ban,
+    friend: areFriends(viewerId, u.id),
+  };
+}
+
+function publicBottle(b, viewerId) {
+  const replies = (Array.isArray(b.replies) ? b.replies : []).slice(-30).map((r) => ({
+    id: r.id, userId: r.userId, name: r.name, text: r.text, ts: r.ts, mine: r.userId === viewerId,
+  }));
+  return {
+    id: b.id,
+    text: b.text,
+    ts: b.ts,
+    mine: b.userId === viewerId,
+    author: { id: b.userId, name: b.name },
+    replies,
+    replyCount: Array.isArray(b.replies) ? b.replies.length : 0,
   };
 }
 
@@ -737,6 +896,7 @@ const apiHits = new Map();       // ip -> [ts]        全站 API 兜底限流
 const loginIpHits = new Map();   // ip -> [ts]        登录 IP 限流
 const registerHits = new Map();  // ip -> [ts]        注册 IP 限流
 const loginFails = new Map();    // 用户名小写 -> { count, firstAt, lockedUntil }  失败锁定
+const uploadHits = new Map();    // userId -> [ts]    上传限流
 
 const hitApiLimit = (ip) => hitWindow(apiHits, ip, GENERAL_WINDOW, GENERAL_MAX);
 const hitRegisterLimit = (ip) => hitWindow(registerHits, ip, REGISTER_WINDOW, REGISTER_MAX);
@@ -776,7 +936,7 @@ setInterval(() => {
     const keep = arr.filter((t) => now - t < 10000);
     if (keep.length) buckets.set(k, keep); else buckets.delete(k);
   }
-  for (const [map, win] of [[apiHits, GENERAL_WINDOW], [loginIpHits, LOGIN_IP_WINDOW], [registerHits, REGISTER_WINDOW]]) {
+  for (const [map, win] of [[apiHits, GENERAL_WINDOW], [loginIpHits, LOGIN_IP_WINDOW], [registerHits, REGISTER_WINDOW], [uploadHits, 10 * 60 * 1000]]) {
     for (const [k, arr] of map) {
       const keep = arr.filter((t) => now - t < win);
       if (keep.length) map.set(k, keep); else map.delete(k);
@@ -1005,7 +1165,7 @@ async function handleApi(req, res, url) {
 
   /* ================= 公共 ================= */
   if (m === 'GET' && p === '/api/health') {
-    return sendJson(res, 200, { ok: true, version: VERSION, at: Date.now() });
+    return sendJson(res, 200, { ok: true, at: Date.now() });
   }
 
   /* ================= 账号 ================= */
@@ -1173,6 +1333,35 @@ async function handleApi(req, res, url) {
       user: publicUser(a.user),
       settings: publicSettings(),
       serverTime: Date.now(),
+      version: VERSION,
+      retentionHours: RETENTION_HOURS,
+    });
+  }
+
+  // 媒体上传：直接收原始二进制（body = 文件），登录后才可以传
+  if (m === 'POST' && p === '/api/upload') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    if (db.settings.readOnly && a.user.role !== 'admin') { req.resume(); return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能发送图片或视频' }); }
+    if (a.user.mute) { req.resume(); return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能发送图片、视频或语音' }); }
+    if (hitWindow(uploadHits, a.user.id, 10 * 60 * 1000, 60)) { req.resume(); return sendJson(res, 429, { ok: false, msg: '上传太频繁了，歇一会儿再试' }); }
+    const baseMime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    const ext = UPLOAD_EXT_BY_MIME[baseMime];
+    if (!ext) { req.resume(); return sendJson(res, 415, { ok: false, msg: '不支持这种文件，只能发 JPG/PNG/WebP 图片、MP4/WebM 视频或常见音频' }); }
+    const isImage = baseMime.startsWith('image/');
+    const isVideo = baseMime.startsWith('video/');
+    const maxBytes = isImage ? MAX_UPLOAD_IMAGE : isVideo ? MAX_UPLOAD_VIDEO : MAX_UPLOAD_AUDIO;
+    const buf = await readRawBody(req, maxBytes);
+    if (!buf.length) return sendJson(res, 400, { ok: false, msg: '文件是空的' });
+    if (!sniffUpload(buf, baseMime)) { req.resume(); return sendJson(res, 415, { ok: false, msg: '文件格式不对或已经损坏' }); }
+    const kindChar = isImage ? 'i' : isVideo ? 'v' : 'a';
+    const name = kindChar + '_' + crypto.randomBytes(12).toString('hex') + '.' + ext;
+    try { fs.writeFileSync(path.join(UPLOAD_DIR, name), buf, { mode: 0o600 }); }
+    catch { return sendJson(res, 500, { ok: false, msg: '保存文件失败，请稍后再试' }); }
+    return sendJson(res, 200, {
+      ok: true, mediaId: name, url: '/media/' + name,
+      kind: isImage ? 'image' : isVideo ? 'video' : 'audio',
+      mime: baseMime, size: buf.length,
     });
   }
 
@@ -1275,15 +1464,31 @@ async function handleApi(req, res, url) {
         });
       }
       const b = await readBody(req);
-      const text = clean(b.text, MAX_TEXT + 1);
-      if (!text) return sendJson(res, 400, { ok: false, msg: '消息不能为空' });
-      if (text.length > MAX_TEXT) return sendJson(res, 400, { ok: false, msg: `消息太长啦（最多 ${MAX_TEXT} 字）` });
+      const rawText = clean(b.text, MAX_TEXT + 1);
+      let media = null;
+      if (b.mediaId) {
+        const name = String(b.mediaId || '');
+        const kind = uploadKindFromName(name);
+        const fp = mediaFileByName(name);
+        if (!kind || !fp) return sendJson(res, 400, { ok: false, msg: '无效的媒体文件' });
+        let st;
+        try { st = fs.statSync(fp); } catch { return sendJson(res, 400, { ok: false, msg: '媒体文件已过期或不存在，请重新发送' }); }
+        if (!st.isFile() || st.size <= 0) return sendJson(res, 400, { ok: false, msg: '媒体文件不可用' });
+        const num = (v, max) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(max, Math.round(n * 10) / 10)) : 0; };
+        media = {
+          url: '/media/' + name, mime: uploadMimeFromName(name), size: st.size, kind,
+          width: num(b.width, 10000), height: num(b.height, 10000), duration: num(b.duration, 600),
+        };
+      }
+      if (!media && !rawText) return sendJson(res, 400, { ok: false, msg: '消息不能为空' });
+      if (rawText.length > MAX_TEXT) return sendJson(res, 400, { ok: false, msg: `消息太长啦（最多 ${MAX_TEXT} 字）` });
+      const text = rawText || (media.kind === 'image' ? '[图片]' : media.kind === 'video' ? '[视频]' : '[语音]');
       if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '发得太快啦，歇两秒再发' });
 
       let replyTo = null;
       if (b.replyToId) {
         const src = db.messages.find((x) => x.id === b.replyToId && x.roomId === room.id);
-        if (src) replyTo = { id: src.id, name: src.name, text: src.text.slice(0, 80) };
+        if (src) replyTo = { id: src.id, name: src.name, text: String(src.text || '[消息]').slice(0, 80) };
       }
 
       const msg = {
@@ -1296,13 +1501,17 @@ async function handleApi(req, res, url) {
         text,
         ts: Date.now(),
         replyTo,
+        kind: media ? media.kind : 'text',
+        media,
       };
       db.messages.push(msg);
 
       const roomMsgs = db.messages.filter((x) => x.roomId === room.id);
       if (roomMsgs.length > MAX_MSGS_PER_ROOM) {
-        const drop = new Set(roomMsgs.slice(0, roomMsgs.length - MAX_MSGS_PER_ROOM).map((x) => x.id));
+        const dropped = roomMsgs.slice(0, roomMsgs.length - MAX_MSGS_PER_ROOM);
+        const drop = new Set(dropped.map((x) => x.id));
         db.messages = db.messages.filter((x) => !drop.has(x.id));
+        cleanupMediaFromMessages(dropped);
       }
       saveDb();
 
@@ -1329,9 +1538,10 @@ async function handleApi(req, res, url) {
     const isAdmin = a.user.role === 'admin';
     if (msg.userId !== a.user.id && !isAdmin) return sendJson(res, 403, { ok: false, msg: '只能删除自己的消息' });
     db.messages.splice(idx, 1);
+    cleanupMediaFromMessages([msg]);
     saveDb();
     if (isAdmin && msg.userId !== a.user.id) {
-      addAudit(a.user, 'message.delete', 'message', msg.id, msg.name, '删除消息：' + msg.text.slice(0, 80));
+      addAudit(a.user, 'message.delete', 'message', msg.id, msg.name, '删除消息：' + String(msg.text || '').slice(0, 80));
       saveDb();
     }
     broadcast('message:delete', { roomId: msg.roomId, id: msg.id });
@@ -1365,6 +1575,184 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true });
   }
 
+  /* ================= 漂流瓶 ================= */
+  if (m === 'GET' && p === '/api/bottles/mine') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const mine = db.bottles.filter((b) => b.userId === a.user.id).sort((x, y) => y.ts - x.ts);
+    return sendJson(res, 200, { ok: true, bottles: mine.map((b) => publicBottle(b, a.user.id)) });
+  }
+
+  if (m === 'GET' && p === '/api/bottles/pick') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const exclude = clean(url.searchParams.get('exclude') || '', 40);
+    let pool = db.bottles.filter((b) => {
+      if (b.userId === a.user.id) return false;
+      const author = findUserById(b.userId);
+      return !author || !author.ban;
+    });
+    if (exclude) {
+      const narrowed = pool.filter((b) => b.id !== exclude);
+      if (narrowed.length) pool = narrowed;
+    }
+    if (!pool.length) return sendJson(res, 200, { ok: true, bottle: null });
+    const b = pool[crypto.randomInt(pool.length)];
+    return sendJson(res, 200, { ok: true, bottle: publicBottle(b, a.user.id) });
+  }
+
+  if (m === 'POST' && p === '/api/bottles') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    if (db.settings.readOnly && a.user.role !== 'admin') return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能扔漂流瓶' });
+    if (a.user.mute) return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能扔漂流瓶', mute: a.user.mute });
+    if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '发得太快啦，歇两秒再扔' });
+    const b = await readBody(req);
+    const text = clean(b.text, MAX_BOTTLE_TEXT + 1);
+    if (!text) return sendJson(res, 400, { ok: false, msg: '漂流瓶里总得写点什么' });
+    if (text.length > MAX_BOTTLE_TEXT) return sendJson(res, 400, { ok: false, msg: `漂流瓶最多 ${MAX_BOTTLE_TEXT} 字` });
+    const mineCount = db.bottles.filter((x) => x.userId === a.user.id).length;
+    if (mineCount >= MAX_BOTTLES_PER_USER) return sendJson(res, 400, { ok: false, msg: `最多同时保留 ${MAX_BOTTLES_PER_USER} 个漂流瓶，先删掉旧的吧` });
+    const bottle = { id: rid('b'), userId: a.user.id, name: a.user.nickname || a.user.username, text, ts: Date.now(), replies: [] };
+    db.bottles.push(bottle);
+    if (db.bottles.length > 1000) db.bottles = db.bottles.slice(-1000);
+    saveDb();
+    return sendJson(res, 200, { ok: true, bottle: publicBottle(bottle, a.user.id) });
+  }
+
+  let bm = p.match(/^\/api\/bottles\/([A-Za-z0-9_\-]+)$/);
+  if (bm && m === 'DELETE') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const idx = db.bottles.findIndex((x) => x.id === bm[1]);
+    if (idx < 0) return sendJson(res, 404, { ok: false, msg: '漂流瓶已经不在了' });
+    const bottle = db.bottles[idx];
+    const isAdmin = a.user.role === 'admin';
+    if (bottle.userId !== a.user.id && !isAdmin) return sendJson(res, 403, { ok: false, msg: '只能删自己的漂流瓶' });
+    db.bottles.splice(idx, 1);
+    if (isAdmin && bottle.userId !== a.user.id) addAudit(a.user, 'bottle.delete', 'bottle', bottle.id, bottle.name, '删除漂流瓶：' + bottle.text.slice(0, 80));
+    saveDb();
+    return sendJson(res, 200, { ok: true });
+  }
+
+  bm = p.match(/^\/api\/bottles\/([A-Za-z0-9_\-]+)\/replies$/);
+  if (bm && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    if (db.settings.readOnly && a.user.role !== 'admin') return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能回复' });
+    if (a.user.mute) return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能回复漂流瓶', mute: a.user.mute });
+    if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '回得太快啦，歇两秒再回' });
+    const bottle = db.bottles.find((x) => x.id === bm[1]);
+    if (!bottle) return sendJson(res, 404, { ok: false, msg: '漂流瓶已经被浪冲走了' });
+    if (!Array.isArray(bottle.replies)) bottle.replies = [];
+    if (bottle.replies.length >= MAX_BOTTLE_REPLIES) return sendJson(res, 400, { ok: false, msg: '这个漂流瓶的回复已经满了，换个瓶子吧' });
+    if (bottle.replies.filter((r) => r.userId === a.user.id).length >= 8) return sendJson(res, 429, { ok: false, msg: '你已经回了 8 条，等对方加你好友再聊吧' });
+    const b = await readBody(req);
+    const text = clean(b.text, MAX_BOTTLE_REPLY + 1);
+    if (!text) return sendJson(res, 400, { ok: false, msg: '回复不能为空' });
+    if (text.length > MAX_BOTTLE_REPLY) return sendJson(res, 400, { ok: false, msg: `单条回复最多 ${MAX_BOTTLE_REPLY} 字` });
+    const reply = { id: rid('br'), userId: a.user.id, name: a.user.nickname || a.user.username, text, ts: Date.now() };
+    bottle.replies.push(reply);
+    saveDb();
+    if (bottle.userId !== a.user.id) sendToUser(bottle.userId, 'bottle:update', { bottleId: bottle.id });
+    return sendJson(res, 200, { ok: true, reply, bottle: publicBottle(bottle, a.user.id) });
+  }
+
+  /* ================= 好友 ================= */
+  if (m === 'GET' && p === '/api/friends') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const friends = db.friendships
+      .filter((f) => f.a === a.user.id || f.b === a.user.id)
+      .map((f) => findUserById(f.a === a.user.id ? f.b : f.a))
+      .filter((u) => u && !u.ban)
+      .map((u) => friendUserView(u, a.user.id));
+    const incoming = db.friendRequests
+      .filter((r) => r.toId === a.user.id && r.status === 'pending')
+      .sort((x, y) => y.ts - x.ts)
+      .map((r) => {
+        const u = findUserById(r.fromId);
+        return u ? { id: r.id, from: { id: u.id, name: u.nickname || u.username }, ts: r.ts } : null;
+      }).filter(Boolean);
+    const outgoing = db.friendRequests
+      .filter((r) => r.fromId === a.user.id && r.status === 'pending')
+      .sort((x, y) => y.ts - x.ts)
+      .map((r) => {
+        const u = findUserById(r.toId);
+        return u ? { id: r.id, to: { id: u.id, name: u.nickname || u.username }, ts: r.ts } : null;
+      }).filter(Boolean);
+    return sendJson(res, 200, { ok: true, friends, incoming, outgoing });
+  }
+
+  if (m === 'POST' && p === '/api/friends/request') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    if (a.user.mute) return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能加好友' });
+    if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '操作太快啦，稍等两秒' });
+    const b = await readBody(req);
+    const targetId = clean(b.userId, 64);
+    if (!targetId) return sendJson(res, 400, { ok: false, msg: '缺少用户' });
+    if (targetId === a.user.id) return sendJson(res, 400, { ok: false, msg: '不能加自己为好友' });
+    const target = findUserById(targetId);
+    if (!target || target.ban) return sendJson(res, 404, { ok: false, msg: '对方账号不存在或不可用' });
+    if (areFriends(a.user.id, target.id)) return sendJson(res, 200, { ok: true, status: 'friend', msg: '你们已经是好友了' });
+    const reverse = db.friendRequests.find((r) => r.status === 'pending' && r.fromId === target.id && r.toId === a.user.id);
+    if (reverse) {
+      reverse.status = 'accepted';
+      db.friendships.push({ id: rid('f'), a: a.user.id, b: target.id, createdAt: Date.now() });
+      db.friendRequests = db.friendRequests.filter((r) => r.id !== reverse.id);
+      saveDb();
+      sendToUser(target.id, 'friends:update', {});
+      sendToUser(a.user.id, 'friends:update', {});
+      return sendJson(res, 200, { ok: true, status: 'friend', msg: '已通过对方的好友申请' });
+    }
+    const existing = db.friendRequests.find((r) => r.status === 'pending' && r.fromId === a.user.id && r.toId === target.id);
+    if (existing) return sendJson(res, 200, { ok: true, status: 'pending', msg: '申请已经发出，等对方同意' });
+    const pendingOut = db.friendRequests.filter((r) => r.status === 'pending' && r.fromId === a.user.id).length;
+    if (pendingOut >= MAX_FRIEND_REQUESTS) return sendJson(res, 429, { ok: false, msg: '待同意的申请太多了，先等对方回复' });
+    const reqObj = { id: rid('fr'), fromId: a.user.id, toId: target.id, status: 'pending', ts: Date.now() };
+    db.friendRequests.push(reqObj);
+    saveDb();
+    sendToUser(target.id, 'friends:update', {});
+    return sendJson(res, 200, { ok: true, status: 'pending', requestId: reqObj.id, msg: '好友申请已发出' });
+  }
+
+  if (m === 'POST' && p === '/api/friends/respond') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const b = await readBody(req);
+    const id = clean(b.requestId, 64);
+    const reqObj = db.friendRequests.find((r) => r.id === id && r.toId === a.user.id && r.status === 'pending');
+    if (!reqObj) return sendJson(res, 404, { ok: false, msg: '这条好友申请已经失效' });
+    if (b.accept === true) {
+      if (!areFriends(reqObj.fromId, reqObj.toId)) {
+        db.friendships.push({ id: rid('f'), a: reqObj.fromId, b: reqObj.toId, createdAt: Date.now() });
+      }
+      db.friendRequests = db.friendRequests.filter((r) => r.id !== reqObj.id);
+      saveDb();
+      sendToUser(reqObj.fromId, 'friends:update', {});
+      sendToUser(a.user.id, 'friends:update', {});
+      return sendJson(res, 200, { ok: true, status: 'friend', msg: '已添加好友' });
+    }
+    db.friendRequests = db.friendRequests.filter((r) => r.id !== reqObj.id);
+    saveDb();
+    sendToUser(reqObj.fromId, 'friends:update', {});
+    return sendJson(res, 200, { ok: true, status: 'rejected', msg: '已拒绝' });
+  }
+
+  let fm = p.match(/^\/api\/friends\/([A-Za-z0-9_\-]+)$/);
+  if (fm && m === 'DELETE') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const target = fm[1];
+    const before = db.friendships.length;
+    db.friendships = db.friendships.filter((f) => !((f.a === a.user.id && f.b === target) || (f.b === a.user.id && f.a === target)));
+    if (db.friendships.length === before) return sendJson(res, 404, { ok: false, msg: '你们还不是好友' });
+    saveDb();
+    sendToUser(target, 'friends:update', {});
+    return sendJson(res, 200, { ok: true });
+  }
+
   /* ================= 管理后台 API ================= */
   if (p.startsWith('/api/admin/')) {
     const a = requireAdmin(req, res, url);
@@ -1386,6 +1774,8 @@ async function handleApi(req, res, url) {
           rooms: db.rooms.length,
           messages: db.messages.length,
           messagesToday: db.messages.filter((x) => x.ts >= dayStart).length,
+          bottles: db.bottles.length,
+          friendships: db.friendships.length,
           newUsersToday: users.filter((u) => (u.createdAt || 0) >= dayStart).length,
         },
         recentUsers: [...users].sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0)).slice(0, 6).map(adminUserView),
@@ -1554,13 +1944,29 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, total, messages: list });
     }
 
+    if (m === 'POST' && p === '/api/admin/messages/cleanup') {
+      const b = await readBody(req);
+      if (!requireAdminSudo(a, res)) return;
+      const days = Number(b.days);
+      if (!Number.isFinite(days) || days < 1 || days > 3650) return sendJson(res, 400, { ok: false, msg: '清理天数需在 1–3650 天之间' });
+      const roomId = b.roomId ? clean(b.roomId, 64) : '';
+      if (roomId && !roomById(roomId)) return sendJson(res, 404, { ok: false, msg: '房间不存在' });
+      const cutoff = Date.now() - Math.round(days * 86400000);
+      const result = purgeOldMessages(cutoff, { roomId: roomId || null, broadcast: true });
+      const orphan = cleanupOrphanUploads(MESSAGE_RETENTION_MS);
+      addAudit(admin, 'message.cleanup', 'message', roomId || 'all', roomId ? (roomById(roomId) || {}).name : '全站', `清理 ${days} 天前的 ${result.removed} 条消息，释放 ${result.files + orphan} 个媒体文件`);
+      saveDbNow();
+      return sendJson(res, 200, { ok: true, removed: result.removed, files: result.files + orphan });
+    }
+
     let adm = p.match(/^\/api\/admin\/messages\/([A-Za-z0-9_\-]+)$/);
     if (adm && m === 'DELETE') {
       const idx = db.messages.findIndex((x) => x.id === adm[1]);
       if (idx < 0) return sendJson(res, 404, { ok: false, msg: '消息不存在' });
       const msg = db.messages[idx];
       db.messages.splice(idx, 1);
-      addAudit(admin, 'message.delete', 'message', msg.id, msg.name, '在「' + ((roomById(msg.roomId) || {}).name || '未知房间') + '」删除消息：' + msg.text.slice(0, 80));
+      cleanupMediaFromMessages([msg]);
+      addAudit(admin, 'message.delete', 'message', msg.id, msg.name, '在「' + ((roomById(msg.roomId) || {}).name || '未知房间') + '」删除消息：' + String(msg.text || '').slice(0, 80));
       saveDbNow();
       broadcast('message:delete', { roomId: msg.roomId, id: msg.id });
       return sendJson(res, 200, { ok: true });
@@ -1598,9 +2004,10 @@ async function handleApi(req, res, url) {
       const sub = rm[2] || '';
 
       if (m === 'POST' && sub === 'purge') {
-        const before = db.messages.length;
+        const removedMsgs = db.messages.filter((x) => x.roomId === room.id);
         db.messages = db.messages.filter((x) => x.roomId !== room.id);
-        const removed = before - db.messages.length;
+        cleanupMediaFromMessages(removedMsgs);
+        const removed = removedMsgs.length;
         addAudit(admin, 'room.purge', 'room', room.id, room.name, '清空房间「' + room.name + '」的 ' + removed + ' 条消息');
         saveDbNow();
         broadcast('room:purged', { roomId: room.id, room: roomPublic(room) });
@@ -1659,6 +2066,27 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, settings });
     }
 
+    /* ---- 漂流瓶管理 ---- */
+    if (m === 'GET' && p === '/api/admin/bottles') {
+      const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get('limit') || '100', 10) || 100));
+      const list = [...db.bottles].sort((x, y) => (y.ts || 0) - (x.ts || 0)).slice(0, limit).map((b) => ({
+        id: b.id, userId: b.userId, name: b.name, text: b.text, ts: b.ts,
+        replies: Array.isArray(b.replies) ? b.replies.length : 0,
+      }));
+      return sendJson(res, 200, { ok: true, total: db.bottles.length, bottles: list });
+    }
+    if (m === 'DELETE' && p.startsWith('/api/admin/bottles/')) {
+      const id = p.slice('/api/admin/bottles/'.length);
+      const idx = db.bottles.findIndex((b) => b.id === id);
+      if (idx < 0) return sendJson(res, 404, { ok: false, msg: '漂流瓶不存在' });
+      const b = db.bottles[idx];
+      db.bottles.splice(idx, 1);
+      addAudit(admin, 'bottle.delete', 'bottle', b.id, b.name || '', '删除漂流瓶：' + String(b.text || '').slice(0, 80));
+      saveDb();
+      sendToUser(b.userId, 'bottle:update', { bottleId: id });
+      return sendJson(res, 200, { ok: true });
+    }
+
     /* ---- 操作日志 ---- */
     if (m === 'GET' && p === '/api/admin/audit') {
       const limit = Math.min(500, Math.max(1, parseInt(url.searchParams.get('limit') || '200', 10) || 200));
@@ -1669,6 +2097,52 @@ async function handleApi(req, res, url) {
   }
 
   return sendJson(res, 404, { ok: false, msg: 'not found' });
+}
+
+/* ---------------- 媒体文件服务（只读、随机文件名、支持 Range） ---------------- */
+function serveMedia(req, res, pathname) {
+  let name = '';
+  try { name = decodeURIComponent(pathname.slice('/media/'.length)); } catch { return sendJson(res, 400, { ok: false, msg: 'bad path' }); }
+  if (!MEDIA_NAME_RE.test(name)) return sendJson(res, 404, { ok: false, msg: 'not found' });
+  const fp = path.join(UPLOAD_DIR, name);
+  fs.stat(fp, (err, st) => {
+    if (err || !st.isFile()) return sendJson(res, 404, { ok: false, msg: '文件已过期或不存在' });
+    const headers = {
+      'Content-Type': uploadMimeFromName(name),
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'private, max-age=172800',
+      'Content-Disposition': 'inline',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      ...COMMON_SEC_HEADERS,
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+    };
+    let start = 0, end = st.size - 1, code = 200;
+    const range = String(req.headers.range || '');
+    if (range) {
+      const rm = range.match(/^bytes=(\d*)-(\d*)$/);
+      if (rm) {
+        if (rm[1] === '' && rm[2] !== '') {
+          const suffix = Math.min(Number(rm[2]) || 0, st.size);
+          start = Math.max(0, st.size - suffix);
+        } else if (rm[1] !== '') {
+          start = Number(rm[1]);
+          if (rm[2] !== '') end = Math.min(Number(rm[2]), st.size - 1);
+        }
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= st.size) {
+          res.writeHead(416, { 'Content-Range': 'bytes */' + st.size, ...COMMON_SEC_HEADERS });
+          return res.end();
+        }
+        code = 206;
+        headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + st.size;
+      }
+    }
+    headers['Content-Length'] = end - start + 1;
+    res.writeHead(code, headers);
+    if (req.method === 'HEAD') return res.end();
+    const stream = fs.createReadStream(fp, { start, end });
+    stream.on('error', () => { try { res.end(); } catch {} });
+    stream.pipe(res);
+  });
 }
 
 /* ---------------- HTTP 服务器 ---------------- */
@@ -1692,6 +2166,11 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname.startsWith('/media/')) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { ok: false, msg: 'method not allowed' });
+    return serveMedia(req, res, url.pathname);
+  }
+
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { ok: false, msg: 'method not allowed' });
   serveStatic(req, res, url.pathname);
 });
@@ -1707,9 +2186,12 @@ server.on('clientError', (err, socket) => {
 process.on('unhandledRejection', (e) => { console.error('[unhandledRejection]', e); });
 
 server.listen(PORT, HOST, () => {
-  console.log(`聊会儿 v${VERSION} 已启动： http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  （同时支持 /love ，管理后台 /admin）`);
+  console.log(`昕屿 v${VERSION} 已启动： http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  （同时支持 /love ，管理后台 /admin）`);
   console.log(`数据文件：${DB_FILE}`);
+  console.log(`消息保留：云端 ${RETENTION_HOURS} 小时，旧消息由本机 App 归档`);
+  setTimeout(() => { try { runRetentionCleanup(); } catch (e) { console.error('[retention] 启动清理失败：', e.message); } }, 1500);
 });
+setInterval(() => { try { runRetentionCleanup(); } catch {} }, 60 * 60 * 1000).unref?.();
 
 function shutdown() {
   try { saveDbNow(); } catch {}

@@ -1,34 +1,32 @@
 <!DOCTYPE html>
-<html lang="zh-CN"
-      data-edge="62" data-mag="10" data-thick="0.36" data-thickmax="26"
-      data-blur="0.24" data-sat="1.5" data-spec="0" data-lift="0.88" data-lift0="0.04"
-      data-gnear="0.18">
+<html lang="zh-CN" data-theme="mist">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#05070c">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://liaohuier-production.up.railway.app http://127.0.0.1:* http://localhost:*; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>聊会儿 · 聊天室</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#EAF0EA">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://liaohuier-production.up.railway.app; font-src 'self' data:; connect-src 'self' https://liaohuier-production.up.railway.app; media-src 'self' blob: https://liaohuier-production.up.railway.app; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>昕屿 · 慢慢说，有人听</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="glass.css">
+<link rel="stylesheet" href="wallpapers.css">
 </head>
 <body>
 
-<!-- 图标雪碧图：线性图标统一 18px、1.7 描边 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
-    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M20 11.5a7.6 7.6 0 0 1-11.1 6.7L4.5 19.6l1.4-4.3A7.6 7.6 0 1 1 20 11.5z"/><circle cx="8.6" cy="11.5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="11.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.4" cy="11.5" r="1" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/></symbol>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M4 16c1.6 2 4.4 2.8 8 2.8s6.4-.8 8-2.8"/><path d="M12 4v8"/><path d="M8.5 9.5c2.2-1.4 4.8-1.7 7-1"/><path d="M15.5 6.5c1.6.7 2.6 2 2.8 3.8"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></symbol>
     <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 19v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V19"/><circle cx="9" cy="7" r="3.2"/><path d="M22 19v-1.5a4 4 0 0 0-3-3.87M16.5 4.13a4 4 0 0 1 0 7.75"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
-    <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.3a4.2 4.2 0 0 0 7 0"/><circle cx="9" cy="10" r="0.9" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="0.9" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.3a4.2 4.2 0 0 0 7 0"/><circle cx="9" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r=".9" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></symbol>
     <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
     <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 10L4 15l5 5"/><path d="M4 15h10a6 6 0 0 0 6-6V4"/></symbol>
-    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2"/><path d="M6.5 7l.8 12a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12M10 11v5.5M14 11v5.5"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
@@ -37,342 +35,524 @@
     <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><path d="M15 8l4 4-4 4M19 12H9"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 7-3 7-3 8h18c0-1-3-1-3-8"/><path d="M10 21h4"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/></symbol>
+    <symbol id="i-bottle" viewBox="0 0 24 24"><path d="M10 3h4v3l2 3v9a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V9l2-3z"/><path d="M8 12h8"/><path d="M9 3h6"/></symbol>
+    <symbol id="i-friend" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20v-1.2A4.8 4.8 0 0 1 7.8 14h2.4a4.8 4.8 0 0 1 4.8 4.8V20"/><path d="M19 8v6M16 11h6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5l11 6.5-11 6.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="7" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.4" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14M19 5l-9 7 9 7z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14M5 5l9 7-9 7z"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4z"/><path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.3-7-9.6A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 7 3.4C19 15.7 12 20 12 20z"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.8 2-1.8 0-1.6-1.4-1.7-1.4-3 0-1 .8-1.7 2.1-1.7H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><circle cx="7.8" cy="11" r="1" fill="currentColor" stroke="none"/><circle cx="11" cy="7.4" r="1" fill="currentColor" stroke="none"/><circle cx="15.4" cy="8.6" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20v-1a5.5 5.5 0 0 1 5.5-5.5h4a5.5 5.5 0 0 1 5.5 5.5v1"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+    <symbol id="i-game" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5V9H15"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.2-2h5.2l1.2 2h1.7A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.4"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="8.3" cy="9.5" r="1.6"/><path d="M4 17l5-4.4 4 3.4 2.5-2.4L20 17"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="3"/><path d="M15.5 10.5l5.5-3v9l-5.5-3z"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M7.5 14h9"/></symbol>
+    <symbol id="i-chevron-up" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></symbol>
   </defs>
 </svg>
 
-<!-- 背景舞台：极光 + 硬边结构（点阵 / 波纹 / 声波柱） -->
-<div class="stage" aria-hidden="true">
-  <div class="stage-base"></div>
-  <div class="stage-aurora">
-    <i class="blob b1"></i>
-    <i class="blob b2"></i>
-    <i class="blob b3"></i>
-    <i class="blob b4"></i>
-  </div>
-  <div class="stage-grid"></div>
-  <svg class="stage-rings" viewBox="0 0 900 900" aria-hidden="true">
-    <circle cx="450" cy="450" r="90"/>
-    <circle cx="450" cy="450" r="160"/>
-    <circle cx="450" cy="450" r="235"/>
-    <circle cx="450" cy="450" r="315"/>
-    <circle cx="450" cy="450" r="400"/>
-  </svg>
-  <svg class="stage-rings top" viewBox="0 0 900 900" aria-hidden="true">
-    <circle cx="450" cy="450" r="150"/>
-    <circle cx="450" cy="450" r="220"/>
-    <circle cx="450" cy="450" r="300"/>
-    <circle cx="450" cy="450" r="390"/>
-  </svg>
-  <svg class="stage-rings low" viewBox="0 0 1000 1000" aria-hidden="true">
-    <circle cx="500" cy="500" r="180"/>
-    <circle cx="500" cy="500" r="260"/>
-    <circle cx="500" cy="500" r="340"/>
-    <circle cx="500" cy="500" r="430"/>
-    <circle cx="500" cy="500" r="520"/>
-  </svg>
-  <div class="stage-glint" aria-hidden="true"></div>
-  <div class="stage-word">聊会儿</div>
-  <div class="stage-streaks" aria-hidden="true"><i class="s1"></i><i class="s2"></i></div>
-  <svg class="stage-wave" viewBox="0 0 1440 160" preserveAspectRatio="none" aria-hidden="true"><rect x="3.0" y="114" width="6" height="46" rx="3"/><rect x="13.9" y="114" width="6" height="46" rx="3"/><rect x="24.8" y="105" width="6" height="55" rx="3"/><rect x="35.7" y="110" width="6" height="50" rx="3"/><rect x="46.6" y="101" width="6" height="59" rx="3"/><rect x="57.5" y="101" width="6" height="59" rx="3"/><rect x="68.4" y="104" width="6" height="56" rx="3"/><rect x="79.3" y="95" width="6" height="65" rx="3"/><rect x="90.2" y="101" width="6" height="59" rx="3"/><rect x="101.1" y="93" width="6" height="67" rx="3"/><rect x="112.0" y="97" width="6" height="63" rx="3"/><rect x="123.0" y="96" width="6" height="64" rx="3"/><rect x="133.9" y="89" width="6" height="71" rx="3"/><rect x="144.8" y="81" width="6" height="79" rx="3"/><rect x="155.7" y="94" width="6" height="66" rx="3"/><rect x="166.6" y="92" width="6" height="68" rx="3"/><rect x="177.5" y="85" width="6" height="75" rx="3"/><rect x="188.4" y="80" width="6" height="80" rx="3"/><rect x="199.3" y="87" width="6" height="73" rx="3"/><rect x="210.2" y="91" width="6" height="69" rx="3"/><rect x="221.1" y="83" width="6" height="77" rx="3"/><rect x="232.0" y="100" width="6" height="60" rx="3"/><rect x="243.0" y="88" width="6" height="72" rx="3"/><rect x="253.9" y="99" width="6" height="61" rx="3"/><rect x="264.8" y="104" width="6" height="56" rx="3"/><rect x="275.7" y="106" width="6" height="54" rx="3"/><rect x="286.6" y="106" width="6" height="54" rx="3"/><rect x="297.5" y="102" width="6" height="58" rx="3"/><rect x="308.4" y="112" width="6" height="48" rx="3"/><rect x="319.3" y="110" width="6" height="50" rx="3"/><rect x="330.2" y="112" width="6" height="48" rx="3"/><rect x="341.1" y="118" width="6" height="42" rx="3"/><rect x="352.0" y="118" width="6" height="42" rx="3"/><rect x="363.0" y="124" width="6" height="36" rx="3"/><rect x="373.9" y="126" width="6" height="34" rx="3"/><rect x="384.8" y="124" width="6" height="36" rx="3"/><rect x="395.7" y="118" width="6" height="42" rx="3"/><rect x="406.6" y="117" width="6" height="43" rx="3"/><rect x="417.5" y="115" width="6" height="45" rx="3"/><rect x="428.4" y="108" width="6" height="52" rx="3"/><rect x="439.3" y="106" width="6" height="54" rx="3"/><rect x="450.2" y="103" width="6" height="57" rx="3"/><rect x="461.1" y="92" width="6" height="68" rx="3"/><rect x="472.0" y="88" width="6" height="72" rx="3"/><rect x="483.0" y="92" width="6" height="68" rx="3"/><rect x="493.9" y="81" width="6" height="79" rx="3"/><rect x="504.8" y="78" width="6" height="82" rx="3"/><rect x="515.7" y="66" width="6" height="94" rx="3"/><rect x="526.6" y="64" width="6" height="96" rx="3"/><rect x="537.5" y="71" width="6" height="89" rx="3"/><rect x="548.4" y="50" width="6" height="110" rx="3"/><rect x="559.3" y="69" width="6" height="91" rx="3"/><rect x="570.2" y="58" width="6" height="102" rx="3"/><rect x="581.1" y="47" width="6" height="113" rx="3"/><rect x="592.0" y="62" width="6" height="98" rx="3"/><rect x="603.0" y="51" width="6" height="109" rx="3"/><rect x="613.9" y="63" width="6" height="97" rx="3"/><rect x="624.8" y="45" width="6" height="115" rx="3"/><rect x="635.7" y="43" width="6" height="117" rx="3"/><rect x="646.6" y="49" width="6" height="111" rx="3"/><rect x="657.5" y="42" width="6" height="118" rx="3"/><rect x="668.4" y="60" width="6" height="100" rx="3"/><rect x="679.3" y="52" width="6" height="108" rx="3"/><rect x="690.2" y="57" width="6" height="103" rx="3"/><rect x="701.1" y="61" width="6" height="99" rx="3"/><rect x="712.0" y="68" width="6" height="92" rx="3"/><rect x="723.0" y="63" width="6" height="97" rx="3"/><rect x="733.9" y="66" width="6" height="94" rx="3"/><rect x="744.8" y="80" width="6" height="80" rx="3"/><rect x="755.7" y="81" width="6" height="79" rx="3"/><rect x="766.6" y="97" width="6" height="63" rx="3"/><rect x="777.5" y="90" width="6" height="70" rx="3"/><rect x="788.4" y="96" width="6" height="64" rx="3"/><rect x="799.3" y="96" width="6" height="64" rx="3"/><rect x="810.2" y="103" width="6" height="57" rx="3"/><rect x="821.1" y="113" width="6" height="47" rx="3"/><rect x="832.0" y="114" width="6" height="46" rx="3"/><rect x="843.0" y="114" width="6" height="46" rx="3"/><rect x="853.9" y="119" width="6" height="41" rx="3"/><rect x="864.8" y="112" width="6" height="48" rx="3"/><rect x="875.7" y="113" width="6" height="47" rx="3"/><rect x="886.6" y="110" width="6" height="50" rx="3"/><rect x="897.5" y="108" width="6" height="52" rx="3"/><rect x="908.4" y="94" width="6" height="66" rx="3"/><rect x="919.3" y="101" width="6" height="59" rx="3"/><rect x="930.2" y="96" width="6" height="64" rx="3"/><rect x="941.1" y="90" width="6" height="70" rx="3"/><rect x="952.0" y="78" width="6" height="82" rx="3"/><rect x="963.0" y="90" width="6" height="70" rx="3"/><rect x="973.9" y="80" width="6" height="80" rx="3"/><rect x="984.8" y="76" width="6" height="84" rx="3"/><rect x="995.7" y="66" width="6" height="94" rx="3"/><rect x="1006.6" y="66" width="6" height="94" rx="3"/><rect x="1017.5" y="64" width="6" height="96" rx="3"/><rect x="1028.4" y="76" width="6" height="84" rx="3"/><rect x="1039.3" y="72" width="6" height="88" rx="3"/><rect x="1050.2" y="73" width="6" height="87" rx="3"/><rect x="1061.1" y="62" width="6" height="98" rx="3"/><rect x="1072.0" y="61" width="6" height="99" rx="3"/><rect x="1083.0" y="80" width="6" height="80" rx="3"/><rect x="1093.9" y="81" width="6" height="79" rx="3"/><rect x="1104.8" y="81" width="6" height="79" rx="3"/><rect x="1115.7" y="83" width="6" height="77" rx="3"/><rect x="1126.6" y="80" width="6" height="80" rx="3"/><rect x="1137.5" y="81" width="6" height="79" rx="3"/><rect x="1148.4" y="90" width="6" height="70" rx="3"/><rect x="1159.3" y="97" width="6" height="63" rx="3"/><rect x="1170.2" y="93" width="6" height="67" rx="3"/><rect x="1181.1" y="97" width="6" height="63" rx="3"/><rect x="1192.0" y="98" width="6" height="62" rx="3"/><rect x="1203.0" y="96" width="6" height="64" rx="3"/><rect x="1213.9" y="103" width="6" height="57" rx="3"/><rect x="1224.8" y="109" width="6" height="51" rx="3"/><rect x="1235.7" y="111" width="6" height="49" rx="3"/><rect x="1246.6" y="113" width="6" height="47" rx="3"/><rect x="1257.5" y="122" width="6" height="38" rx="3"/><rect x="1268.4" y="118" width="6" height="42" rx="3"/><rect x="1279.3" y="122" width="6" height="38" rx="3"/><rect x="1290.2" y="123" width="6" height="37" rx="3"/><rect x="1301.1" y="126" width="6" height="34" rx="3"/><rect x="1312.0" y="129" width="6" height="31" rx="3"/><rect x="1323.0" y="127" width="6" height="33" rx="3"/><rect x="1333.9" y="128" width="6" height="32" rx="3"/><rect x="1344.8" y="122" width="6" height="38" rx="3"/><rect x="1355.7" y="124" width="6" height="36" rx="3"/><rect x="1366.6" y="122" width="6" height="38" rx="3"/><rect x="1377.5" y="119" width="6" height="41" rx="3"/><rect x="1388.4" y="117" width="6" height="43" rx="3"/><rect x="1399.3" y="113" width="6" height="47" rx="3"/><rect x="1410.2" y="114" width="6" height="46" rx="3"/><rect x="1421.1" y="113" width="6" height="47" rx="3"/><rect x="1432.0" y="109" width="6" height="51" rx="3"/></svg>
-  <div class="stage-vignette"></div>
-  <div class="stage-grain"></div>
-</div>
+<div class="paper-bg" aria-hidden="true"></div>
 
-<!-- 启动检查 -->
+<!-- 启动 -->
 <div class="boot-screen" id="bootScreen">
   <div class="boot-inner">
-    <span class="boot-mark"><svg class="ico"><use href="#i-logo"/></svg></span>
-    <b>聊会儿</b>
-    <span class="boot-text">正在连接…</span>
+    <span class="logo-orb"><svg class="ico"><use href="#i-logo"/></svg></span>
+    <b>昕屿</b>
+    <span class="boot-text">正在靠岸…</span>
   </div>
 </div>
 
 <!-- 登录 / 注册 -->
 <div class="auth-wrap" id="authView" hidden>
-  <div class="auth-card glass" data-edge="56" data-mag="9" data-blur="0.28">
-    <div class="glare" aria-hidden="true"></div>
-    <div class="auth-brand">
-      <span class="brand-mark"><svg class="ico"><use href="#i-logo"/></svg></span>
-      <span>聊会儿</span>
-    </div>
-    <p class="auth-sub">登录后继续聊天，账号和消息都保存在服务器上</p>
+  <div class="auth-stage">
+    <section class="auth-art">
+      <div class="auth-brand"><span class="logo-orb"><svg class="ico"><use href="#i-logo"/></svg></span><span>昕屿</span><em>XIN ISLE</em></div>
+      <div class="auth-copy">
+        <p class="eyebrow">A QUIET PLACE BY THE SEA</p>
+        <h1>等天亮，<br>也等你说话。</h1>
+        <p class="auth-lead">一个慢一点的聊天室。说说今天，听听别人，或者把心事装进漂流瓶，交给海。</p>
+      </div>
+      <div class="auth-island" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="auth-feats"><span>慢慢聊</span><span>漂流瓶</span><span>一起听</span></div>
+    </section>
 
-    <div class="auth-tabs" role="tablist" aria-label="登录或注册">
-      <button class="auth-tab is-active" type="button" role="tab" aria-selected="true" data-auth-tab="login">登录</button>
-      <button class="auth-tab" type="button" role="tab" aria-selected="false" data-auth-tab="register">注册</button>
-    </div>
+    <section class="auth-card">
+      <div class="auth-card-head">
+        <div>
+          <h2 id="authTitle">欢迎回来</h2>
+          <p id="authSub">登录后继续聊天</p>
+        </div>
+        <button class="icon-btn" id="btnAuthTheme" type="button" title="切换主题" aria-label="切换主题"><svg class="ico"><use href="#i-palette"/></svg></button>
+      </div>
 
-    <form class="auth-form" id="formLogin" novalidate>
-      <div class="field">
-        <label for="loginUsername">用户名</label>
-        <input class="input" id="loginUsername" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="off" placeholder="输入用户名">
+      <div class="auth-tabs" role="tablist" aria-label="登录或注册">
+        <button class="auth-tab is-active" type="button" role="tab" aria-selected="true" data-auth-tab="login">登录</button>
+        <button class="auth-tab" type="button" role="tab" aria-selected="false" data-auth-tab="register">注册</button>
       </div>
-      <div class="field">
-        <label for="loginPassword">密码</label>
-        <input class="input" id="loginPassword" name="password" type="password" maxlength="128" autocomplete="current-password" placeholder="输入密码">
-      </div>
-      <p class="auth-error" id="loginErr" hidden></p>
-      <button class="btn btn-primary auth-submit" id="btnLogin" type="submit">登录</button>
-    </form>
 
-    <form class="auth-form" id="formRegister" hidden novalidate>
-      <div class="field">
-        <label for="regNickname">昵称</label>
-        <input class="input" id="regNickname" name="nickname" type="text" maxlength="16" autocomplete="nickname" placeholder="聊天时别人看到的名字">
-      </div>
-      <div class="field">
-        <label for="regUsername">用户名</label>
-        <input class="input" id="regUsername" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="off" placeholder="2–20 位中文、字母、数字或下划线">
-      </div>
-      <div class="field">
-        <label for="regPassword">密码</label>
-        <input class="input" id="regPassword" name="password" type="password" maxlength="128" autocomplete="new-password" placeholder="至少 8 位，含字母和数字">
-      </div>
-      <div class="field">
-        <label for="regPassword2">确认密码</label>
-        <input class="input" id="regPassword2" name="password2" type="password" maxlength="128" autocomplete="new-password" placeholder="再输一遍密码">
-      </div>
-      <p class="hint">第一个注册的账号会自动成为管理员。</p>
-      <p class="auth-error" id="regErr" hidden></p>
-      <button class="btn btn-primary auth-submit" id="btnRegister" type="submit">注册并进入</button>
-    </form>
+      <form class="auth-form" id="formLogin" novalidate>
+        <div class="field">
+          <label for="loginUsername">用户名</label>
+          <input class="input" id="loginUsername" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="off" placeholder="输入用户名">
+        </div>
+        <div class="field">
+          <label for="loginPassword">密码</label>
+          <input class="input" id="loginPassword" name="password" type="password" maxlength="128" autocomplete="current-password" placeholder="输入密码">
+        </div>
+        <p class="form-err" id="loginErr" hidden></p>
+        <button class="btn btn-primary btn-block" id="btnLogin" type="submit">登录</button>
+      </form>
 
-    <p class="auth-foot"><svg class="ico"><use href="#i-lock"/></svg>密码加密保存，不会明文存放在服务器上</p>
+      <form class="auth-form" id="formRegister" hidden novalidate>
+        <div class="field">
+          <label for="regNickname">昵称</label>
+          <input class="input" id="regNickname" name="nickname" type="text" maxlength="16" autocomplete="nickname" placeholder="聊天时别人看到的名字">
+        </div>
+        <div class="field">
+          <label for="regUsername">用户名</label>
+          <input class="input" id="regUsername" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="off" placeholder="2–20 位中文、字母、数字或下划线">
+        </div>
+        <div class="field">
+          <label for="regPassword">密码</label>
+          <input class="input" id="regPassword" name="password" type="password" maxlength="128" autocomplete="new-password" placeholder="至少 8 位，含字母和数字">
+        </div>
+        <div class="field">
+          <label for="regPassword2">确认密码</label>
+          <input class="input" id="regPassword2" name="password2" type="password" maxlength="128" autocomplete="new-password" placeholder="再输一遍密码">
+        </div>
+        <p class="hint">第一个注册的账号会自动成为管理员。</p>
+        <p class="form-err" id="regErr" hidden></p>
+        <button class="btn btn-primary btn-block" id="btnRegister" type="submit">注册并进入</button>
+      </form>
+
+      <p class="auth-foot"><svg class="ico"><use href="#i-lock"/></svg>密码加密保存 · 云端只留 48 小时消息，更早的自动存到本机</p>
+    </section>
   </div>
 </div>
 
 <div class="app" id="app" hidden>
-
-  <!-- ============ 左侧：房间侧栏（玻璃） ============ -->
-  <aside class="sidebar glass" id="sidebar" data-edge="78" data-mag="12" data-blur="0.34" aria-label="房间列表">
-    <div class="glare" aria-hidden="true"></div>
-
+  <!-- 左侧 -->
+  <aside class="sidebar panel" id="sidebar" aria-label="导航">
     <div class="sb-head">
       <div class="brand">
-        <span class="brand-mark"><svg class="ico"><use href="#i-logo"/></svg></span>
-        <span>聊会儿</span>
+        <span class="logo-orb"><svg class="ico"><use href="#i-logo"/></svg></span>
+        <span class="brand-text">昕屿<em>XIN ISLE</em></span>
       </div>
-      <button class="icon-btn press" id="btnNewRoom" type="button" aria-label="新建房间" title="新建房间">
-        <svg class="ico"><use href="#i-plus"/></svg>
-      </button>
+      <button class="icon-btn" id="btnNewRoom" type="button" aria-label="新建房间" title="新建房间"><svg class="ico"><use href="#i-plus"/></svg></button>
     </div>
+
+    <button class="me-card" id="btnProfile" type="button">
+      <span class="avatar" id="meAvatar" aria-hidden="true"><i>?</i></span>
+      <span class="me-body">
+        <span class="me-name" id="meName">还没起名</span>
+        <span class="me-state" id="meState"><i class="dot"></i><span id="meStateText">连接中…</span></span>
+      </span>
+      <span class="me-edit" aria-hidden="true"><svg class="ico"><use href="#i-edit"/></svg></span>
+    </button>
 
     <div class="sb-scroll">
-      <p class="sb-label">房间 <span id="roomCount">0</span></p>
-      <nav class="rooms" id="roomList" aria-label="房间"></nav>
+      <p class="sb-label">频道 <span>CHANNELS</span><b id="roomCount">0</b></p>
+      <nav class="rooms" id="roomList" aria-label="房间列表"></nav>
+      <p class="sb-label">玩法 <span>EXPLORE</span></p>
+      <nav class="side-nav" aria-label="特色玩法">
+        <button class="side-link" type="button" data-view="bottles">
+          <svg class="ico"><use href="#i-bottle"/></svg><span>漂流瓶</span><b class="nav-badge" id="bottleBadge" hidden>0</b>
+        </button>
+        <button class="side-link" type="button" data-view="friends">
+          <svg class="ico"><use href="#i-friend"/></svg><span>好友</span><b class="nav-badge" id="friendBadge" hidden>0</b>
+        </button>
+        <button class="side-link" type="button" data-view="game">
+          <svg class="ico"><use href="#i-game"/></svg><span>五子棋</span><b class="tag-soon">本地</b>
+        </button>
+      </nav>
     </div>
 
+    <!-- 音乐卡：全部在浏览器本地合成，不占服务器 -->
+    <section class="music-mini" id="musicMini" aria-label="昕屿电台">
+      <div class="mm-cover" id="mmCover"><span class="eq" id="mmEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+      <div class="mm-info">
+        <b id="mmTitle">还没有歌曲</b>
+        <span id="mmArtist">点这里 · 导入本地音乐</span>
+        <button class="mm-bar" id="mmBar" type="button" aria-label="播放进度"><i id="mmBarFill"></i></button>
+      </div>
+      <div class="mm-actions">
+        <button class="icon-btn sm" id="mmPlay" type="button" aria-label="播放"><svg class="ico"><use href="#i-play"/></svg></button>
+        <button class="icon-btn sm ghost" id="mmExpand" type="button" aria-label="打开播放器"><svg class="ico"><use href="#i-expand"/></svg></button>
+      </div>
+    </section>
+
     <div class="sb-foot">
-      <button class="me" id="btnProfile" type="button" aria-label="修改昵称">
-        <span class="avatar" id="meAvatar" style="--av:170" aria-hidden="true"><i class="av-t">?</i></span>
-        <span class="me-body">
-          <span class="me-name" id="meName">还没起名</span>
-          <span class="me-state is-on" id="meState"><i class="dot"></i><span id="meStateText">连接中…</span></span>
-        </span>
-        <span class="icon-btn" aria-hidden="true"><svg class="ico"><use href="#i-edit"/></svg></span>
-      </button>
+      <span><i class="dot"></i><b id="onlineFoot">0</b> 人在线</span>
+      <button class="link-btn" type="button" id="btnThemeQuick">换肤</button>
     </div>
   </aside>
 
-  <!-- ============ 中间：聊天列 ============ -->
-  <main class="chat">
-
-    <!-- 顶栏（玻璃，浮在消息之上） -->
-    <header class="chat-head glass" id="chatHead" data-edge="42" data-mag="7" data-blur="0.20">
-      <div class="glare" aria-hidden="true"></div>
-      <button class="icon-btn press only-narrow" id="btnMenu" type="button" aria-label="打开房间列表">
-        <svg class="ico"><use href="#i-menu"/></svg>
+  <!-- 中间 -->
+  <main class="main panel">
+    <header class="chat-head" id="chatHead">
+      <button class="head-avatar-btn only-narrow" id="btnMenu" type="button" aria-label="打开导航与频道">
+        <span class="avatar head-avatar" id="headAvatar" aria-hidden="true"><i>?</i></span>
       </button>
-      <span class="room-glyph" aria-hidden="true">#</span>
+      <span class="head-glyph" id="headGlyph" aria-hidden="true">#</span>
       <div class="room-title">
+        <span class="head-nick only-narrow" id="headNick">小昕 · 0 人在线</span>
         <h1 id="roomName">大厅</h1>
         <p id="roomTopic">随便聊聊，打个招呼</p>
       </div>
       <div class="head-actions">
-        <button class="pill-btn press" id="btnMembers" type="button" aria-label="查看在线成员" title="在线成员">
-          <span class="stack" id="headStack" aria-hidden="true"></span>
-          <span class="who-text" id="whoText">0 在线</span>
-        </button>
-        <button class="icon-btn press" id="btnSearch" type="button" aria-label="搜索消息" title="搜索消息 Ctrl K">
-          <svg class="ico"><use href="#i-search"/></svg>
-        </button>
+        <button class="pill-btn" id="btnMembers" type="button" aria-label="查看在线成员"><span class="online-dot"></span><span id="whoText">0 在线</span></button>
+        <button class="icon-btn only-mobile" id="btnMobileMusic" type="button" aria-label="打开电台"><svg class="ico"><use href="#i-music"/></svg></button>
+        <button class="icon-btn only-mobile" id="btnMembersMobile" type="button" aria-label="在线成员与皮肤"><svg class="ico"><use href="#i-users"/></svg></button>
+        <button class="icon-btn" id="btnSearch" type="button" aria-label="搜索消息" title="搜索消息 Ctrl K"><svg class="ico"><use href="#i-search"/></svg></button>
+        <button class="icon-btn only-desktop" id="btnThemeHead" type="button" aria-label="切换主题" title="切换主题"><svg class="ico"><use href="#i-palette"/></svg></button>
       </div>
     </header>
 
-    <!-- 消息滚动区（内容层：铺在真实背景上，不从玻璃下面消失） -->
-    <div class="messages" id="messages" role="log" aria-live="polite" aria-label="消息">
-      <div class="banners" id="siteBanners" hidden>
-        <div class="banner banner-ann" id="annBanner" hidden><svg class="ico"><use href="#i-bell"/></svg><span id="annText"></span></div>
-        <div class="banner banner-warn" id="muteBanner" hidden><svg class="ico"><use href="#i-lock"/></svg><span id="muteText"></span></div>
-        <div class="banner banner-danger" id="roBanner" hidden><svg class="ico"><use href="#i-shield"/></svg><span id="roText"></span></div>
-      </div>
-      <div class="msg-list" id="msgList"></div>
-
-      <!-- 空状态 -->
-      <div class="empty" id="emptyState" hidden>
-        <div class="orb"></div>
-        <h2>这里还没有人说话</h2>
-        <p>发第一句话，破个冰吧。</p>
-      </div>
-    </div>
-
-    <!-- 新消息提示 -->
-    <button class="jump-new" id="btnJumpNew" type="button" hidden>
-      <svg class="ico"><use href="#i-arrow-down"/></svg><span id="jumpNewText">1 条新消息</span>
-    </button>
-
-    <!-- 输入胶囊（玻璃，浮在消息之上） -->
-    <footer class="composer glass" id="composer" data-edge="46" data-mag="8" data-blur="0.20">
-      <div class="glare" aria-hidden="true"></div>
-
-      <div class="reply-bar" id="replyBar" hidden>
-        <span class="reply-who" id="replyWho"></span>
-        <span class="reply-text" id="replyText"></span>
-        <button class="icon-btn press" id="btnReplyClose" type="button" aria-label="取消回复">
-          <svg class="ico"><use href="#i-close"/></svg>
+    <!-- 聊天视图 -->
+    <section class="view chat-view" id="chatView">
+      <div class="mobile-player" id="mobilePlayer">
+        <button class="mp-open" id="mpOpen" type="button" aria-label="打开电台">
+          <span class="mp-cover" id="mpCover"><span class="eq" id="mpEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span>
+          <span class="mp-info"><b id="mpTitle">还没有歌曲</b><span id="mpArtist">点这里导入本地音乐</span></span>
         </button>
+        <button class="icon-btn mp-play" id="mpPlay" type="button" aria-label="播放"><svg class="ico"><use href="#i-play"/></svg></button>
+        <span class="mp-bar" aria-hidden="true"><i id="mpBarFill"></i></span>
+      </div>
+      <div class="mobile-rooms" id="mobileRooms" aria-label="切换频道"></div>
+      <div class="messages" id="messages" role="log" aria-live="polite" aria-label="消息">
+        <div class="retention-note" id="retentionNote"><span>云端保留 48 小时 · 更早的消息自动存到本机</span></div>
+        <div class="banners" id="siteBanners" hidden>
+          <div class="banner banner-ann" id="annBanner" hidden><svg class="ico"><use href="#i-bell"/></svg><span id="annText"></span></div>
+          <div class="banner banner-warn" id="muteBanner" hidden><svg class="ico"><use href="#i-lock"/></svg><span id="muteText"></span></div>
+          <div class="banner banner-danger" id="roBanner" hidden><svg class="ico"><use href="#i-shield"/></svg><span id="roText"></span></div>
+        </div>
+        <div class="msg-list" id="msgList"></div>
+        <div class="empty" id="emptyState" hidden>
+          <span class="empty-mark"><svg class="ico"><use href="#i-logo"/></svg></span>
+          <h2>这里还没有人说话</h2>
+          <p>发第一句话，破个冰吧。</p>
+        </div>
+      </div>
+      <div class="typing-line" id="typingLine" hidden></div>
+      <button class="jump-new" id="btnJumpNew" type="button" hidden><svg class="ico"><use href="#i-arrow-down"/></svg><span id="jumpNewText">1 条新消息</span></button>
+
+      <footer class="composer" id="composer">
+        <div class="reply-bar" id="replyBar" hidden>
+          <span class="reply-who" id="replyWho"></span>
+          <span class="reply-text" id="replyText"></span>
+          <button class="icon-btn sm" id="btnReplyClose" type="button" aria-label="取消回复"><svg class="ico"><use href="#i-close"/></svg></button>
+        </div>
+
+        <div class="attach-panel" id="attachPanel" hidden role="menu" aria-label="拍照、相册、视频和语音">
+          <div class="attach-head"><b>发点什么</b><span>都会自动存到本机</span></div>
+          <div class="attach-grid">
+            <button class="attach-item" type="button" data-attach="camera">
+              <span class="attach-ico camera"><svg class="ico"><use href="#i-camera"/></svg></span>
+              <b>拍照</b><em>随手拍一张</em>
+            </button>
+            <button class="attach-item" type="button" data-attach="gallery">
+              <span class="attach-ico gallery"><svg class="ico"><use href="#i-image"/></svg></span>
+              <b>相册</b><em>从手机选图</em>
+            </button>
+            <button class="attach-item" type="button" data-attach="video">
+              <span class="attach-ico video"><svg class="ico"><use href="#i-video"/></svg></span>
+              <b>短视频</b><em>最长 10 秒</em>
+            </button>
+            <button class="attach-item" type="button" data-attach="voice">
+              <span class="attach-ico voice"><svg class="ico"><use href="#i-mic"/></svg></span>
+              <b>语音</b><em>按住说话</em>
+            </button>
+          </div>
+          <div class="attach-foot">图片自动压缩 · 视频最长 10 秒 · 云端保留 48 小时</div>
+        </div>
+
+        <div class="composer-row composer-v4" id="composerRow">
+          <button class="round-key" id="btnMic" type="button" aria-label="切换语音输入" title="语音输入"><svg class="ico"><use href="#i-mic"/></svg></button>
+          <div class="field-v4">
+            <textarea id="input" rows="1" placeholder="说点什么…" maxlength="2000" aria-label="消息内容"></textarea>
+            <button class="field-emoji" id="btnEmoji" type="button" aria-label="表情" aria-expanded="false"><svg class="ico"><use href="#i-smile"/></svg></button>
+          </div>
+          <button class="round-key" id="btnPlus" type="button" aria-label="更多功能：拍照、相册、视频" aria-expanded="false"><svg class="ico"><use href="#i-plus"/></svg></button>
+          <button class="send-btn send-v4" id="btnSend" type="button" aria-label="发送" disabled><svg class="ico"><use href="#i-send"/></svg></button>
+        </div>
+
+        <div class="voice-row" id="voiceRow" hidden>
+          <button class="round-key" id="btnVoiceKey" type="button" aria-label="切换键盘"><svg class="ico"><use href="#i-keyboard"/></svg></button>
+          <button class="talk-btn" id="btnTalk" type="button">按住 说话</button>
+          <button class="round-key" id="btnVoiceEmoji" type="button" aria-label="表情"><svg class="ico"><use href="#i-smile"/></svg></button>
+          <button class="round-key" id="btnVoicePlus" type="button" aria-label="更多功能"><svg class="ico"><use href="#i-plus"/></svg></button>
+        </div>
+
+        <div class="voice-hint" id="voiceHint" hidden>松开发送 · 上滑取消</div>
+        <div class="emoji-pop" id="emojiPop" hidden role="menu" aria-label="表情与贴纸">
+          <div class="pop-tabs"><button class="is-on" type="button" data-pop="emoji">表情</button><button type="button" data-pop="sticker">贴纸</button></div>
+          <div class="pop-grid" id="popGrid"></div>
+        </div>
+        <input type="file" id="inputCamera" accept="image/*" capture="environment" hidden>
+        <input type="file" id="inputImage" accept="image/*" multiple hidden>
+        <input type="file" id="inputVideo" accept="video/*" capture="environment" hidden>
+      </footer>
+    </section>
+
+    <!-- 漂流瓶视图 -->
+    <section class="view bottle-view" id="bottleView" hidden>
+      <div class="bottle-hero">
+        <div>
+          <p class="eyebrow">MESSAGE IN A BOTTLE</p>
+          <h2>把没说出口的话，交给海。</h2>
+          <p>扔一个瓶子，等刚好捡到它的人；捡到别人的瓶子，可以回一句，也可以加个好友。</p>
+        </div>
+        <form class="bottle-throw" id="formBottle">
+          <textarea id="bottleInput" rows="2" maxlength="300" placeholder="写一句想被陌生人捡到的话…"></textarea>
+          <div class="bottle-throw-foot"><span id="bottleCount">0 / 300</span><button class="btn btn-primary" type="submit" id="btnThrowBottle">扔进海里</button></div>
+        </form>
       </div>
 
-      <div class="composer-row">
-        <button class="icon-btn press" id="btnEmoji" type="button" aria-label="表情" aria-expanded="false">
-          <svg class="ico"><use href="#i-smile"/></svg>
-        </button>
-        <textarea id="input" rows="1" placeholder="发消息到 #大厅" maxlength="2000" aria-label="消息内容"></textarea>
-        <button class="send press" id="btnSend" type="button" aria-label="发送" disabled>
-          <svg class="ico"><use href="#i-arrow-up"/></svg>
-        </button>
+      <div class="bottle-grid">
+        <div class="bottle-col">
+          <div class="col-head">
+            <div><h3 id="bottleDetailTitle">刚捡到的瓶子</h3><p id="bottleDetailSub">点一下“捡一个”，看看今天海里漂来了什么。</p></div>
+            <button class="btn btn-ghost" type="button" id="btnPickBottle"><svg class="ico"><use href="#i-bottle"/></svg>捡一个</button>
+          </div>
+          <div class="bottle-detail" id="bottleDetail"><div class="mini-empty">还没有捡到瓶子。</div></div>
+        </div>
+        <div class="bottle-col">
+          <div class="col-head">
+            <div><h3>我扔出的瓶子</h3><p>别人回复后，会出现在这里。</p></div>
+            <span class="soft-badge" id="mineBottleCount">0</span>
+          </div>
+          <div class="bottle-mine" id="bottleMine"><div class="mini-empty">还没扔过漂流瓶。</div></div>
+        </div>
       </div>
+    </section>
 
-      <div class="emoji-pop" id="emojiPop" hidden role="menu" aria-label="表情">
-        <button type="button">😀</button><button type="button">😄</button><button type="button">😂</button><button type="button">🥹</button>
-        <button type="button">😊</button><button type="button">😌</button><button type="button">😮</button><button type="button">🤔</button>
-        <button type="button">👍</button><button type="button">👏</button><button type="button">🙏</button><button type="button">👋</button>
-        <button type="button">💪</button><button type="button">✨</button><button type="button">🔥</button><button type="button">🎉</button>
-        <button type="button">❤️</button><button type="button">🌙</button><button type="button">☕</button><button type="button">🍃</button>
-        <button type="button">🌧️</button><button type="button">🌈</button><button type="button">🎧</button><button type="button">💡</button>
+    <!-- 好友视图 -->
+    <section class="view friends-view" id="friendsView" hidden>
+      <div class="friends-head">
+        <div><p class="eyebrow">FRIENDS</p><h2>在岛上认识的人</h2><p>在漂流瓶里回复，或者在在线成员旁点“加好友”，对方同意后就会出现在这里。</p></div>
       </div>
-    </footer>
+      <div class="friends-grid">
+        <div class="friend-col">
+          <div class="col-head"><div><h3>好友申请</h3><p>新的申请会出现在这里。</p></div><span class="soft-badge" id="incomingCount">0</span></div>
+          <div id="friendIncoming"><div class="mini-empty">暂时没有新的好友申请。</div></div>
+          <div class="col-head sub"><div><h3>我发出的申请</h3></div></div>
+          <div id="friendOutgoing"><div class="mini-empty">还没有发出的申请。</div></div>
+        </div>
+        <div class="friend-col">
+          <div class="col-head"><div><h3>我的好友</h3><p>点击右侧按钮可以解除好友。</p></div><span class="soft-badge" id="friendsCount">0</span></div>
+          <div id="friendList"><div class="mini-empty">还没有好友，去漂流瓶里认识一个吧。</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 五子棋视图 -->
+    <section class="view game-view" id="gameView" hidden>
+      <div class="game-head">
+        <div>
+          <p class="eyebrow">ISLAND GAME</p>
+          <h2>五子棋 · 双人对决</h2>
+          <p>同一台手机轮流落子，黑棋先手，横竖斜任意方向先连成五颗就赢。</p>
+        </div>
+        <span class="game-local-tag">本地玩 · 不联网</span>
+      </div>
+      <div class="game-stage">
+        <div class="gomoku-score">
+          <div class="g-player is-active" id="gBlackCard">
+            <span class="g-stone is-black"></span>
+            <div><b>黑棋</b><span>先手</span></div>
+            <strong id="gBlackScore">0</strong>
+          </div>
+          <button class="g-turn" id="gTurnBtn" type="button" aria-live="polite">轮到黑棋</button>
+          <div class="g-player" id="gWhiteCard">
+            <span class="g-stone is-white"></span>
+            <div><b>白棋</b><span>后手</span></div>
+            <strong id="gWhiteScore">0</strong>
+          </div>
+        </div>
+        <div class="board-wrap" id="boardWrap">
+          <canvas id="goban" width="720" height="720" aria-label="五子棋棋盘"></canvas>
+          <div class="game-result" id="gameResult" hidden>
+            <b id="gameResultTitle">黑棋获胜</b>
+            <span id="gameResultSub">先连成五颗 · 再来一局？</span>
+          </div>
+        </div>
+        <div class="game-actions">
+          <button class="btn btn-ghost" id="gUndo" type="button"><svg class="ico"><use href="#i-reply"/></svg>悔棋</button>
+          <button class="btn btn-primary" id="gRestart" type="button"><svg class="ico"><use href="#i-refresh"/></svg>再来一局</button>
+          <button class="btn btn-ghost" id="gResetScore" type="button">清空比分</button>
+        </div>
+        <p class="game-tip" id="gameTip">黑棋先手 · 点击棋盘交叉点落子，五颗连成一线获胜</p>
+      </div>
+    </section>
   </main>
 
-  <!-- ============ 右侧：在线成员（玻璃） ============ -->
-  <aside class="members glass" id="members" data-edge="78" data-mag="12" data-blur="0.34" aria-label="在线成员">
-    <div class="glare" aria-hidden="true"></div>
-
-    <header>
-      <h2>在线成员</h2>
-      <span class="cnt" id="memberCount">0 人</span>
-    </header>
-
-    <ul class="member-list" id="memberList"></ul>
-
-    <footer class="members-foot">
-      <b>聊会儿</b> · 公网聊天室<br>消息保存在服务器上
-    </footer>
+  <!-- 右侧 -->
+  <aside class="rightbar panel" id="members" aria-label="在线成员与主题">
+    <section class="side-section members-sec">
+      <div class="side-title"><h2>谁在线</h2><span id="memberCount">0 人</span></div>
+      <ul class="member-list" id="memberList"></ul>
+    </section>
+    <section class="side-section theme-sec">
+      <div class="side-title"><h2>皮肤</h2><span>随时换</span></div>
+      <div class="theme-cards">
+        <button class="theme-card" type="button" data-theme-set="mist" aria-pressed="true">
+          <span class="theme-swatch mist"><i></i><i></i><i></i></span>
+          <span><b>蓝白毛绒</b><em>默认 · 清透</em></span>
+        </button>
+        <button class="theme-card" type="button" data-theme-set="peach" aria-pressed="false">
+          <span class="theme-swatch peach"><i></i><i></i><i></i></span>
+          <span><b>粉白毛绒</b><em>甜甜的 · 软萌</em></span>
+        </button>
+      </div>
+    </section>
+    <footer class="side-foot"><b>昕屿</b> · 慢慢说，有人听<br><span>界面与本机归档都在本地 · 云端只留 48 小时</span></footer>
   </aside>
 
-  <!-- 移动端遮罩（必须放在 .app 里面：.app 自己有 z-index:2 的层叠上下文，
-       放外面的话遮罩会盖到抽屉上面，把抽屉也糊掉） -->
+  <!-- 手机端：悬浮液态玻璃底部导航 -->
+  <nav class="mobile-tabs dock" id="mobileTabs" aria-label="主导航">
+    <span class="dock-glare" id="dockGlare" aria-hidden="true"></span>
+    <span class="dock-lens" id="dockLens" aria-hidden="true"><i class="lens-blob"></i><i class="lens-sheen"></i></span>
+    <button class="mtab is-active" type="button" data-mtab="chat"><svg class="ico"><use href="#i-hash"/></svg><span>聊天</span></button>
+    <button class="mtab" type="button" data-mtab="bottles"><svg class="ico"><use href="#i-bottle"/></svg><span>漂流瓶</span><em class="mtab-badge" id="mBottleBadge" hidden>0</em></button>
+    <button class="mtab" type="button" data-mtab="friends"><svg class="ico"><use href="#i-friend"/></svg><span>好友</span><em class="mtab-badge" id="mFriendBadge" hidden>0</em></button>
+    <button class="mtab" type="button" data-mtab="game"><svg class="ico"><use href="#i-game"/></svg><span>游戏</span></button>
+    <button class="mtab" type="button" data-mtab="me"><svg class="ico"><use href="#i-user"/></svg><span>我的</span></button>
+  </nav>
+
   <div class="scrim" id="scrim" hidden></div>
 </div>
 
-<!-- 个人资料 / 账号设置弹层 -->
-<div class="modal" id="modalName" hidden role="dialog" aria-modal="true" aria-labelledby="modalNameTitle">
+<!-- 资料 / 账号 -->
+<div class="modal" id="modalProfile" hidden role="dialog" aria-modal="true" aria-labelledby="profileTitle">
   <div class="modal-scrim" data-close></div>
-  <div class="modal-card profile-card">
-    <button class="icon-btn press modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
-    <div class="modal-head">
-      <h2 id="modalNameTitle">我的账号</h2>
-      <p id="modalNameDesc"><span id="profileWho">@username</span> · <span class="role-tag" id="profileRole">普通用户</span></p>
-    </div>
-
+  <div class="modal-card">
+    <button class="icon-btn modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div class="modal-head"><h2 id="profileTitle">我的账号</h2><p><span id="profileWho">@username</span> · <span class="role-tag" id="profileRole">普通用户</span></p></div>
     <form id="formName" novalidate>
       <div class="field">
         <label for="inputName">昵称</label>
-        <input class="input" id="inputName" name="name" type="text" maxlength="16" autocomplete="off" placeholder="聊天时别人看到的名字">
-        <span class="hint" id="nameHint">修改后立刻生效；以前发过的消息仍显示原来的名字。</span>
-        <span class="err" id="nameErr" hidden>昵称不能为空，最多 16 个字。</span>
+        <input class="input" id="inputName" type="text" maxlength="16" autocomplete="off" placeholder="聊天时别人看到的名字">
+        <span class="hint">修改后立刻生效，以前发过的消息仍保留原昵称。</span>
+        <span class="form-err" id="nameErr" hidden></span>
       </div>
-      <div class="modal-actions profile-actions">
-        <button class="btn btn-ghost" type="button" id="btnRandomName">随机昵称</button>
-        <button class="btn btn-primary" type="submit" id="btnNameSubmit">保存昵称</button>
-      </div>
+      <div class="modal-actions"><button class="btn btn-ghost" type="button" id="btnRandomName">随机昵称</button><button class="btn btn-primary" type="submit" id="btnNameSubmit">保存昵称</button></div>
     </form>
-
-    <div class="profile-divider"></div>
-
+    <div class="divider"></div>
     <form id="formPassword" novalidate>
-      <p class="profile-section-title">修改密码</p>
-      <div class="field">
-        <label for="inputOldPwd">原密码</label>
-        <input class="input" id="inputOldPwd" type="password" maxlength="128" autocomplete="current-password" placeholder="输入当前密码">
-      </div>
-      <div class="field">
-        <label for="inputNewPwd">新密码</label>
-        <input class="input" id="inputNewPwd" type="password" maxlength="128" autocomplete="new-password" placeholder="至少 8 位，含字母和数字">
-      </div>
-      <span class="err" id="pwdErr" hidden></span>
-      <div class="modal-actions profile-actions">
-        <button class="btn btn-ghost" type="submit" id="btnChangePwd">修改密码</button>
-      </div>
+      <p class="section-title">修改密码</p>
+      <div class="field"><label for="inputOldPwd">原密码</label><input class="input" id="inputOldPwd" type="password" maxlength="128" autocomplete="current-password" placeholder="输入当前密码"></div>
+      <div class="field"><label for="inputNewPwd">新密码</label><input class="input" id="inputNewPwd" type="password" maxlength="128" autocomplete="new-password" placeholder="至少 8 位，含字母和数字"></div>
+      <span class="form-err" id="pwdErr" hidden></span>
+      <div class="modal-actions"><button class="btn btn-ghost" type="submit" id="btnChangePwd">修改密码</button></div>
     </form>
-
-    <div class="profile-divider"></div>
-
-    <div class="profile-foot">
+    <div class="divider"></div>
+    <div class="local-store" id="localStore">
+      <p class="section-title">本机聊天记录</p>
+      <p class="hint">云端只保留最近 48 小时的消息；更早的消息、图片、视频和语音会自动归档在这台设备上，只占本机空间，不会上传。</p>
+      <div class="store-stats"><span><em>已归档</em><b id="storeCount">0</b><em>条</em></span><span><em>占用</em><b id="storeSize">0 KB</b></span></div>
+      <div class="modal-actions"><button class="btn btn-ghost" type="button" id="btnClearLocal"><svg class="ico"><use href="#i-trash"/></svg>清空本机记录</button></div>
+    </div>
+    <div class="divider"></div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" type="button" id="btnProfileTheme"><svg class="ico"><use href="#i-palette"/></svg>切换主题</button>
       <button class="btn btn-ghost" type="button" id="btnAdminPanel" hidden><svg class="ico"><use href="#i-shield"/></svg>管理后台</button>
       <button class="btn btn-danger" type="button" id="btnLogout"><svg class="ico"><use href="#i-logout"/></svg>退出登录</button>
     </div>
   </div>
 </div>
 
-<!-- 新建房间弹层 -->
-<div class="modal" id="modalRoom" hidden role="dialog" aria-modal="true" aria-labelledby="modalRoomTitle">
+<!-- 新建房间 -->
+<div class="modal" id="modalRoom" hidden role="dialog" aria-modal="true" aria-labelledby="roomModalTitle">
   <div class="modal-scrim" data-close></div>
   <form class="modal-card" id="formRoom" novalidate>
-    <button class="icon-btn press modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
-    <div class="modal-head">
-      <h2 id="modalRoomTitle">新建一个房间</h2>
-      <p>房间名字最多 20 个字，话题选填，一句话说清这里聊什么。</p>
-    </div>
-    <div class="field">
-      <label for="inputRoomName">房间名称</label>
-      <input class="input" id="inputRoomName" name="roomName" type="text" maxlength="20" autocomplete="off" placeholder="比如：夜猫子电台" aria-describedby="roomNameErr">
-      <span class="err" id="roomNameErr" hidden>请输入 1–20 个字的房间名称。</span>
-    </div>
-    <div class="field">
-      <label for="inputRoomTopic">话题（可选）</label>
-      <input class="input" id="inputRoomTopic" name="roomTopic" type="text" maxlength="40" autocomplete="off" placeholder="比如：深夜睡不着的人来坐坐">
-    </div>
-    <div class="modal-actions">
-      <button class="btn btn-ghost" type="button" data-close>取消</button>
-      <button class="btn btn-primary" type="submit" id="btnRoomSubmit">创建并进入</button>
-    </div>
+    <button class="icon-btn modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div class="modal-head"><h2 id="roomModalTitle">新建一个频道</h2><p>名字最多 20 个字，话题选填。</p></div>
+    <div class="field"><label for="inputRoomName">频道名称</label><input class="input" id="inputRoomName" type="text" maxlength="20" autocomplete="off" placeholder="比如：夜猫子电台"><span class="form-err" id="roomNameErr" hidden></span></div>
+    <div class="field"><label for="inputRoomTopic">话题（可选）</label><input class="input" id="inputRoomTopic" type="text" maxlength="40" autocomplete="off" placeholder="比如：深夜睡不着的人来坐坐"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" type="button" data-close>取消</button><button class="btn btn-primary" type="submit" id="btnRoomSubmit">创建并进入</button></div>
   </form>
 </div>
 
-<!-- 搜索弹层 -->
+<!-- 搜索 -->
 <div class="modal wide" id="modalSearch" hidden role="dialog" aria-modal="true" aria-labelledby="searchTitle">
   <div class="modal-scrim" data-close></div>
   <div class="modal-card">
-    <button class="icon-btn press modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
-    <div class="modal-head">
-      <h2 id="searchTitle">搜索消息</h2>
-      <p id="searchDesc">在当前房间里找，输入关键词即可。</p>
-    </div>
-    <div class="search-box">
-      <svg class="ico"><use href="#i-search"/></svg>
-      <input id="inputSearch" type="search" placeholder="搜索消息内容或发言人…" autocomplete="off" aria-label="搜索关键词">
-      <kbd>Esc</kbd>
-    </div>
+    <button class="icon-btn modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div class="modal-head"><h2 id="searchTitle">搜索消息</h2><p>在当前频道已加载的消息里直接找，不经过服务器。</p></div>
+    <div class="search-box"><svg class="ico"><use href="#i-search"/></svg><input id="inputSearch" type="search" placeholder="搜索消息内容或发言人…" autocomplete="off" aria-label="搜索关键词"><kbd>Esc</kbd></div>
     <div class="search-results" id="searchResults"></div>
   </div>
 </div>
 
-<!-- 轻提示 -->
+<!-- 音乐播放器 -->
+<div class="modal wide music-modal" id="modalMusic" hidden role="dialog" aria-modal="true" aria-labelledby="musicTitle">
+  <div class="modal-scrim" data-close></div>
+  <div class="modal-card music-card">
+    <button class="icon-btn modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div class="music-top">
+      <div class="music-art">
+        <div class="music-cover" id="musicCover"><span class="eq big" id="musicEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+        <p class="music-local" id="musicLocalNote">还没有歌曲 · 点「导入本地音乐」添加</p>
+      </div>
+      <div class="music-main">
+        <p class="eyebrow">XIN ISLE RADIO</p>
+        <h2 id="musicTitle">还没有歌曲</h2>
+        <p class="music-artist" id="musicArtist">点「导入本地音乐」添加</p>
+        <div class="music-lyric" id="musicLyric">歌单现在是空的，导入手机里的音频就能播放，只存在本机、不上传服务器。</div>
+        <div class="music-progress">
+          <input class="range" id="musicSeek" type="range" min="0" max="1000" value="0" aria-label="播放进度">
+          <div class="music-times"><span id="musicCur">00:00</span><span id="musicDur">--:--</span></div>
+        </div>
+        <div class="music-controls">
+          <button class="icon-btn" id="musicPrev" type="button" aria-label="上一首"><svg class="ico"><use href="#i-prev"/></svg></button>
+          <button class="music-play" id="musicPlay" type="button" aria-label="播放"><svg class="ico"><use href="#i-play"/></svg></button>
+          <button class="icon-btn" id="musicNext" type="button" aria-label="下一首"><svg class="ico"><use href="#i-next"/></svg></button>
+          <button class="icon-btn" id="musicMode" type="button" aria-label="播放模式" title="列表循环">列表</button>
+          <button class="icon-btn" id="musicFav" type="button" aria-label="收藏" title="收藏"><svg class="ico"><use href="#i-heart"/></svg></button>
+        </div>
+        <div class="music-volume"><svg class="ico"><use href="#i-volume"/></svg><input class="range" id="musicVol" type="range" min="0" max="100" value="70" aria-label="音量"></div>
+      </div>
+    </div>
+    <div class="music-bottom">
+      <div class="playlist-head"><h3>我的歌单 <em id="musicCount">0 首</em></h3><span id="musicFavCount">0 首收藏</span></div>
+      <div class="music-tools">
+        <div class="music-filters" id="musicFilters" role="tablist" aria-label="歌曲分类">
+          <button class="mf-chip is-active" type="button" data-mfilter="all">全部</button>
+          <button class="mf-chip" type="button" data-mfilter="imported">我导入的</button>
+          <button class="mf-chip" type="button" data-mfilter="fav">收藏</button>
+        </div>
+        <button class="btn btn-ghost music-import-btn" id="btnImportMusic" type="button"><svg class="ico"><use href="#i-plus"/></svg>导入本地音乐</button>
+        <input type="file" id="inputLocalMusic" accept="audio/*" multiple hidden>
+      </div>
+      <div class="music-searchbox"><svg class="ico"><use href="#i-search"/></svg><input id="musicSearch" type="search" placeholder="搜索歌名或心情…" autocomplete="off" aria-label="搜索歌曲"></div>
+      <div class="playlist" id="musicPlaylist"></div>
+    </div>
+    <audio id="localAudio" preload="metadata" hidden></audio>
+  </div>
+</div>
+
+<!-- 图片 / 视频 / 语音全屏查看 -->
+<div class="modal viewer-modal" id="modalViewer" hidden role="dialog" aria-modal="true" aria-label="查看媒体">
+  <div class="modal-scrim" data-close></div>
+  <div class="viewer-card">
+    <button class="icon-btn modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div class="viewer-body" id="viewerBody"></div>
+    <p class="viewer-cap" id="viewerCap" hidden></p>
+  </div>
+</div>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="config.js"></script>
-<script src="glass.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

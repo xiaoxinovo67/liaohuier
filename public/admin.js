@@ -1,5 +1,5 @@
 /* ============================================================
-   聊会儿 · 管理后台逻辑（零框架）
+   昕屿 · 管理后台逻辑（零框架）
    ------------------------------------------------------------
    页面：/admin  （管理员账号登录）
    功能：概览 / 用户（封号、禁言、解禁、角色、踢下线、重置密码、删除）
@@ -259,6 +259,7 @@
     messages: { title: '消息管理', sub: '检索全站消息，删除违规内容' },
     rooms: { title: '房间管理', sub: '新建、编辑、清空或删除房间' },
     settings: { title: '公告与设置', sub: '公告、注册开关、全站维护模式' },
+    bottles: { title: '漂流瓶管理', sub: '查看并删除违规漂流瓶' },
     audit: { title: '操作日志', sub: '管理员操作审计记录' },
   };
 
@@ -290,6 +291,7 @@
       if (view === 'overview') await loadOverview();
       else if (view === 'users') await loadUsers();
       else if (view === 'messages') await loadMessagesView();
+      else if (view === 'bottles') await loadBottles();
       else if (view === 'rooms') await loadRooms();
       else if (view === 'settings') await loadSettings();
       else if (view === 'audit') await loadAudit();
@@ -898,7 +900,8 @@
       top.appendChild(el('span', 'msg-handle', { text: m.username ? '@' + m.username : (m.userId ? m.userId : '旧版消息') }));
       top.appendChild(el('time', 'msg-time', { text: fmtDateTime(m.ts) }));
       item.appendChild(top);
-      item.appendChild(el('div', 'msg-text', { text: m.text || '' }));
+      const kindLabel = m.media ? ({ image: '🖼 图片', video: '🎬 视频', audio: '🎙 语音' }[m.kind] || '📎 媒体') + ' · ' : '';
+      item.appendChild(el('div', 'msg-text', { text: kindLabel + (m.text || '') }));
 
       const acts = el('div', 'msg-actions');
       const del = makeBtn('删除消息', 'i-trash', 'btn-danger');
@@ -927,6 +930,59 @@
   });
   $('#btnMsgFilter').addEventListener('click', () => { loadMessages().catch(() => {}); });
   $('#msgRoomFilter').addEventListener('change', () => { loadMessages().catch(() => {}); });
+  $('#btnMsgCleanup').addEventListener('click', () => {
+    const days = Number($('#msgCleanDays').value);
+    const roomId = $('#msgRoomFilter').value;
+    const roomName = roomId ? (($('#msgRoomFilter').selectedOptions[0] || {}).textContent || '该房间') : '全站';
+    confirmDialog({
+      title: '清理旧消息',
+      desc: '将永久删除「' + roomName + '」里 ' + days + ' 天前的全部消息，以及对应的图片、视频和语音文件。云端删除后不可恢复（用户手机上已归档的记录不受影响）。',
+      confirmText: '确认清理',
+      danger: true,
+      onConfirm: async () => {
+        const d = await api('/api/admin/messages/cleanup', { method: 'POST', body: { days, roomId } });
+        toast('已清理 ' + (d.removed || 0) + ' 条消息，释放 ' + (d.files || 0) + ' 个媒体文件');
+        await loadMessages();
+      },
+    });
+  });
+
+  /* ================= 漂流瓶管理 ================= */
+  async function loadBottles() {
+    const d = await api('/api/admin/bottles?limit=200');
+    $('#bottleTotal').textContent = (d.total || 0) + ' 个';
+    const list = $('#bottleList');
+    list.textContent = '';
+    const bottles = d.bottles || [];
+    if (!bottles.length) { list.appendChild(el('div', 'mini-empty', { text: '还没有漂流瓶' })); return; }
+    for (const b of bottles) {
+      const item = el('div', 'msg-item');
+      const top = el('div', 'msg-top');
+      top.appendChild(el('span', 'msg-author', { text: b.name || '未知用户' }));
+      top.appendChild(el('span', 'msg-handle', { text: b.userId || '' }));
+      top.appendChild(el('span', 'msg-room', { text: (b.replies || 0) + ' 条回复' }));
+      top.appendChild(el('time', 'msg-time', { text: fmtDateTime(b.ts) }));
+      item.appendChild(top);
+      item.appendChild(el('div', 'msg-text', { text: b.text || '' }));
+      const acts = el('div', 'msg-actions');
+      const del = makeBtn('删除漂流瓶', 'i-trash', 'btn-danger');
+      del.addEventListener('click', () => {
+        confirmDialog({
+          title: '删除这个漂流瓶',
+          desc: '确认删除 ' + (b.name || '该用户') + ' 的漂流瓶？删除后所有回复也会一起消失，且不可恢复。',
+          confirmText: '确认删除', danger: true,
+          onConfirm: async () => {
+            await api('/api/admin/bottles/' + encodeURIComponent(b.id), { method: 'DELETE' });
+            toast('漂流瓶已删除');
+            await loadBottles();
+          },
+        });
+      });
+      acts.appendChild(del);
+      item.appendChild(acts);
+      list.appendChild(item);
+    }
+  }
 
   /* ================= 房间管理 ================= */
   async function loadRooms() {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#05070c">
-<title>聊会儿 · 管理后台</title>
+<title>昕屿 · 管理后台</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/admin.css">
 </head>
@@ -57,7 +57,7 @@
   <form class="auth-card glass" id="adminLoginForm" novalidate>
     <div class="brand-row">
       <span class="brand-mark"><svg class="ico"><use href="#i-logo"/></svg></span>
-      <span class="brand-name">聊会儿</span>
+      <span class="brand-name">昕屿</span>
       <span class="brand-tag">管理后台</span>
     </div>
     <h1>管理员登录</h1>
@@ -82,7 +82,7 @@
     <div class="side-head">
       <div class="brand-row">
         <span class="brand-mark"><svg class="ico"><use href="#i-logo"/></svg></span>
-        <span class="brand-name">聊会儿</span>
+        <span class="brand-name">昕屿</span>
         <span class="brand-tag">管理</span>
       </div>
       <button class="icon-btn only-mobile" type="button" id="btnCloseNav" aria-label="关闭菜单"><svg class="ico"><use href="#i-close"/></svg></button>
@@ -92,6 +92,7 @@
       <button class="nav-item is-active" type="button" data-view="overview"><svg class="ico"><use href="#i-grid"/></svg><span>概览</span></button>
       <button class="nav-item" type="button" data-view="users"><svg class="ico"><use href="#i-users"/></svg><span>用户管理</span><em id="navUserBadge"></em></button>
       <button class="nav-item" type="button" data-view="messages"><svg class="ico"><use href="#i-chat"/></svg><span>消息管理</span></button>
+      <button class="nav-item" type="button" data-view="bottles"><svg class="ico"><use href="#i-log"/></svg><span>漂流瓶管理</span></button>
       <button class="nav-item" type="button" data-view="rooms"><svg class="ico"><use href="#i-hash"/></svg><span>房间管理</span></button>
       <button class="nav-item" type="button" data-view="settings"><svg class="ico"><use href="#i-settings"/></svg><span>公告与设置</span></button>
       <button class="nav-item" type="button" data-view="audit"><svg class="ico"><use href="#i-log"/></svg><span>操作日志</span></button>
@@ -173,10 +174,25 @@
           </div>
           <select class="select" id="msgRoomFilter" aria-label="按房间筛选"><option value="">全部房间</option></select>
           <button class="btn btn-ghost btn-sm" type="button" id="btnMsgFilter">筛选</button>
+          <select class="select push-right" id="msgCleanDays" aria-label="清理多少天前的消息">
+            <option value="1">清理 1 天前</option>
+            <option value="3">清理 3 天前</option>
+            <option value="7" selected>清理 7 天前</option>
+            <option value="30">清理 30 天前</option>
+          </select>
+          <button class="btn btn-danger btn-sm" type="button" id="btnMsgCleanup"><svg class="ico"><use href="#i-trash"/></svg>清理旧消息</button>
         </div>
         <div class="panel">
           <div class="panel-head"><h3>消息列表</h3><span class="panel-meta" id="msgTotal">0 条</span></div>
           <div class="msg-list" id="msgList"></div>
+        </div>
+      </section>
+
+      <!-- 漂流瓶管理 -->
+      <section class="view" id="view-bottles" hidden>
+        <div class="panel">
+          <div class="panel-head"><h3>漂流瓶列表</h3><span class="panel-meta" id="bottleTotal">0 个</span></div>
+          <div class="msg-list" id="bottleList"></div>
         </div>
       </section>
 
@@ -196,7 +212,7 @@
           <form id="settingsForm" novalidate>
             <div class="field">
               <label for="setAnn">全站公告</label>
-              <textarea class="input textarea" id="setAnn" maxlength="300" rows="4" placeholder="比如：欢迎来到聊会儿，友善聊天～（留空则不显示）"></textarea>
+              <textarea class="input textarea" id="setAnn" maxlength="300" rows="4" placeholder="比如：欢迎来到昕屿，友善聊天～（留空则不显示）"></textarea>
               <span class="hint">最多 300 字，会显示在每个客户端聊天区顶部；保存后在线用户立刻看到。</span>
             </div>
             <div class="switch-row">
