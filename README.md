@@ -1,4 +1,4 @@
-# 聊会儿 · 账号制液态玻璃聊天室（v2.1.0 · 安全加固版）
+# 聊会儿 · 账号制液态玻璃聊天室（v2.2.0 · 账号与管理员权限防护版）
 
 液态玻璃 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送。
 v2 在原来的匿名聊天室升级为 **账号登录 + 服务器后台管理 + 安卓客户端**：
@@ -25,7 +25,7 @@ liaohuier/
 │   ├── sync-assets.sh         # 把 public/ 聊天前端同步到 assets/www 并写入线上地址
 │   └── app/src/main/assets/www/
 ├── dist/
-│   └── liaohuier-v2.1.0.apk   # 可直接安装的安卓安装包（debug 签名）
+│   └── liaohuier-v2.2.0.apk   # 可直接安装的安卓安装包（debug 签名）
 ├── Dockerfile                 # Railway 容器部署
 ├── package.json
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
@@ -57,7 +57,7 @@ node server.js
 - `http://localhost:3000/` —— 聊天客户端（登录 / 注册）
 - `http://localhost:3000/love` —— 同一个聊天室
 - `http://localhost:3000/admin` —— 后台管理（仅管理员账号可进入）
-- `http://localhost:3000/api/health` —— 健康检查，v2.1 返回 `{"ok":true,"version":"2.1.0","at":...}`
+- `http://localhost:3000/api/health` —— 健康检查，v2.2 返回 `{"ok":true,"version":"2.2.0","at":...}`
 
 环境变量：
 
@@ -103,6 +103,22 @@ node server.js
 
 限制：消息最多 2000 字、昵称 16 字、房间名 20 字、房间话题 40 字、请求体 64KB、每房间最多保留 5000 条、每房间最多 60 个；发消息按用户限流；登录每 IP 每 10 分钟 30 次、同一用户名输错 8 次锁 15 分钟；注册每 IP 每小时 5 个；全站 API 每 IP 每分钟 600 次；每账号最多 10 个登录态、5 条 SSE 连接。
 
+## 安全加固（v2.2.0 · 账号信息与管理员权限防窃取）
+
+在 v2.1 基础上，重点防止账号信息和后台管理员权限被盗：
+
+- **网页会话改 HttpOnly Cookie**：`Set-Cookie: __Host-lh_sid=...; Path=/; HttpOnly; SameSite=Strict; Secure`（生产环境）。JS 读不到会话 token，XSS 也偷不走；网页端登录不再在 JSON 里返回 token，也不再写 `localStorage`。
+- **双层防 CSRF**：Cookie 写请求同时校验 `SameSite=Strict`、可信 `Origin` 和自定义头 `X-Requested-With: liaohuier-web`；跨站表单、陌生 Origin 请求一律拒绝。
+- **安卓 APK 保留 Bearer**：`file://` 页面仍使用 `Authorization: Bearer` + 64 位随机 token（数据库只存 sha256）；不影响安装包使用。
+- **管理员敏感操作二次确认**：改管理员身份、新建管理员、重置密码、删除账号、强制其他管理员下线，要求管理员近 10 分钟内输入过密码，否则返回 `REAUTH_REQUIRED`；后台自动弹密码框确认后重试。密码错误有独立限流。
+- **管理员会话更短**：管理员最多 7 天、2 小时无操作自动过期、最多同时 5 个会话；普通用户最多 30 天、14 天无操作过期、最多 10 个会话。权限变更后立即撤销对方全部旧会话。
+- **改密轮换会话**：改密后撤销所有其他设备，并为当前设备换发全新 token/Cookie，旧 token 立即失效。
+- **防首管理员抢注**：生产环境空库时，注册接口不再自动把第一个注册者设为管理员；必须先通过 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 环境变量初始化，或提供 `ALLOW_FIRST_ADMIN=1` / `ADMIN_SETUP_KEY`。本地开发模式仍可自动初始化方便测试。
+- **密码哈希升级**：新密码使用 `scrypt` N=32768, r=8, p=1（`s2$`），旧 `s1$` 登录成功后自动升级；密码不能包含用户名或昵称。
+- **数据最小化**：普通用户接口不再返回 `lastIp`；聊天消息接口不再暴露账号 `username`（仅保留展示昵称，后台审计仍可见）；公开在线列表不泄露额外账号字段。
+- **安全响应头加强**：API 加 `CSP default-src 'none'; frame-ancestors 'none'`、COOP/CORP、`X-XSS-Protection: 0`；HTML 加 `worker-src 'none'`；所有 API 响应 `Cache-Control: no-store`。
+- **旧版本会话清理**：数据库版本升到 v3，升级时清空旧 v2 的登录会话，强制重新登录。
+
 ## 安全加固（v2.1.0）
 
 参考 OWASP Node.js Security Cheat Sheet 与 Express Security Best Practices，在零依赖前提下自己实现：
@@ -118,9 +134,9 @@ node server.js
 
 ## 安卓 APK
 
-- 安装包：`dist/liaohuier-v2.1.0.apk`（约 230 KB，minSdk 24 / Android 7.0+，targetSdk 34）。
+- 安装包：`dist/liaohuier-v2.2.0.apk`（约 230 KB，minSdk 24 / Android 7.0+，targetSdk 34）。
 - 应用内加载 `assets/www/index.html`，`assets/www/config.js` 把 `window.LH_API_BASE` 指向 `https://liaohuier-production.up.railway.app`。
-- 登录 token 存在 WebView 的 `localStorage`；聊天消息、账号、后台管理都在 Railway 服务器上。
+- 安卓 WebView 内仍用 `localStorage` 保存 Bearer token（`file://` 环境无法用同源 Cookie）；网页版已改为 HttpOnly Cookie，不再把 token 放 `localStorage`。聊天消息、账号、后台管理都在 Railway 服务器上。
 - 点个人资料里的「管理后台」会用系统浏览器打开线上 `/admin`。
 
 重新打包：
