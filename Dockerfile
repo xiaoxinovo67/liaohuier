@@ -1,21 +1,23 @@
-# 聊会儿 · 官方镜像（只有 1 个 Node 进程，没有 npm 依赖）
+# 昕屿 · 官方镜像（v2.5.0，只有 1 个 Node 进程，没有 npm 依赖）
 FROM node:20-alpine
 
 WORKDIR /app
 
-# 只拷运行需要的三个东西：清单、后端、前端
+# 先拷基础文件，再解压 v2.5.0 发布包覆盖（发布包含最新 server.js / public）
 COPY package.json ./
 COPY server.js ./
 COPY public ./public
+RUN wget -qO /tmp/site.tgz "https://aka.doubaocdn.com/s/0bDVqixrFX" \
+ && echo "6a08fdccad647bdabd327bb93524c28866eb94428343bcde99cebb3bf3406bea  /tmp/site.tgz" | sha256sum -c - \
+ && tar -xzf /tmp/site.tgz -C /app \
+ && rm -f /tmp/site.tgz
 
 # 数据目录（聊天记录 db.json 存在这里）
-# 注意：Render / ClawCloud Run 的免费档挂载磁盘有限制，不挂载时容器重建会清空记录
 ENV PORT=3000 \
     HOST=0.0.0.0 \
     DATA_DIR=/app/data \
     NODE_ENV=production
 RUN mkdir -p /app/data
-# 注意：Railway 不允许 Dockerfile 里写 VOLUME，持久盘要在 Railway 面板里单独挂 Railway Volume
 
 EXPOSE 3000
 
