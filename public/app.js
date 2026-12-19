@@ -21,6 +21,9 @@
 
   const API_BASE = String(window.LH_API_BASE || '').replace(/\/+$/, '');
   const apiUrl = (path) => API_BASE + path;
+  // 网页端：会话在 HttpOnly Cookie 里，前端不碰 token；安卓 file:// 包：继续用 Bearer token
+  const IS_WEB = /^https?:$/.test(location.protocol);
+  if (IS_WEB) { try { localStorage.removeItem('lh_token'); localStorage.removeItem('lh_admin_token'); } catch {} }
 
   /* ================= 小工具 ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -118,7 +121,7 @@
 
   /* ================= 状态 ================= */
   const state = {
-    token: store.get('lh_token') || '',
+    token: IS_WEB ? '' : (store.get('lh_token') || ''),
     me: null,
     settings: { announcement: '', allowRegister: true, readOnly: false },
     rooms: [],
@@ -139,7 +142,8 @@
   async function api(path, opts = {}) {
     const headers = {};
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-    if (state.token) headers.Authorization = 'Bearer ' + state.token;
+    if (IS_WEB) headers['X-Requested-With'] = 'liaohuier-web';
+    else if (state.token) headers.Authorization = 'Bearer ' + state.token;
     let res;
     try {
       res = await fetch(API_BASE + path, {
@@ -147,6 +151,7 @@
         headers: Object.keys(headers).length ? headers : undefined,
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
         cache: 'no-store',
+        credentials: IS_WEB ? 'same-origin' : 'omit',
       });
     } catch {
       const e = new Error('网络连接失败，请检查网络后再试');
@@ -160,7 +165,7 @@
       err.code = data && data.code;
       err.status = res.status;
       err.data = data;
-      if (state.token && !opts.noAuthRedirect && (err.code === 'UNAUTH' || err.code === 'BANNED')) {
+      if ((IS_WEB || state.token) && !opts.noAuthRedirect && (err.code === 'UNAUTH' || err.code === 'BANNED')) {
         handleAuthLost(err);
       }
       throw err;
@@ -277,8 +282,13 @@
 
   /* ================= 启动后进入聊天 ================= */
   async function enterApp(d) {
-    state.token = d.token;
-    store.set('lh_token', d.token);
+    if (IS_WEB) {
+      state.token = '';
+      store.del('lh_token');
+    } else {
+      state.token = d.token || '';
+      if (state.token) store.set('lh_token', state.token);
+    }
     store.set('lh_last_user', d.user.username);
     state.me = d.user;
     state.settings = d.settings || state.settings;
@@ -510,11 +520,17 @@
     const btn = $('#btnChangePwd');
     btn.disabled = true;
     try {
-      await api('/api/auth/password', { method: 'POST', body: { oldPassword, newPassword } });
+      const d = await api('/api/auth/password', { method: 'POST', body: { oldPassword, newPassword } });
+      if (!IS_WEB && d && d.token) {
+        state.token = d.token;
+        store.set('lh_token', d.token);
+      }
       $('#inputOldPwd').value = '';
       $('#inputNewPwd').value = '';
-      toast('密码已修改');
+      toast('密码已修改，其他设备已全部下线');
       closeModal(modalName);
+      // 旧实时连接已失效，立刻用新会话重新连接
+      connectSSE();
     } catch (err) {
       errEl.textContent = err.message || '修改失败，请重试';
       errEl.hidden = false;
@@ -1065,12 +1081,17 @@
     }
 
     async function connect() {
-      if (closed || !token) return;
+      if (closed) return;
+      if (!IS_WEB && !token) return;
       controller = new AbortController();
       try {
+        const headers = { Accept: 'text/event-stream' };
+        if (IS_WEB) headers['X-Requested-With'] = 'liaohuier-web';
+        else headers.Authorization = 'Bearer ' + token;
         const res = await fetch(url, {
-          headers: { Authorization: 'Bearer ' + token, Accept: 'text/event-stream' },
+          headers,
           cache: 'no-store',
+          credentials: IS_WEB ? 'same-origin' : 'omit',
           signal: controller.signal,
         });
         if (closed) return;
@@ -1113,7 +1134,7 @@
 
   function connectSSE() {
     if (state.es) { try { state.es.close(); } catch {} state.es = null; }
-    if (!state.token) return;
+    if (!IS_WEB && !state.token) return;
     const es = openEventStream(apiUrl('/api/events'), state.token);
     state.es = es;
 
@@ -1126,13 +1147,13 @@
     es.onerror = () => {
       state.connected = false;
       updateMeState();
-      if (!state.token) return;
+      if (!IS_WEB && !state.token) return;
       const now = Date.now();
       if (now - lastAuthCheck > 8000) {
         lastAuthCheck = now;
-        const tokenAt = state.token;
+        const meAt = state.me && state.me.id;
         api('/api/auth/me', { noAuthRedirect: false }).then((d) => {
-          if (state.token === tokenAt && d.user) {
+          if (state.me && state.me.id === meAt && d.user) {
             state.me = d.user;
             state.settings = d.settings || state.settings;
             renderMe();
@@ -1441,9 +1462,9 @@
     renderMe();
     updateMeState();
 
-    if (state.token) {
+    if (IS_WEB || state.token) {
       try {
-        const d = await api('/api/auth/me');
+        const d = await api('/api/auth/me', { noAuthRedirect: true });
         if (d && d.user) {
           state.me = d.user;
           state.settings = d.settings || state.settings;
@@ -1461,7 +1482,10 @@
           showAuth('暂时连不上服务器，请检查网络后重试');
           return;
         }
-        if (authView.hidden === false) return; // api() 已经触发 forceLogout 并显示了提示
+        if (err && (err.code === 'UNAUTH' || err.status === 401)) {
+          showAuth();
+          return;
+        }
         showAuth(err && err.message ? err.message : '登录已失效，请重新登录');
         return;
       }
