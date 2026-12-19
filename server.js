@@ -29,7 +29,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '2.5.0';
+const VERSION = '2.5.1';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -540,6 +540,7 @@ function friendUserView(u, viewerId) {
   return {
     id: u.id,
     name: u.nickname || u.username,
+    avatar: u.avatar || '',
     online: isUserOnline(u.id),
     banned: !!u.ban,
     friend: areFriends(viewerId, u.id),
@@ -664,6 +665,7 @@ function publicUser(u) {
     id: u.id,
     username: u.username,
     nickname: u.nickname,
+    avatar: u.avatar || '',
     role: u.role || 'user',
     createdAt: u.createdAt || 0,
     lastLoginAt: u.lastLoginAt || 0,
@@ -789,7 +791,7 @@ function onlineList() {
     if (!c.conns.size) continue;
     const u = db.users.find((x) => x.id === userId);
     if (!u || u.ban) continue;
-    out.push({ id: u.id, name: u.nickname || u.username, role: u.role || 'user' });
+    out.push({ id: u.id, name: u.nickname || u.username, avatar: u.avatar || '', role: u.role || 'user' });
   }
   return out;
 }
@@ -1057,6 +1059,10 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
@@ -1068,20 +1074,35 @@ function sendFile(req, res, filePath) {
     const ext = path.extname(filePath).toLowerCase();
     if (!MIME[ext]) return sendJson(res, 404, { ok: false, msg: 'not found' });
     const isHtml = ext === '.html';
+    let status = 200, start = 0, end = st.size - 1;
+    if (!isHtml && req.headers.range) {
+      const rm = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range).trim());
+      if (rm && (rm[1] || rm[2])) {
+        if (rm[1] === '') { const suff = Math.max(0, parseInt(rm[2], 10) || 0); start = Math.max(0, st.size - suff); }
+        else { start = parseInt(rm[1], 10); end = rm[2] !== '' ? Math.min(st.size - 1, parseInt(rm[2], 10)) : st.size - 1; }
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= st.size) {
+          res.writeHead(416, { 'Content-Range': 'bytes */' + st.size, ...COMMON_SEC_HEADERS });
+          return res.end();
+        }
+        status = 206;
+      }
+    }
     const headers = {
       'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Content-Length': st.size,
+      'Content-Length': status === 206 ? (end - start + 1) : st.size,
+      'Accept-Ranges': isHtml ? 'none' : 'bytes',
       'Cache-Control': isHtml ? 'no-store' : 'public, max-age=0, must-revalidate',
       'Last-Modified': st.mtime.toUTCString(),
       ...COMMON_SEC_HEADERS,
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Resource-Policy': 'same-origin',
     };
+    if (status === 206) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + st.size;
     if (isHtml) headers['Content-Security-Policy'] = HTML_CSP;
     else if (ext === '.svg') headers['Content-Security-Policy'] = SVG_CSP;
-    res.writeHead(200, headers);
-    if (req.method === 'HEAD') return res.end();
-    const stream = fs.createReadStream(filePath);
+    res.writeHead(status, headers);
+    if (req.method === 'HEAD' || st.size === 0) return res.end();
+    const stream = fs.createReadStream(filePath, status === 206 ? { start, end } : undefined);
     stream.on('error', () => { try { res.end(); } catch {} });
     stream.pipe(res);
   });
@@ -1277,6 +1298,34 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, user: publicUser(a.user) });
   }
 
+  if (m === 'POST' && p === '/api/auth/avatar') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const b = await readBody(req);
+    const raw = typeof b.avatar === 'string' ? b.avatar.trim() : '';
+    if (!raw) {
+      a.user.avatar = '';
+      saveDbNow();
+      broadcast('avatars:update', { userId: a.user.id, avatar: '' });
+      sendToUser(a.user.id, 'me:update', { user: publicUser(a.user), settings: publicSettings() });
+      return sendJson(res, 200, { ok: true, user: publicUser(a.user) });
+    }
+    if (raw.length > 60000) return sendJson(res, 413, { ok: false, msg: '头像图片太大，换一张小一点的吧' });
+    const mm = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(raw);
+    if (!mm) return sendJson(res, 400, { ok: false, msg: '头像格式不对，请选择 JPG / PNG / WebP 图片' });
+    const mime = 'image/' + mm[1];
+    let buf;
+    try { buf = Buffer.from(mm[2], 'base64'); } catch { buf = null; }
+    if (!buf || !buf.length || buf.length > 40000) return sendJson(res, 413, { ok: false, msg: '头像图片太大，换一张小一点的吧' });
+    if (!sniffUpload(buf, mime)) return sendJson(res, 415, { ok: false, msg: '头像文件损坏或格式不对' });
+    a.user.avatar = 'data:' + mime + ';base64,' + buf.toString('base64');
+    saveDbNow();
+    addAudit(a.user, 'user.avatar_update', 'user', a.user.id, a.user.nickname, '更新个人头像');
+    broadcast('avatars:update', { userId: a.user.id, avatar: a.user.avatar });
+    sendToUser(a.user.id, 'me:update', { user: publicUser(a.user), settings: publicSettings() });
+    return sendJson(res, 200, { ok: true, user: publicUser(a.user) });
+  }
+
   if (m === 'POST' && p === '/api/auth/password') {
     const a = requireAuth(req, res, url);
     if (!a) return;
@@ -1331,6 +1380,7 @@ async function handleApi(req, res, url) {
       rooms: db.rooms.map(roomPublic),
       online: onlineList(),
       user: publicUser(a.user),
+      avatars: Object.fromEntries(db.users.filter((u) => u && u.avatar).map((u) => [u.id, u.avatar])),
       settings: publicSettings(),
       serverTime: Date.now(),
       version: VERSION,
@@ -1658,7 +1708,22 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, reply, bottle: publicBottle(bottle, a.user.id) });
   }
 
-  /* ================= 好友 ================= */
+  /* ================= 公开资料 / 好友 ================= */
+  let upm = p.match(/^\/api\/users\/([A-Za-z0-9_\-]+)\/profile$/);
+  if (upm && m === 'GET') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const u = findUserById(upm[1]);
+    if (!u || (u.ban && u.id !== a.user.id)) return sendJson(res, 404, { ok: false, msg: '这个账号不存在或不可用' });
+    const self = u.id === a.user.id;
+    const outgoing = db.friendRequests.some((r) => r.status === 'pending' && r.fromId === a.user.id && r.toId === u.id);
+    const incoming = db.friendRequests.some((r) => r.status === 'pending' && r.fromId === u.id && r.toId === a.user.id);
+    return sendJson(res, 200, { ok: true, profile: {
+      id: u.id, name: u.nickname || u.username, avatar: u.avatar || '', role: u.role || 'user',
+      createdAt: u.createdAt || 0, online: isUserOnline(u.id), self,
+      friend: self ? false : areFriends(a.user.id, u.id), outgoing, incoming,
+    } });
+  }
   if (m === 'GET' && p === '/api/friends') {
     const a = requireAuth(req, res, url);
     if (!a) return;
@@ -1672,14 +1737,14 @@ async function handleApi(req, res, url) {
       .sort((x, y) => y.ts - x.ts)
       .map((r) => {
         const u = findUserById(r.fromId);
-        return u ? { id: r.id, from: { id: u.id, name: u.nickname || u.username }, ts: r.ts } : null;
+        return u ? { id: r.id, from: { id: u.id, name: u.nickname || u.username, avatar: u.avatar || '' }, ts: r.ts } : null;
       }).filter(Boolean);
     const outgoing = db.friendRequests
       .filter((r) => r.fromId === a.user.id && r.status === 'pending')
       .sort((x, y) => y.ts - x.ts)
       .map((r) => {
         const u = findUserById(r.toId);
-        return u ? { id: r.id, to: { id: u.id, name: u.nickname || u.username }, ts: r.ts } : null;
+        return u ? { id: r.id, to: { id: u.id, name: u.nickname || u.username, avatar: u.avatar || '' }, ts: r.ts } : null;
       }).filter(Boolean);
     return sendJson(res, 200, { ok: true, friends, incoming, outgoing });
   }

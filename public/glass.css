@@ -495,5 +495,43 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   .dock-lens,.dock-glare,.msg,.attach-panel{animation-duration:.001ms!important; transition-duration:.001ms!important}
 }
 
+/* ================= v2.5.1 头像 / 资料卡 ================= */
+.avatar{background-size:cover!important; background-position:center!important; background-repeat:no-repeat!important}
+.avatar.has-img{color:transparent!important; border-color:rgba(255,255,255,.92)!important; box-shadow:0 6px 16px -8px rgba(18,55,110,.45),inset 0 0 0 1px rgba(255,255,255,.4)}
+.avatar.has-img i{display:none}
+.avatar.is-clickable{cursor:pointer; transition:transform .15s var(--ease),box-shadow .2s var(--ease)}
+.avatar.is-clickable:hover{transform:scale(1.06)}
+.avatar.is-clickable:active{transform:scale(.95)}
+.avatar.avatar-xl{width:76px; height:76px; font-size:26px; border-width:2px}
+.avatar-edit{display:flex; align-items:center; gap:14px; padding:14px; margin-bottom:16px; border-radius:20px; background:rgba(255,255,255,.55); border:1px solid rgba(255,255,255,.86); box-shadow:0 12px 28px -22px rgba(20,60,110,.55),inset 0 1px 0 #fff}
+.avatar-edit-main{flex:1; min-width:0; display:flex; flex-direction:column; gap:4px}
+.avatar-edit-main b{font-size:14px; color:var(--top-ink)}
+.avatar-edit-main .hint{margin:0; font-size:11.5px; line-height:1.55}
+.avatar-edit-actions{display:flex; flex-wrap:wrap; gap:8px; margin-top:6px}
+.btn.btn-sm{min-height:34px!important; height:auto!important; padding:6px 12px!important; font-size:12px!important; border-radius:14px!important; white-space:nowrap}
+.user-card .user-hero{display:flex; align-items:center; gap:16px; padding:4px 0 16px; min-width:0}
+.user-hero-main{flex:1; min-width:0}
+.user-hero-main h2{font-family:var(--font-sans)!important; font-size:21px; color:var(--top-ink); margin:3px 0 4px; word-break:break-word; line-height:1.25}
+.user-hero-main p:not(.eyebrow){margin:0; font-size:12px; color:var(--sub-ink)}
+.user-card .eyebrow{font-size:10px; letter-spacing:.12em; color:var(--accent); font-weight:700; margin:0}
+.user-info-list{display:flex; flex-direction:column; gap:8px; margin:4px 0 16px}
+.user-info-row{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; border-radius:14px; background:rgba(255,255,255,.56); border:1px solid rgba(255,255,255,.84); font-size:12.5px}
+.user-info-row span{color:var(--sub-ink); flex:none}
+.user-info-row b{color:var(--top-ink); font-weight:600; text-align:right; min-width:0; word-break:break-word}
+.user-actions{display:flex; justify-content:flex-end; margin:0}
+.user-actions .btn{min-width:136px; justify-content:center}
+@media (max-width:430px){
+  .avatar-edit{align-items:flex-start; gap:12px; padding:12px}
+  .avatar-edit .avatar-xl{width:64px; height:64px; font-size:22px}
+  .avatar-edit-actions .btn{flex:1 1 auto; justify-content:center}
+  .user-card .user-hero{gap:12px}
+  .user-hero .avatar-xl{width:64px; height:64px; font-size:22px}
+  .user-actions .btn{width:100%}
+}
+@media (max-width:340px){
+  .avatar-edit{flex-direction:column; align-items:center; text-align:center}
+  .avatar-edit-actions{justify-content:center}
+}
+
 /* 隐藏属性永远优先，避免 .app / .modal 的 display 覆盖 hidden */
 [hidden],.app[hidden],.view[hidden],.modal[hidden],.attach-panel[hidden]{display:none!important}

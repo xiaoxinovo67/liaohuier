@@ -180,8 +180,8 @@
     <section class="music-mini" id="musicMini" aria-label="昕屿电台">
       <div class="mm-cover" id="mmCover"><span class="eq" id="mmEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
       <div class="mm-info">
-        <b id="mmTitle">还没有歌曲</b>
-        <span id="mmArtist">点这里 · 导入本地音乐</span>
+        <b id="mmTitle">海誓山盟</b>
+        <span id="mmArtist">王震 · 内置歌曲</span>
         <button class="mm-bar" id="mmBar" type="button" aria-label="播放进度"><i id="mmBarFill"></i></button>
       </div>
       <div class="mm-actions">
@@ -222,7 +222,7 @@
       <div class="mobile-player" id="mobilePlayer">
         <button class="mp-open" id="mpOpen" type="button" aria-label="打开电台">
           <span class="mp-cover" id="mpCover"><span class="eq" id="mpEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span>
-          <span class="mp-info"><b id="mpTitle">还没有歌曲</b><span id="mpArtist">点这里导入本地音乐</span></span>
+          <span class="mp-info"><b id="mpTitle">海誓山盟</b><span id="mpArtist">王震 · 内置歌曲</span></span>
         </button>
         <button class="icon-btn mp-play" id="mpPlay" type="button" aria-label="播放"><svg class="ico"><use href="#i-play"/></svg></button>
         <span class="mp-bar" aria-hidden="true"><i id="mpBarFill"></i></span>
@@ -437,6 +437,18 @@
   <div class="modal-card">
     <button class="icon-btn modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
     <div class="modal-head"><h2 id="profileTitle">我的账号</h2><p><span id="profileWho">@username</span> · <span class="role-tag" id="profileRole">普通用户</span></p></div>
+    <div class="avatar-edit">
+      <span class="avatar avatar-xl" id="profileAvatarPreview" aria-hidden="true"><i>?</i></span>
+      <div class="avatar-edit-main">
+        <b>我的头像</b>
+        <p class="hint">从相册选一张照片当头像，会自动裁成小头像保存在账号里。</p>
+        <div class="avatar-edit-actions">
+          <button class="btn btn-ghost btn-sm" type="button" id="btnPickAvatar"><svg class="ico"><use href="#i-image"/></svg>从相册选择</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="btnResetAvatar" hidden>恢复默认</button>
+          <input type="file" id="inputAvatar" accept="image/*" hidden>
+        </div>
+      </div>
+    </div>
     <form id="formName" novalidate>
       <div class="field">
         <label for="inputName">昵称</label>
@@ -466,6 +478,30 @@
       <button class="btn btn-ghost" type="button" id="btnProfileTheme"><svg class="ico"><use href="#i-palette"/></svg>切换主题</button>
       <button class="btn btn-ghost" type="button" id="btnAdminPanel" hidden><svg class="ico"><use href="#i-shield"/></svg>管理后台</button>
       <button class="btn btn-danger" type="button" id="btnLogout"><svg class="ico"><use href="#i-logout"/></svg>退出登录</button>
+    </div>
+  </div>
+</div>
+
+<!-- 别人的资料卡（点聊天头像打开） -->
+<div class="modal" id="modalUser" hidden role="dialog" aria-modal="true" aria-labelledby="userProfileName">
+  <div class="modal-scrim" data-close></div>
+  <div class="modal-card user-card">
+    <button class="icon-btn modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div class="user-hero">
+      <span class="avatar avatar-xl" id="userProfileAvatar" aria-hidden="true"><i>?</i></span>
+      <div class="user-hero-main">
+        <p class="eyebrow">XIN ISLE MEMBER</p>
+        <h2 id="userProfileName">岛民</h2>
+        <p id="userProfileMeta">正在加载资料…</p>
+      </div>
+    </div>
+    <div class="user-info-list">
+      <div class="user-info-row"><span>在线状态</span><b id="userProfileOnline">—</b></div>
+      <div class="user-info-row"><span>加入时间</span><b id="userProfileJoined">—</b></div>
+      <div class="user-info-row"><span>好友关系</span><b id="userProfileRelation">—</b></div>
+    </div>
+    <div class="modal-actions user-actions">
+      <button class="btn btn-primary" type="button" id="btnUserAction">加好友</button>
     </div>
   </div>
 </div>
@@ -501,13 +537,13 @@
     <div class="music-top">
       <div class="music-art">
         <div class="music-cover" id="musicCover"><span class="eq big" id="musicEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
-        <p class="music-local" id="musicLocalNote">还没有歌曲 · 点「导入本地音乐」添加</p>
+        <p class="music-local" id="musicLocalNote">内置 7 首 · 可再导入本地音乐</p>
       </div>
       <div class="music-main">
         <p class="eyebrow">XIN ISLE RADIO</p>
-        <h2 id="musicTitle">还没有歌曲</h2>
-        <p class="music-artist" id="musicArtist">点「导入本地音乐」添加</p>
-        <div class="music-lyric" id="musicLyric">歌单现在是空的，导入手机里的音频就能播放，只存在本机、不上传服务器。</div>
+        <h2 id="musicTitle">海誓山盟</h2>
+        <p class="music-artist" id="musicArtist">王震 · 华语</p>
+        <div class="music-lyric" id="musicLyric">内置歌曲 · 点击播放，也可以从手机导入自己的音乐。</div>
         <div class="music-progress">
           <input class="range" id="musicSeek" type="range" min="0" max="1000" value="0" aria-label="播放进度">
           <div class="music-times"><span id="musicCur">00:00</span><span id="musicDur">--:--</span></div>
@@ -519,7 +555,7 @@
           <button class="icon-btn" id="musicMode" type="button" aria-label="播放模式" title="列表循环">列表</button>
           <button class="icon-btn" id="musicFav" type="button" aria-label="收藏" title="收藏"><svg class="ico"><use href="#i-heart"/></svg></button>
         </div>
-        <div class="music-volume"><svg class="ico"><use href="#i-volume"/></svg><input class="range" id="musicVol" type="range" min="0" max="100" value="70" aria-label="音量"></div>
+        <div class="music-volume"><svg class="ico"><use href="#i-volume"/></svg><input class="range" id="musicVol" type="range" min="0" max="100" value="50" aria-label="音量"></div>
       </div>
     </div>
     <div class="music-bottom">

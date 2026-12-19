@@ -39,12 +39,31 @@
     const u = btn.querySelector('use');
     if (u) u.setAttribute('href', '#' + id);
   }
-  function makeAvatar(name, cls = '') {
+  function paintAvatar(a, name, userId) {
+    if (!a) return;
+    const url = userId && state.avatars && state.avatars[userId];
+    a.classList.toggle('has-img', !!url);
+    if (url) {
+      a.style.backgroundImage = 'url("' + String(url).replace(/"/g, '%22') + '")';
+      a.replaceChildren();
+    } else {
+      a.style.backgroundImage = '';
+      const ch = (Array.from(String(name || '?').trim())[0] || '?');
+      a.replaceChildren(el('i', '', ch));
+    }
+    if (userId) { a.dataset.avatarUser = userId; a.dataset.avatarName = name || ''; }
+  }
+  function makeAvatar(name, cls = '', userId = '') {
     const a = el('span', 'avatar' + (cls ? ' ' + cls : ''));
     a.setAttribute('aria-hidden', 'true');
-    const ch = (Array.from(String(name || '?').trim())[0] || '?');
-    a.appendChild(el('i', '', ch));
+    paintAvatar(a, name, userId);
     return a;
+  }
+  function repaintAvatars() {
+    $$('.avatar[data-avatar-user]').forEach((a) => {
+      if (a.closest('#modalUser') && currentProfile && currentProfile.id === a.dataset.avatarUser) return;
+      paintAvatar(a, a.dataset.avatarName || '', a.dataset.avatarUser || '');
+    });
   }
   const oneLine = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   function passwordIssue(p) {
@@ -91,6 +110,7 @@
   applyTheme(store.get(THEME_KEY, 'mist'));
 
   /* ================= 状态 ================= */
+  let currentProfile = null;
   const state = {
     token: IS_WEB ? '' : (store.get('lh_token') || ''),
     me: null,
@@ -115,6 +135,7 @@
     roomReq: 0,
     mineBottles: [],
     currentBottle: null,
+    avatars: {},
     friends: [],
     incoming: [],
     outgoing: [],
@@ -175,7 +196,7 @@
   }
 
   /* ================= 弹层 ================= */
-  const modals = ['#modalProfile', '#modalRoom', '#modalSearch', '#modalMusic', '#modalViewer'].map((s) => $(s));
+  const modals = ['#modalProfile', '#modalUser', '#modalRoom', '#modalSearch', '#modalMusic', '#modalViewer'].map((s) => $(s));
   function openModal(m, focusSel) {
     for (const x of modals) if (x !== m) x.hidden = true;
     m.hidden = false;
@@ -292,6 +313,9 @@
     state.settings = d.settings || state.settings;
     state.rooms = d.rooms || [];
     state.online = d.online || [];
+    state.avatars = Object.assign({}, d.avatars || {});
+    (state.online || []).forEach((u) => { if (u && u.id && u.avatar) state.avatars[u.id] = u.avatar; });
+    if (state.me && state.me.avatar) state.avatars[state.me.id] = state.me.avatar;
     state.booted = true;
     showApp();
     renderMe(); applySettings(); renderRooms(); renderMembers();
@@ -400,10 +424,23 @@
       }
     };
     es.addEventListener('presence', (e) => {
-      try { const d = JSON.parse(e.data); state.online = d.online || []; renderMembers(); renderFriendsView(); } catch {}
+      try { const d = JSON.parse(e.data); state.online = d.online || []; (state.online || []).forEach((u) => { if (u && u.id && u.avatar) state.avatars[u.id] = u.avatar; }); repaintAvatars(); renderMembers(); renderFriendsView(); } catch {}
     });
     es.addEventListener('me:update', (e) => {
       try { const d = JSON.parse(e.data); if (d.user) state.me = d.user; if (d.settings) state.settings = d.settings; renderMe(); applySettings(); } catch {}
+    });
+    es.addEventListener('avatars:update', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        if (!d || !d.userId) return;
+        if (d.avatar) state.avatars[d.userId] = d.avatar; else delete state.avatars[d.userId];
+        if (state.me && state.me.id === d.userId) { state.me.avatar = d.avatar || ''; renderMe(); }
+        repaintAvatars(); renderMembers(); renderFriendsView();
+        if (currentProfile && currentProfile.id === d.userId) {
+          currentProfile.avatar = d.avatar || '';
+          const av = $('#userProfileAvatar'); if (av) paintAvatar(av, currentProfile.name, currentProfile.id);
+        }
+      } catch {}
     });
     es.addEventListener('settings', (e) => { try { state.settings = JSON.parse(e.data).settings || state.settings; applySettings(); } catch {} });
     es.addEventListener('room', (e) => { try { const d = JSON.parse(e.data); if (d.room && !state.rooms.some((r) => r.id === d.room.id)) { state.rooms.push(d.room); renderRooms(); } } catch {} });
@@ -425,7 +462,9 @@
     try {
       const d = await api('/api/bootstrap');
       state.me = d.user; state.settings = d.settings || state.settings; state.rooms = d.rooms || []; state.online = d.online || [];
-      renderMe(); applySettings(); renderRooms(); renderMembers();
+      state.avatars = Object.assign({}, state.avatars || {}, d.avatars || {});
+      (state.online || []).forEach((u) => { if (u && u.id && u.avatar) state.avatars[u.id] = u.avatar; });
+      renderMe(); applySettings(); renderRooms(); renderMembers(); repaintAvatars();
       if (state.currentRoomId) { const msgs = await api('/api/rooms/' + encodeURIComponent(state.currentRoomId) + '/messages?limit=300'); if (state.view === 'chat') { state.messages = msgs.messages || []; renderMessages(); } }
       loadFriends(true).catch(() => {}); loadMineBottles(true).catch(() => {});
     } catch {}
@@ -441,9 +480,11 @@
   function renderMe() {
     if (!state.me) return;
     $('#meName').textContent = state.me.nickname || state.me.username;
-    const initial = Array.from(state.me.nickname || state.me.username || '?')[0] || '?';
-    const av = $('#meAvatar'); av.replaceChildren(el('i', '', initial));
-    const hav = $('#headAvatar'); if (hav) hav.replaceChildren(el('i', '', initial));
+    const myName = state.me.nickname || state.me.username || '?';
+    if (state.me.avatar) state.avatars[state.me.id] = state.me.avatar; else delete state.avatars[state.me.id];
+    const av = $('#meAvatar'); paintAvatar(av, myName, state.me.id);
+    const hav = $('#headAvatar'); if (hav) paintAvatar(hav, myName, state.me.id);
+    const pv = $('#profileAvatarPreview'); if (pv) paintAvatar(pv, myName, state.me.id);
     const nick = $('#headNick'); if (nick) nick.textContent = (state.me.nickname || state.me.username || '我') + ' · ' + state.online.length + ' 人在线';
     updateMeState();
     $('#profileWho').textContent = '@' + state.me.username;
@@ -473,8 +514,57 @@
     $('#inputName').value = state.me.nickname || '';
     $('#nameErr').hidden = true; $('#pwdErr').hidden = true;
     $('#inputOldPwd').value = ''; $('#inputNewPwd').value = '';
+    const pv = $('#profileAvatarPreview'); if (pv) paintAvatar(pv, state.me.nickname || state.me.username, state.me.id);
+    const rb = $('#btnResetAvatar'); if (rb) rb.hidden = !state.me.avatar;
     openModal($('#modalProfile'), '#inputName');
     renderLocalStats();
+  }
+  async function compressAvatarFile(file) {
+    if (!file || !(file.type || '').startsWith('image/')) throw new Error('请选择一张图片');
+    let source = null, w = 0, h = 0;
+    try { if ('createImageBitmap' in window) { source = await createImageBitmap(file); w = source.width; h = source.height; } } catch {}
+    if (!source) {
+      source = await new Promise((res, rej) => {
+        const img = new Image(); const u = URL.createObjectURL(file);
+        img.onload = () => { URL.revokeObjectURL(u); res(img); };
+        img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('图片读取失败，换一张试试')); };
+        img.src = u;
+      });
+      w = source.naturalWidth || source.width; h = source.naturalHeight || source.height;
+    }
+    if (!w || !h) throw new Error('图片尺寸异常');
+    const tries = [[320, 0.82], [256, 0.78], [208, 0.72], [160, 0.68]];
+    let out = '';
+    for (const [size, quality] of tries) {
+      const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, size, size);
+      const s = Math.min(w, h), sx = (w - s) / 2, sy = (h - s) / 2;
+      ctx.drawImage(source, sx, sy, s, s, 0, 0, size, size);
+      out = canvas.toDataURL('image/jpeg', quality);
+      if (out.length <= 52000) break;
+    }
+    if (source && source.close) { try { source.close(); } catch {} }
+    if (!out || out.length > 59000) throw new Error('头像处理失败，换一张小一点的图片');
+    return out;
+  }
+  function applyMyAvatar(avatar) {
+    if (!state.me) return;
+    state.me.avatar = avatar || '';
+    if (state.me.avatar) state.avatars[state.me.id] = state.me.avatar; else delete state.avatars[state.me.id];
+    renderMe(); repaintAvatars(); renderMembers(); renderFriendsView();
+    const rb = $('#btnResetAvatar'); if (rb) rb.hidden = !state.me.avatar;
+  }
+  async function uploadAvatarFile(file) {
+    if (!file) return;
+    const btn = $('#btnPickAvatar'); if (btn) btn.disabled = true;
+    try {
+      const dataUrl = await compressAvatarFile(file);
+      const d = await api('/api/auth/avatar', { method: 'POST', body: { avatar: dataUrl } });
+      if (d.user) state.me = Object.assign({}, state.me, d.user);
+      applyMyAvatar(d.user ? d.user.avatar : dataUrl);
+      toast('头像已更新');
+    } catch (err) { toast(err.message || '头像上传失败', 'warn'); }
+    finally { if (btn) btn.disabled = false; }
   }
   $('#btnProfile').addEventListener('click', openProfile);
   $('#btnProfileTheme').addEventListener('click', toggleTheme);
@@ -484,6 +574,24 @@
     const words = ['海边散步的猫', '晚风收信人', '晨雾里的岛', '橘子汽水', '慢慢说话', '今天也晴天', '月亮邮差', '窗边听风', '小满未满', '一颗青柠'];
     $('#inputName').value = words[Math.floor(Math.random() * words.length)];
   });
+  const btnPickAvatar = $('#btnPickAvatar'), inputAvatar = $('#inputAvatar');
+  if (btnPickAvatar && inputAvatar) {
+    btnPickAvatar.addEventListener('click', () => inputAvatar.click());
+    inputAvatar.addEventListener('change', async () => {
+      const file = inputAvatar.files && inputAvatar.files[0];
+      inputAvatar.value = '';
+      if (file) await uploadAvatarFile(file);
+    });
+    const btnResetAvatar = $('#btnResetAvatar');
+    if (btnResetAvatar) btnResetAvatar.addEventListener('click', async () => {
+      try {
+        const d = await api('/api/auth/avatar', { method: 'POST', body: { avatar: '' } });
+        if (d.user) state.me = Object.assign({}, state.me, d.user);
+        applyMyAvatar('');
+        toast('已恢复默认头像');
+      } catch (err) { toast(err.message || '操作失败', 'warn'); }
+    });
+  }
   $('#formName').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = $('#inputName').value.trim();
@@ -751,7 +859,7 @@
     const row = el('div', 'msg ' + (self ? 'self' : 'other') + (m._local ? ' is-local' : ''));
     row.dataset.id = m.id;
     if (m._pending) row.classList.add('is-pending');
-    row.appendChild(makeAvatar(m.name, 'sm'));
+    const mav = makeAvatar(m.name, 'sm', m.userId); mav.classList.add('is-clickable'); mav.removeAttribute('aria-hidden'); mav.setAttribute('role', 'button'); mav.setAttribute('aria-label', '查看 ' + (self ? '我的' : m.name + ' 的') + '资料'); mav.tabIndex = 0; row.appendChild(mav);
     const body = el('div', 'msg-body');
     const meta = el('div', 'msg-meta');
     meta.appendChild(el('b', '', self ? '我' : m.name));
@@ -871,6 +979,8 @@
     renderRooms();
   }
   msgList.addEventListener('click', async (e) => {
+    const avatarHit = e.target.closest('.avatar[data-avatar-user]');
+    if (avatarHit) { openUserProfile(avatarHit.dataset.avatarUser, avatarHit.dataset.avatarName || ''); return; }
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
     const row = btn.closest('.msg'); if (!row) return;
@@ -1083,7 +1193,7 @@
     }
     online.forEach((u, idx) => {
       const li = el('li', 'member');
-      li.appendChild(makeAvatar(u.name, 'sm'));
+      li.appendChild(makeAvatar(u.name, 'sm', u.id));
       const main = el('div', 'member-main');
       main.appendChild(el('b', '', u.name));
       main.appendChild(el('span', '', u.role === 'admin' ? '管理员 · 在线' : '在线'));
@@ -1100,6 +1210,91 @@
     list.replaceChildren(frag);
   }
 
+  const memberListEl = $('#memberList');
+  if (memberListEl) {
+    memberListEl.addEventListener('click', (e) => {
+      const av = e.target.closest('.avatar[data-avatar-user]');
+      if (av && av.dataset.avatarUser) { openUserProfile(av.dataset.avatarUser, av.dataset.avatarName || ''); return; }
+      const m = e.target.closest('.member');
+      if (m) { const av2 = m.querySelector('.avatar[data-avatar-user]'); if (av2) openUserProfile(av2.dataset.avatarUser, av2.dataset.avatarName || ''); }
+    });
+  }
+
+  /* ================= 查看资料 & 加好友 ================= */
+  function profileJoinedText(ts) {
+    if (!ts) return '—';
+    const d = new Date(Number(ts));
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
+  }
+  function renderUserProfile(p) {
+    currentProfile = p;
+    const av = $('#userProfileAvatar'); paintAvatar(av, p.name, p.id);
+    $('#userProfileName').textContent = p.name;
+    const roleTxt = p.role === 'admin' ? '管理员' : '岛民';
+    $('#userProfileMeta').textContent = '@' + (p.name || '岛民') + ' · ' + roleTxt;
+    $('#userProfileOnline').textContent = p.self ? '这是你自己' : (p.online ? '在线' : '离线');
+    $('#userProfileJoined').textContent = profileJoinedText(p.createdAt);
+    let rel = p.self ? '个人账号' : p.friend ? '已是好友' : p.incoming ? '对方想加你为好友' : p.outgoing ? '已发出好友申请' : '还不是好友';
+    $('#userProfileRelation').textContent = rel;
+    const btn = $('#btnUserAction');
+    if (!btn) return;
+    btn.disabled = false;
+    btn.classList.toggle('btn-primary', !p.self && !p.friend && !p.outgoing);
+    btn.classList.toggle('btn-ghost', p.self || p.friend || p.outgoing);
+    if (p.self) { btn.textContent = '编辑我的资料'; btn.dataset.action = 'edit'; btn.hidden = false; }
+    else if (p.friend) { btn.textContent = '已是好友'; btn.disabled = true; btn.dataset.action = 'none'; btn.hidden = false; }
+    else if (p.outgoing) { btn.textContent = '已申请，等对方同意'; btn.disabled = true; btn.dataset.action = 'none'; btn.hidden = false; }
+    else { btn.textContent = p.incoming ? '同意加为好友' : '加好友'; btn.dataset.action = 'add'; btn.hidden = false; }
+  }
+  async function refreshUserProfile() {
+    if (!currentProfile) return;
+    try {
+      const d = await api('/api/users/' + encodeURIComponent(currentProfile.id) + '/profile');
+      if (d.profile) {
+        if (d.profile.avatar) state.avatars[d.profile.id] = d.profile.avatar; else delete state.avatars[d.profile.id];
+        renderUserProfile(d.profile);
+      }
+    } catch (err) { toast(err.message || '资料加载失败', 'warn'); }
+  }
+  async function openUserProfile(userId, fallbackName) {
+    if (!userId) return;
+    const self = state.me && userId === state.me.id;
+    const cached = self && state.me ? {
+      id: state.me.id, name: state.me.nickname || state.me.username, avatar: state.me.avatar || '',
+      role: state.me.role || 'user', createdAt: state.me.createdAt || 0, online: true, self: true,
+      friend: false, outgoing: false, incoming: false,
+    } : { id: userId, name: fallbackName || '岛民', avatar: state.avatars[userId] || '', role: 'user', createdAt: 0, online: false, self: false, friend: state.friendSet.has(userId), outgoing: state.outgoingTo.has(userId), incoming: false };
+    renderUserProfile(cached);
+    if (!cached.avatar && fallbackName) { const av = $('#userProfileAvatar'); paintAvatar(av, fallbackName, ''); }
+    openModal($('#modalUser'));
+    try {
+      const d = await api('/api/users/' + encodeURIComponent(userId) + '/profile');
+      if (!currentProfile || currentProfile.id !== userId) return;
+      if (d.profile) {
+        if (d.profile.avatar) state.avatars[d.profile.id] = d.profile.avatar; else delete state.avatars[d.profile.id];
+        renderUserProfile(d.profile);
+      }
+    } catch (err) {
+      renderUserProfile(Object.assign({}, cached, { online: false, createdAt: 0, self: self }));
+      $('#userProfileMeta').textContent = err.message || '资料加载失败';
+    }
+  }
+  const btnUserAction = $('#btnUserAction');
+  if (btnUserAction) btnUserAction.addEventListener('click', async () => {
+    if (!currentProfile) return;
+    const act = btnUserAction.dataset.action;
+    if (act === 'edit') { closeModal($('#modalUser')); openProfile(); return; }
+    if (act !== 'add') return;
+    btnUserAction.disabled = true;
+    try {
+      const d = await api('/api/friends/request', { method: 'POST', body: { userId: currentProfile.id } });
+      toast(d.msg || '好友申请已发出');
+      await loadFriends(true);
+      await refreshUserProfile();
+    } catch (err) { toast(err.message || '申请失败', 'warn'); btnUserAction.disabled = false; }
+  });
+
   async function loadFriends(silent) {
     let d;
     try { d = await api('/api/friends'); } catch (err) { if (err && err.status === 404) warnOldServer(); return; }
@@ -1110,6 +1305,9 @@
     state.friendSet = new Set(state.friends.map((f) => f.id));
     state.outgoingTo = new Set(state.outgoing.map((o) => o.to.id));
     state.lastIncomingCount = state.incoming.length;
+    state.friends.forEach((f) => { if (f && f.id && f.avatar) state.avatars[f.id] = f.avatar; });
+    state.incoming.forEach((r) => { if (r && r.from && r.from.avatar) state.avatars[r.from.id] = r.from.avatar; });
+    state.outgoing.forEach((r) => { if (r && r.to && r.to.avatar) state.avatars[r.to.id] = r.to.avatar; });
     if (!silent && prevIncoming >= 0 && state.incoming.length > prevIncoming) toast('收到新的好友申请');
     renderFriendsView(); renderMembers(); renderNavBadges();
     if (state.currentBottle) renderBottleDetail(state.currentBottle);
@@ -1145,7 +1343,7 @@
       const frag = document.createDocumentFragment();
       state.incoming.forEach((r) => {
         const item = el('div', 'req-item');
-        item.appendChild(makeAvatar(r.from.name, 'sm'));
+        item.appendChild(makeAvatar(r.from.name, 'sm', r.from.id));
         const main = el('div', 'req-main');
         main.appendChild(el('b', '', r.from.name)); main.appendChild(el('span', '', '想加你为好友 · ' + fmtDateTime(r.ts)));
         item.appendChild(main);
@@ -1162,7 +1360,7 @@
       const frag = document.createDocumentFragment();
       state.outgoing.forEach((r) => {
         const item = el('div', 'req-item');
-        item.appendChild(makeAvatar(r.to.name, 'sm'));
+        item.appendChild(makeAvatar(r.to.name, 'sm', r.to.id));
         const main = el('div', 'req-main');
         main.appendChild(el('b', '', r.to.name)); main.appendChild(el('span', '', '等待对方同意'));
         item.appendChild(main); frag.appendChild(item);
@@ -1175,7 +1373,7 @@
       const frag = document.createDocumentFragment();
       state.friends.forEach((f) => {
         const item = el('div', 'friend-item');
-        item.appendChild(makeAvatar(f.name, 'sm'));
+        item.appendChild(makeAvatar(f.name, 'sm', f.id));
         const main = el('div', 'friend-main');
         main.appendChild(el('b', '', f.name)); main.appendChild(friendStateLine(f));
         item.appendChild(main);
@@ -1318,7 +1516,7 @@
     }
     const card = el('div', 'bottle-card');
     const top = el('div', 'bottle-card-top');
-    top.appendChild(makeAvatar(b.author.name));
+    top.appendChild(makeAvatar(b.author.name, '', b.author.id));
     top.appendChild(el('span', 'who', b.mine ? '我' : b.author.name));
     top.appendChild(el('span', 'when', fmtDateTime(b.ts)));
     if (!b.mine) { const fb = addFriendButton(b.author.id, b.author.name); if (fb) top.appendChild(fb); }
@@ -1372,7 +1570,15 @@
 
   /* ================= 音乐播放器（Web Audio 本地合成） ================= */
   /* 内置合成曲库已清空，音乐由用户自行导入（本地播放，不上传） */
-  const TRACKS = [];
+  const TRACKS = [
+    { id: 'bi_haishishanmeng', kind: 'builtin', cat: 'builtin', title: '海誓山盟', artist: '王震', mood: '华语', bpm: 0, duration: 249.0, cover: ['#2E6FD8', '#9CC7F5'], url: 'music/haishishanmeng.mp3', lyrics: [] },
+    { id: 'bi_ruguo_ne', kind: 'builtin', cat: 'builtin', title: '如果呢', artist: '郑润泽', mood: '华语', bpm: 0, duration: 257.6, cover: ['#6E77C9', '#C9CEF4'], url: 'music/ruguo_ne.mp3', lyrics: [] },
+    { id: 'bi_jieyan', kind: 'builtin', cat: 'builtin', title: '戒烟', artist: '李荣浩', mood: '华语', bpm: 0, duration: 294.3, cover: ['#586A82', '#B4C3D8'], url: 'music/jieyan.mp3', lyrics: [] },
+    { id: 'bi_woaini_huijia', kind: 'builtin', cat: 'builtin', title: '我爱你但是我要回家', artist: '未知歌手', mood: '华语', bpm: 0, duration: 194.3, cover: ['#D77A8F', '#F3C6CF'], url: 'music/woaini_huijia.mp3', lyrics: [] },
+    { id: 'bi_everybody_dies', kind: 'builtin', cat: 'builtin', title: 'Everybody Dies In Their Nightmares', artist: 'XXXTENTACION', mood: '欧美', bpm: 0, duration: 95.1, cover: ['#4B3D8F', '#9B86D9'], url: 'music/everybody_dies.mp3', lyrics: [] },
+    { id: 'bi_xiayutian', kind: 'builtin', cat: 'builtin', title: '下雨天', artist: '南拳妈妈', mood: '华语', bpm: 0, duration: 253.1, cover: ['#4F7C8C', '#B7D8E0'], url: 'music/xiayutian.mp3', lyrics: [] },
+    { id: 'bi_ribuluo', kind: 'builtin', cat: 'builtin', title: '日不落', artist: '蔡依林', mood: '华语', bpm: 0, duration: 225.9, cover: ['#E07A4F', '#F6C89C'], url: 'music/ribuluo.mp3', lyrics: [] },
+  ];
   const LOCAL_COVERS = [['#5C7A6B','#B7D2C4'],['#6B7396','#C4CAE4'],['#B47B63','#EBC6AC'],['#8E6E8F','#DCC2DF'],['#657E8C','#BFD7E2']];
   const audioEl = document.getElementById('localAudio');
   const player = (() => {
@@ -1381,9 +1587,14 @@
     let timer = 0, active = new Set(), lastSec = -1, lastLyric = -1;
     let mode = store.get('xy_music_mode', 'all');
     if (!['all', 'one', 'shuffle'].includes(mode)) mode = 'all';
-    let volume = Number(store.get('xy_music_vol', '0.7'));
-    if (!Number.isFinite(volume)) volume = 0.7;
+    let volume = 0.5;
+    try {
+      const savedVol = store.get('xy_music_vol_v2');
+      if (savedVol != null && savedVol !== '' && Number.isFinite(Number(savedVol))) volume = Number(savedVol);
+    } catch {}
+    if (!Number.isFinite(volume)) volume = 0.5;
     volume = Math.max(0, Math.min(1, volume));
+    if (audioEl) audioEl.volume = volume;
     let favs = new Set();
     try { const arr = JSON.parse(store.get('xy_music_fav', '[]')); if (Array.isArray(arr)) favs = new Set(arr.filter((x) => TRACKS.some((t) => t.id === x))); } catch {}
     let seeking = false;
@@ -1391,7 +1602,7 @@
     let lastTrackUi = -1, lastPlayingUi = null, lastFavSig = '';
 
     const cur = () => TRACKS[idx];
-    const isLocal = (t) => !!t && t.kind === 'local';
+    const isAudioFile = (t) => !!(t && t.url);
     const audioDur = (t) => (audioEl && Number.isFinite(audioEl.duration) && audioEl.duration > 0) ? audioEl.duration : (t.duration || 0);
 
     function ensureCtx() {
@@ -1436,7 +1647,7 @@
     }
     function elapsed() {
       const t = cur();
-      if (isLocal(t)) return (audioEl && playing) ? (audioEl.currentTime || 0) : offset;
+      if (isAudioFile(t)) return (audioEl && playing) ? (audioEl.currentTime || 0) : offset;
       if (!ctx) return offset;
       return playing ? Math.min(t.duration, Math.max(0, ctx.currentTime - startCtx)) : offset;
     }
@@ -1457,7 +1668,8 @@
       const note = $('#musicLocalNote');
       if (note) {
         const lc = TRACKS.filter((t) => t.kind === 'local').length;
-        note.textContent = lc ? ('本地音乐 ' + lc + ' 首 · 只在本机播放 · 不上传服务器') : '还没有歌曲 · 点「导入本地音乐」添加';
+        const bi = TRACKS.filter((t) => t.kind === 'builtin').length;
+        note.textContent = lc ? ('内置 ' + bi + ' 首 · 本地音乐 ' + lc + ' 首 · 仅本机播放') : ('内置 ' + bi + ' 首 · 点「导入本地音乐」还能加自己的歌');
       }
       if (!list.length) {
         box.replaceChildren(el('div', 'pl-empty', musicFilter === 'imported' || !TRACKS.length ? '还没有歌曲，点上方“导入本地音乐”选手机里的歌。' : musicFilter === 'fav' ? '还没有收藏，点播放器上的爱心收藏一首。' : '没有找到匹配的歌曲。'));
@@ -1506,7 +1718,7 @@
         if (favSig0 !== lastFavSig) { lastFavSig = favSig0; renderPlaylist(); }
         return;
       }
-      const dur = isLocal(t) ? (audioDur(t) || 0) : t.duration;
+      const dur = isAudioFile(t) ? (audioDur(t) || 0) : t.duration;
       const curPos = elapsed();
       const ratio = dur > 0 ? Math.max(0, Math.min(1, curPos / dur)) : 0;
       const fill = $('#mmBarFill'); if (fill) fill.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
@@ -1519,7 +1731,7 @@
         $('#mmCover').style.background = cover;
         $('#musicCover').style.background = cover;
         $('#musicTitle').textContent = t.title;
-        $('#musicArtist').textContent = t.bpm ? (t.artist + ' · ' + t.mood + ' · ' + t.bpm + ' BPM') : '本地导入 · 只在本机播放，不上传服务器';
+        $('#musicArtist').textContent = t.kind === 'local' ? '本地导入 · 只在本机播放，不上传服务器' : (t.artist + ' · ' + t.mood);
         const mpTitle = $('#mpTitle'), mpArtist = $('#mpArtist'), mpCover = $('#mpCover');
         if (mpTitle) mpTitle.textContent = t.title;
         if (mpArtist) mpArtist.textContent = t.kind === 'local' ? '本地导入 · 不上传' : (t.artist + ' · ' + t.mood);
@@ -1527,7 +1739,7 @@
         const ly = $('#musicLyric');
         if (ly) {
           const lines = t.lyrics || [];
-          ly.textContent = lines.length ? lines[0] : (t.kind === 'local' ? '本地音频 · 只在手机里播放，不上传服务器' : '点播放，让海浪慢慢响起来。');
+          ly.textContent = lines.length ? lines[0] : (t.kind === 'local' ? '本地音频 · 只在手机里播放，不上传服务器' : '内置歌曲 · 点击播放，也可以从手机导入自己的音乐。');
         }
       }
       const sec = Math.floor(curPos);
@@ -1564,7 +1776,7 @@
     function tick() {
       if (!playing) return;
       const t = cur();
-      if (isLocal(t)) {
+      if (isAudioFile(t)) {
         const dur = audioDur(t);
         if (dur && t.duration !== dur) t.duration = dur;
         if ((dur && audioEl.currentTime >= dur - 0.05) || (audioEl && audioEl.ended)) { handleEnded(); return; }
@@ -1583,8 +1795,13 @@
       if (playing) return;
       const t = cur();
       if (!t) { toast('还没有歌曲，请先点「导入本地音乐」添加', 'warn'); return; }
-      if (isLocal(t)) {
-        if (!audioEl || !t.url) { toast('本地音频不可用，请重新导入', 'warn'); return; }
+      if (isAudioFile(t)) {
+        if (!audioEl || !t.url) { toast('音频不可用，请换一首试试', 'warn'); return; }
+        if (audioEl.dataset.src !== t.url) {
+          try { audioEl.pause(); } catch {}
+          audioEl.src = t.url; audioEl.dataset.src = t.url;
+          try { audioEl.load(); } catch {}
+        }
         const ad = audioDur(t);
         if (offset >= ad - 0.2) offset = 0;
         audioEl.volume = volume;
@@ -1598,7 +1815,7 @@
             if (playing && cur() === t) {
               playing = false; offset = audioEl.currentTime || offset;
               if (timer) { clearInterval(timer); timer = 0; }
-              updateUI(true); toast('点一下播放键开始播放本地音乐', 'warn');
+              updateUI(true); toast(t.kind === 'local' ? '点一下播放键开始播放本地音乐' : '点一下播放键开始播放', 'warn');
             }
           });
         } catch { playing = false; if (timer) { clearInterval(timer); timer = 0; } updateUI(true); return; }
@@ -1623,7 +1840,7 @@
       if (!playing) return;
       const t = cur();
       if (!t) { playing = false; if (timer) { clearInterval(timer); timer = 0; } updateUI(true); return; }
-      if (isLocal(t)) {
+      if (isAudioFile(t)) {
         if (audioEl) { offset = audioEl.currentTime || 0; try { audioEl.pause(); } catch {} }
       } else {
         offset = elapsed();
@@ -1642,7 +1859,7 @@
       idx = ((i % TRACKS.length) + TRACKS.length) % TRACKS.length;
       offset = 0; lastSec = -1; lastLyric = -1;
       const t = cur();
-      if (isLocal(t)) {
+      if (isAudioFile(t)) {
         if (audioEl) {
           if (audioEl.dataset.src !== t.url) {
             try { audioEl.pause(); } catch {}
@@ -1675,11 +1892,11 @@
     function seekRatio(r) {
       const t = cur();
       if (!t) return;
-      const dur = isLocal(t) ? audioDur(t) : t.duration;
+      const dur = isAudioFile(t) ? audioDur(t) : t.duration;
       if (!dur) { updateUI(true); return; }
       offset = Math.max(0, Math.min(dur - 0.05, r * dur));
       lastSec = -1; lastLyric = -1;
-      if (isLocal(t)) {
+      if (isAudioFile(t)) {
         if (audioEl) { try { audioEl.currentTime = offset; } catch {} }
         updateUI(true); return;
       }
@@ -1694,6 +1911,7 @@
     }
     function setVolume(v) {
       volume = Math.max(0, Math.min(1, v));
+      store.set('xy_music_vol_v2', volume);
       store.set('xy_music_vol', volume);
       if (audioEl) audioEl.volume = volume;
       if (master && ctx) master.gain.setTargetAtTime(volume * 0.42, ctx.currentTime, 0.04);
@@ -1703,7 +1921,7 @@
     function setMediaMeta() {
       if (!('mediaSession' in navigator) || !window.MediaMetadata) return;
       const t = cur(); if (!t) return;
-      try { navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.kind === 'local' ? '本地导入' : t.artist, album: t.kind === 'local' ? '本地音乐' : '昕屿电台' }); } catch {}
+      try { navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.kind === 'local' ? '本地导入' : t.artist, album: t.kind === 'local' ? '本地音乐' : '昕屿 · 内置歌单' }); } catch {}
     }
     function setFilter(f) { musicFilter = f || 'all'; renderPlaylist(); }
     function setQuery(q) { musicQuery = String(q || ''); renderPlaylist(); }
@@ -1731,7 +1949,7 @@
     if (audioEl) {
       audioEl.addEventListener('loadedmetadata', () => {
         const t = cur();
-        if (!t || !isLocal(t) || audioEl.dataset.src !== t.url) return;
+        if (!t || !isAudioFile(t) || audioEl.dataset.src !== t.url) return;
         if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
           t.duration = audioEl.duration;
           updateUI(true);
@@ -1740,9 +1958,9 @@
       });
       audioEl.addEventListener('error', () => {
         const t = cur();
-        if (!t || !isLocal(t) || audioEl.dataset.src !== t.url) return;
+        if (!t || !isAudioFile(t) || audioEl.dataset.src !== t.url) return;
         if (playing) pause();
-        toast('这个本地音频无法播放，换一首试试', 'warn');
+        toast(t.kind === 'local' ? '这个本地音频无法播放，换一首试试' : '这首内置歌曲加载失败，稍后再试', 'warn');
       });
     }
     return {
@@ -1780,7 +1998,7 @@
     $('#musicVol').addEventListener('input', (e) => player.setVolume(Number(e.target.value) / 100));
     const seek = $('#musicSeek');
     seek.addEventListener('pointerdown', () => player.setSeeking(true));
-    seek.addEventListener('input', (e) => { player.setSeeking(true); const t = player.tracks[player.index]; const dur = (t.kind === 'local' && audioEl && audioEl.duration > 0) ? audioEl.duration : t.duration; $('#musicCur').textContent = fmtMusicTime((Number(e.target.value) / 1000) * dur); });
+    seek.addEventListener('input', (e) => { player.setSeeking(true); const t = player.tracks[player.index]; const dur = (t && t.url && audioEl && audioEl.duration > 0) ? audioEl.duration : (t ? t.duration : 0); $('#musicCur').textContent = fmtMusicTime((Number(e.target.value) / 1000) * dur); });
     seek.addEventListener('change', (e) => { player.seekRatio(Number(e.target.value) / 1000); player.setSeeking(false); });
     $('#musicPlaylist').addEventListener('click', (e) => {
       const b = e.target.closest('[data-track]');
