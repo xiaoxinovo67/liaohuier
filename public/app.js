@@ -846,10 +846,8 @@
     else showFriends();
   }));
   const mobileTabsEl = $('#mobileTabs');
-  if (mobileTabsEl) mobileTabsEl.addEventListener('click', (e) => {
-    const tab = e.target.closest('[data-mtab]');
-    if (!tab) return;
-    const key = tab.dataset.mtab;
+  let suppressMobileTabClick = false;
+  function activateMobileTab(key) {
     if (key === 'me') { openProfile(); return; }
     if (key === 'chat') {
       if (state.view !== 'chat') {
@@ -863,6 +861,12 @@
     if (key === 'bottles') { showBottles(); return; }
     if (key === 'friends') { showFriends(); return; }
     if (key === 'game') { setView('game'); }
+  }
+  if (mobileTabsEl) mobileTabsEl.addEventListener('click', (e) => {
+    if (suppressMobileTabClick) { e.preventDefault(); e.stopPropagation(); return; }
+    const tab = e.target.closest('[data-mtab]');
+    if (!tab) return;
+    activateMobileTab(tab.dataset.mtab);
   });
   // 安卓返回键：先关抽屉，再回聊天，最后交给系统退出
   window.xyHandleBack = function () {
@@ -2892,10 +2896,71 @@
     dock.addEventListener('pointerdown', () => dock.classList.add('is-press'));
     ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => dock.addEventListener(ev, () => dock.classList.remove('is-press')));
     dock.addEventListener('click', (e) => {
+      if (suppressMobileTabClick) { e.preventDefault(); e.stopPropagation(); return; }
       const tab = e.target.closest('[data-mtab]'); if (!tab) return;
       const key = tab.dataset.mtab;
       const idx = DOCK_KEYS.indexOf(key); if (idx < 0) return;
       setTimeout(() => { setDockIndex(idx, true, key); }, 0);
+    });
+
+    /* 在底部导航栏上左右滑动选择：手指滑到哪个图标就预览哪个，松手切换 */
+    let scrub = null;
+    const dockIndexAt = (clientX) => {
+      const tabs = Array.from(dock.querySelectorAll('.mtab'));
+      if (!tabs.length) return -1;
+      let best = 0, bestDist = Infinity;
+      tabs.forEach((t, i) => {
+        const r = t.getBoundingClientRect();
+        const mid = r.left + r.width / 2;
+        const d = Math.abs(clientX - mid);
+        if (d < bestDist) { bestDist = d; best = i; }
+      });
+      return best;
+    };
+    const onScrubMove = (e) => {
+      if (!scrub || e.pointerId !== scrub.id) return;
+      const dx = e.clientX - scrub.startX;
+      const dy = e.clientY - scrub.startY;
+      if (!scrub.moved) {
+        if (Math.abs(dx) < 7) return;
+        if (Math.abs(dy) > Math.abs(dx) * 1.5) { finishScrub(e, true); return; }
+        scrub.moved = true;
+        dock.classList.add('is-scrubbing');
+        dock.classList.remove('is-press');
+      }
+      if (e.cancelable) e.preventDefault();
+      const i = dockIndexAt(e.clientX);
+      if (i < 0 || i === scrub.index) return;
+      scrub.index = i;
+      setDockIndex(i, false, DOCK_KEYS[i]);
+    };
+    const onScrubUp = (e) => finishScrub(e, false);
+    const onScrubCancel = (e) => finishScrub(e, true);
+    function finishScrub(e, cancelled) {
+      if (!scrub || (e && e.pointerId !== scrub.id)) return;
+      const s = scrub; scrub = null;
+      window.removeEventListener('pointermove', onScrubMove);
+      window.removeEventListener('pointerup', onScrubUp);
+      window.removeEventListener('pointercancel', onScrubCancel);
+      dock.classList.remove('is-scrubbing', 'is-press');
+      if (!s.moved) return;
+      suppressMobileTabClick = true;
+      setTimeout(() => { suppressMobileTabClick = false; }, 320);
+      if (cancelled) { syncDockForView(false); return; }
+      const idx = s.index >= 0 ? s.index : dockIndexAt(e ? e.clientX : s.startX);
+      const key = DOCK_KEYS[idx];
+      if (!key) { syncDockForView(false); return; }
+      setDockIndex(idx, true, key);
+      if (key === 'me') { openProfile(); return; }
+      activateMobileTab(key);
+    }
+    dock.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (scrub) return;
+      scrub = { id: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false, index: -1 };
+      window.addEventListener('pointermove', onScrubMove, { passive: false });
+      window.addEventListener('pointerup', onScrubUp);
+      window.addEventListener('pointercancel', onScrubCancel);
     });
   }
 

@@ -267,6 +267,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .dock::before{content:""; position:absolute; left:10px; right:10px; top:1px; height:42%; border-radius:28px 28px 18px 18px; background:linear-gradient(180deg,rgba(255,255,255,.26),rgba(255,255,255,0)); pointer-events:none; z-index:1}
 .dock::after{content:""; position:absolute; left:16px; right:16px; bottom:2px; height:10px; border-radius:50%; background:radial-gradient(ellipse at center,rgba(255,255,255,.24),transparent 70%); filter:blur(4px); pointer-events:none; z-index:1}
 .dock.is-press{transform:scale(.994)}
+.dock{touch-action:pan-y; -webkit-user-select:none; user-select:none}
+.dock.is-scrubbing .dock-lens,.dock.is-scrubbing .dock-glare{transition:transform .16s cubic-bezier(.22,.8,.26,1)}
+.dock.is-scrubbing .mtab.is-active .ico{transform:translateY(-1px) scale(1.12)}
 .dock-glare{position:absolute; z-index:1; top:5px; bottom:5px; left:5px; width:calc((100% - 10px)/5); border-radius:27px; pointer-events:none; transition:transform .58s cubic-bezier(.22,1.25,.36,1); will-change:transform}
 .dock-glare::before{content:""; position:absolute; inset:-5px; border-radius:30px; background:radial-gradient(ellipse at 50% 50%,rgba(120,190,255,.34),rgba(255,255,255,.18) 45%,transparent 72%); filter:blur(6px)}
 [data-theme="peach"] .dock-glare::before{background:radial-gradient(ellipse at 50% 50%,rgba(255,150,190,.34),rgba(255,255,255,.18) 45%,transparent 72%)}
