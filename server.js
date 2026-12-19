@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* ============================================================
-   聊会儿 · 服务端 v2（零依赖 Node，Node 18+）
+   聊会儿 · 服务端 v2.1（零依赖 Node，Node 18+；含安全加固）
    ------------------------------------------------------------
    · 账号系统：注册 / 登录 / token 会话（scrypt 密码哈希）
    · 聊天室：房间、消息、在线状态、SSE 实时推送、输入中
@@ -19,6 +19,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const net = require('node:net');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -27,7 +28,7 @@ const PUBLIC_DIR = path.join(ROOT, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -36,7 +37,21 @@ const MAX_TOPIC = 40;
 const MAX_MSGS_PER_ROOM = 5000;
 const MAX_ANNOUNCEMENT = 300;
 const SESSION_TTL = 30 * 24 * 60 * 60 * 1000; // 登录状态保持 30 天
+const MAX_SESSIONS_PER_USER = 10;            // 每个账号最多同时保留 10 个登录态
+const MAX_SSE_PER_USER = 5;                  // 每个账号最多 5 条实时连接
 const USERNAME_RE = /^[A-Za-z0-9_\u4e00-\u9fa5]{2,20}$/;
+
+/* ---- 限流 / 防爆破参数（OWASP：认证接口单独限流 + 账号失败锁定） ---- */
+const TEST_UNLIMITED = process.env.LH_TEST_UNLIMITED === '1'; // 仅本地自动化测试使用，生产不要设置
+const LOGIN_IP_WINDOW = 10 * 60 * 1000;   // 10 分钟
+const LOGIN_IP_MAX = 30;                  // 每个 IP 每 10 分钟最多 30 次登录尝试
+const LOGIN_FAIL_WINDOW = 15 * 60 * 1000; // 15 分钟
+const LOGIN_FAIL_MAX = 8;                 // 同一用户名 15 分钟内输错 8 次
+const LOGIN_LOCK_MS = 15 * 60 * 1000;     // 锁定 15 分钟
+const REGISTER_WINDOW = 60 * 60 * 1000;   // 1 小时
+const REGISTER_MAX = 5;                   // 每个 IP 每小时最多注册 5 个账号
+const GENERAL_WINDOW = 60 * 1000;         // 1 分钟
+const GENERAL_MAX = 600;                  // 每个 IP 每分钟最多 600 次 API 请求
 
 /* ---------------- 数据 ---------------- */
 const SEED_ROOMS = [
@@ -72,10 +87,18 @@ function loadDb() {
     const d = JSON.parse(raw);
     if (!d || !Array.isArray(d.rooms) || !Array.isArray(d.messages)) throw new Error('bad shape');
     if (!Array.isArray(d.users)) d.users = [];
-    if (!d.sessions || typeof d.sessions !== 'object' || Array.isArray(d.sessions)) d.sessions = {};
+    if (!Array.isArray(d.rooms)) d.rooms = [];
+    if (!Array.isArray(d.messages)) d.messages = [];
     if (!Array.isArray(d.audit)) d.audit = [];
+    if (!d.sessions || typeof d.sessions !== 'object' || Array.isArray(d.sessions)) d.sessions = {};
     if (!d.settings || typeof d.settings !== 'object' || Array.isArray(d.settings)) d.settings = {};
-    d.settings = Object.assign({}, DEFAULT_SETTINGS, d.settings);
+    // 只保留已知设置项，避免数据文件里混入奇怪字段
+    const rawSettings = d.settings;
+    d.settings = {
+      announcement: typeof rawSettings.announcement === 'string' ? rawSettings.announcement.slice(0, MAX_ANNOUNCEMENT) : '',
+      allowRegister: rawSettings.allowRegister !== false,
+      readOnly: !!rawSettings.readOnly,
+    };
     if (!Number.isFinite(d.nextSeq) || d.nextSeq < 1) d.nextSeq = d.messages.reduce((m, x) => Math.max(m, Number(x.seq) || 0), 0) + 1;
     d.version = 2;
     return d;
@@ -89,11 +112,14 @@ const db = loadDb();
 
 let saveTimer = 0;
 function writeDbFile() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   const tmp = DB_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db));
+  // 只允许运行用户读写：数据里有密码哈希和登录态
+  fs.writeFileSync(tmp, JSON.stringify(db), { mode: 0o600 });
   fs.renameSync(tmp, DB_FILE);
+  try { fs.chmodSync(DB_FILE, 0o600); } catch {}
 }
+try { if (fs.existsSync(DB_FILE)) fs.chmodSync(DB_FILE, 0o600); } catch {}
 function saveDb() {
   if (saveTimer) return;
   saveTimer = setTimeout(() => {
@@ -108,8 +134,19 @@ function saveDbNow() {
 
 /* ---------------- 小工具 ---------------- */
 const rid = (prefix) => prefix + '_' + crypto.randomBytes(6).toString('hex');
-const clean = (s, max) => String(s == null ? '' : s).replace(/\r\n/g, '\n').trim().slice(0, max);
-const oneLine = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+function httpErr(code, msg) {
+  return Object.assign(new Error(msg), { code });
+}
+
+/* 去掉控制字符、双向文本控制符等不可见字符，防止昵称/消息里藏东西 */
+const DANGEROUS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g;
+const clean = (s, max) => String(s == null ? '' : s)
+  .normalize('NFC')
+  .replace(/\r\n?/g, '\n')
+  .replace(DANGEROUS_RE, '')
+  .trim()
+  .slice(0, max);
+const oneLine = (s) => String(s || '').replace(DANGEROUS_RE, '').replace(/\s+/g, ' ').trim();
 const pad2 = (n) => String(n).padStart(2, '0');
 
 function fmtCST(ts) {
@@ -117,12 +154,49 @@ function fmtCST(ts) {
   return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()) + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
 }
 
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'Access-Control-Max-Age': '86400',
+/* ---------------- 安全响应头 / CORS 白名单 ---------------- */
+const COMMON_SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'Permissions-Policy': 'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
+  'X-Permitted-Cross-Domain-Policies': 'none',
 };
+const HTML_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:";
+
+const ALLOWED_ORIGINS = new Set();
+(function initAllowedOrigins() {
+  ALLOWED_ORIGINS.add('https://liaohuier-production.up.railway.app');
+  const dom = String(process.env.RAILWAY_PUBLIC_DOMAIN || '').trim();
+  if (dom) ALLOWED_ORIGINS.add('https://' + dom.replace(/^https?:\/\//, '').replace(/\/+$/, ''));
+  for (const o of String(process.env.PUBLIC_ORIGINS || '').split(',')) {
+    const v = o.trim().replace(/\/+$/, '');
+    if (v) ALLOWED_ORIGINS.add(v);
+  }
+})();
+
+// 允许：自家域名、安卓 WebView 的 file://（Origin 为 null 或 file://）、本机开发调试地址
+function originAllowed(origin) {
+  if (!origin) return false;
+  if (origin === 'null' || origin === 'file://') return true;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
+  return false;
+}
+
+function corsHeadersFor(req) {
+  const origin = String(req.headers.origin || '');
+  if (!origin || !originAllowed(origin)) return { Vary: 'Origin' };
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
+    'Access-Control-Max-Age': '600',
+    Vary: 'Origin',
+  };
+}
 
 function sendJson(res, code, obj) {
   const body = Buffer.from(JSON.stringify(obj), 'utf8');
@@ -130,38 +204,90 @@ function sendJson(res, code, obj) {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': body.length,
     'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-    'X-Frame-Options': 'SAMEORIGIN',
-    'Referrer-Policy': 'no-referrer',
-    ...CORS_HEADERS,
+    ...COMMON_SEC_HEADERS,
+    ...(res._cors || { Vary: 'Origin' }),
   });
   res.end(body);
 }
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
+    const ct = String(req.headers['content-type'] || '');
+    const hasBody = Number(req.headers['content-length'] || 0) > 0 || !!req.headers['transfer-encoding'];
+    // 只收 JSON：普通 HTML 表单没法伪造这种请求（顺带防 CSRF）
+    if (hasBody && !/^application\/json\s*(;|$)/i.test(ct)) {
+      req.resume();
+      return reject(httpErr(415, '请求格式必须是 JSON'));
+    }
     let size = 0;
+    let done = false;
     const chunks = [];
     req.on('data', (c) => {
+      if (done) return;
       size += c.length;
-      if (size > MAX_BODY) { reject(Object.assign(new Error('请求体太大'), { code: 413 })); req.destroy(); return; }
+      if (size > MAX_BODY) {
+        done = true;
+        chunks.length = 0;
+        req.resume(); // 丢弃后续数据，让 413 能正常返回
+        reject(httpErr(413, '请求体太大'));
+        return;
+      }
       chunks.push(c);
     });
     req.on('end', () => {
+      if (done) return;
+      done = true;
       if (!chunks.length) return resolve({});
       try {
         const obj = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        resolve(obj && typeof obj === 'object' ? obj : {});
-      } catch { reject(Object.assign(new Error('JSON 格式不对'), { code: 400 })); }
+        if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return reject(httpErr(400, 'JSON 格式不对'));
+        resolve(obj);
+      } catch { reject(httpErr(400, 'JSON 格式不对')); }
     });
-    req.on('error', reject);
+    req.on('error', (e) => { if (!done) { done = true; reject(e); } });
   });
 }
 
-function clientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  const ip = (Array.isArray(fwd) ? fwd[0] : fwd || '').split(',')[0].trim() || (req.socket && req.socket.remoteAddress) || '';
+function normalizeIp(raw) {
+  let ip = String(raw || '').trim();
+  if (ip.startsWith('[') && ip.includes(']')) ip = ip.slice(1, ip.indexOf(']'));
+  if (ip.toLowerCase().startsWith('::ffff:')) ip = ip.slice(7);
   return ip.slice(0, 64);
+}
+
+function isPrivateIp(ip) {
+  const v = net.isIP(ip);
+  if (v === 4) {
+    const p = ip.split('.').map(Number);
+    return p[0] === 10 || p[0] === 127 || p[0] === 0 ||
+      (p[0] === 172 && p[1] >= 16 && p[1] <= 31) ||
+      (p[0] === 192 && p[1] === 168) ||
+      (p[0] === 169 && p[1] === 254) ||
+      (p[0] === 100 && p[1] >= 64 && p[1] <= 127);
+  }
+  if (v === 6) {
+    const low = ip.toLowerCase();
+    return low === '::1' || low === '::' || low.startsWith('fc') || low.startsWith('fd') || low.startsWith('fe80');
+  }
+  return false;
+}
+
+/**
+ * 取真实客户端 IP：
+ * 代理会在 X-Forwarded-For 右边追加它看到的地址，最左边可能是攻击者自己填的假 IP。
+ * 所以从右往左找第一个公网地址，避免伪造 XFF 绕过限流。
+ */
+function clientIp(req) {
+  const fwdRaw = req.headers['x-forwarded-for'];
+  const chain = String(Array.isArray(fwdRaw) ? fwdRaw.join(',') : (fwdRaw || ''))
+    .split(',').map((x) => normalizeIp(x)).filter((x) => net.isIP(x));
+  let found = '';
+  for (let i = chain.length - 1; i >= 0; i--) {
+    if (!isPrivateIp(chain[i])) { found = chain[i]; break; }
+  }
+  if (!found && chain.length) found = chain[chain.length - 1];
+  if (!found) found = normalizeIp((req.socket && req.socket.remoteAddress) || '');
+  return found || 'unknown';
 }
 
 const roomById = (id) => db.rooms.find((r) => r.id === id) || null;
@@ -201,10 +327,26 @@ function verifyPassword(password, stored) {
 
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
+// 用户名不存在时也跑一次 scrypt，让响应时间和「密码错误」一样，防止靠时间猜账号是否存在
+const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
+
 function createSession(userId, req) {
   const token = crypto.randomBytes(32).toString('hex');
   const key = sha256(token);
   const now = Date.now();
+  // 顺手清理过期会话
+  for (const [k, s] of Object.entries(db.sessions)) {
+    if (!s || !s.expiresAt || s.expiresAt <= now) delete db.sessions[k];
+  }
+  // 每个账号最多保留 MAX_SESSIONS_PER_USER 个登录态，超出就踢掉最早的那个
+  const mine = Object.entries(db.sessions)
+    .filter(([, s]) => s && s.userId === userId)
+    .sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
+  while (mine.length >= MAX_SESSIONS_PER_USER) {
+    const [oldKey] = mine.shift();
+    delete db.sessions[oldKey];
+    closeSessionConns(oldKey);
+  }
   db.sessions[key] = {
     userId,
     createdAt: now,
@@ -212,10 +354,6 @@ function createSession(userId, req) {
     ip: clientIp(req),
     ua: clean(req.headers['user-agent'] || '', 160),
   };
-  // 顺手清理过期会话
-  for (const [k, s] of Object.entries(db.sessions)) {
-    if (!s || !s.expiresAt || s.expiresAt <= now) delete db.sessions[k];
-  }
   return { token, key };
 }
 
@@ -275,8 +413,8 @@ function publicSettings() {
 
 /** 校验请求携带的登录态；失败返回 { error }，成功返回 { user, tokenKey, session } */
 function authOf(req, url, opts = {}) {
-  let token = bearerToken(req);
-  if (!token && opts.allowQuery) token = String(url.searchParams.get('token') || '').trim();
+  // 登录 token 只允许放 Authorization 请求头，不再接受 URL 查询参数（避免出现在访问日志里）
+  const token = bearerToken(req);
   if (!token) return { error: [401, { ok: false, code: 'UNAUTH', msg: '请先登录' }] };
 
   const key = sha256(token);
@@ -424,9 +562,10 @@ const keepAlive = setInterval(() => {
 }, 20000);
 if (keepAlive.unref) keepAlive.unref();
 
-/* ---------------- 限流 ---------------- */
+/* ---------------- 限流 / 防暴力破解 ---------------- */
 const buckets = new Map(); // userId -> [ts,...]  消息刷屏限流
 function hitLimit(userId) {
+  if (TEST_UNLIMITED) return false;
   const now = Date.now();
   const arr = (buckets.get(userId) || []).filter((t) => now - t < 5000);
   arr.push(now);
@@ -434,13 +573,51 @@ function hitLimit(userId) {
   return arr.length > 10;
 }
 
-const authBuckets = new Map(); // ip -> [ts,...]  登录/注册尝试限流
-function hitAuthLimit(ip) {
+function hitWindow(map, key, windowMs, max) {
+  if (TEST_UNLIMITED) return false;
   const now = Date.now();
-  const arr = (authBuckets.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000);
+  const arr = (map.get(key) || []).filter((t) => now - t < windowMs);
   arr.push(now);
-  authBuckets.set(ip, arr);
-  return arr.length > 60;
+  map.set(key, arr);
+  if (map.size > 20000) { const first = map.keys().next().value; map.delete(first); }
+  return arr.length > max;
+}
+
+const apiHits = new Map();       // ip -> [ts]        全站 API 兜底限流
+const loginIpHits = new Map();   // ip -> [ts]        登录 IP 限流
+const registerHits = new Map();  // ip -> [ts]        注册 IP 限流
+const loginFails = new Map();    // 用户名小写 -> { count, firstAt, lockedUntil }  失败锁定
+
+const hitApiLimit = (ip) => hitWindow(apiHits, ip, GENERAL_WINDOW, GENERAL_MAX);
+const hitRegisterLimit = (ip) => hitWindow(registerHits, ip, REGISTER_WINDOW, REGISTER_MAX);
+
+function loginLocked(key) {
+  if (TEST_UNLIMITED) return false;
+  const now = Date.now();
+  const r = loginFails.get(key);
+  if (!r) return false;
+  if (r.lockedUntil) {
+    if (r.lockedUntil > now) return true;
+    loginFails.delete(key);
+  } else if (now - r.firstAt > LOGIN_FAIL_WINDOW) {
+    loginFails.delete(key);
+  }
+  return false;
+}
+
+function recordLoginFail(key) {
+  if (TEST_UNLIMITED) return;
+  const now = Date.now();
+  let r = loginFails.get(key);
+  if (!r || now - r.firstAt > LOGIN_FAIL_WINDOW) r = { count: 0, firstAt: now, lockedUntil: 0 };
+  r.count++;
+  if (r.count >= LOGIN_FAIL_MAX) r.lockedUntil = now + LOGIN_LOCK_MS;
+  loginFails.set(key, r);
+  if (loginFails.size > 10000) { const first = loginFails.keys().next().value; loginFails.delete(first); }
+}
+
+function clearLoginFail(key) {
+  loginFails.delete(key);
 }
 
 setInterval(() => {
@@ -449,9 +626,14 @@ setInterval(() => {
     const keep = arr.filter((t) => now - t < 10000);
     if (keep.length) buckets.set(k, keep); else buckets.delete(k);
   }
-  for (const [k, arr] of authBuckets) {
-    const keep = arr.filter((t) => now - t < 10 * 60 * 1000);
-    if (keep.length) authBuckets.set(k, keep); else authBuckets.delete(k);
+  for (const [map, win] of [[apiHits, GENERAL_WINDOW], [loginIpHits, LOGIN_IP_WINDOW], [registerHits, REGISTER_WINDOW]]) {
+    for (const [k, arr] of map) {
+      const keep = arr.filter((t) => now - t < win);
+      if (keep.length) map.set(k, keep); else map.delete(k);
+    }
+  }
+  for (const [k, r] of loginFails) {
+    if (r.lockedUntil ? r.lockedUntil <= now : now - r.firstAt > LOGIN_FAIL_WINDOW) loginFails.delete(k);
   }
 }, 60000).unref?.();
 
@@ -488,10 +670,18 @@ function validateUsername(raw) {
   return { username };
 }
 
+const COMMON_PASSWORDS = new Set([
+  '12345678', '123456789', '1234567890', 'password', 'password1', 'password123',
+  'qwerty123', 'abc12345', 'abcd1234', 'a1234567', 'a12345678', 'aa123456',
+  'admin123', 'admin1234', 'iloveyou', '11111111', '00000000', '88888888',
+  'woaini1314', 'qwer1234', '1qaz2wsx', 'asd12345', 'zxcv1234', 'root1234',
+]);
 function validatePassword(raw) {
   const password = typeof raw === 'string' ? raw : '';
-  if (password.length < 6) return { error: '密码至少 6 位' };
+  if (password.length < 8) return { error: '密码至少 8 位' };
   if (password.length > 128) return { error: '密码太长了（最多 128 位）' };
+  if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) return { error: '密码要同时包含字母和数字' };
+  if (COMMON_PASSWORDS.has(password.toLowerCase())) return { error: '这个密码太常见了，换一个难猜一点的' };
   return { password };
 }
 
@@ -518,7 +708,10 @@ function makeUser({ username, nickname, password, role }) {
   const username = clean(process.env.ADMIN_USERNAME || '', 24);
   const password = typeof process.env.ADMIN_PASSWORD === 'string' ? process.env.ADMIN_PASSWORD : '';
   if (!username || !password) return;
-  if (!USERNAME_RE.test(username) || password.length < 6) return;
+  if (!USERNAME_RE.test(username) || validatePassword(password).error) {
+    console.warn('[init] ADMIN_USERNAME / ADMIN_PASSWORD 不符合要求，未创建管理员');
+    return;
+  }
   const u = makeUser({ username, nickname: '管理员', password, role: 'admin' });
   db.users.push(u);
   saveDbNow();
@@ -546,18 +739,24 @@ function sendFile(req, res, filePath) {
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) return sendJson(res, 404, { ok: false, msg: 'not found' });
     const ext = path.extname(filePath).toLowerCase();
+    if (!MIME[ext]) return sendJson(res, 404, { ok: false, msg: 'not found' });
     const isHtml = ext === '.html';
-    res.writeHead(200, {
+    const headers = {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Content-Length': st.size,
-      'Cache-Control': isHtml ? 'no-cache' : 'public, max-age=0, must-revalidate',
+      'Cache-Control': isHtml ? 'no-store' : 'public, max-age=0, must-revalidate',
       'Last-Modified': st.mtime.toUTCString(),
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'SAMEORIGIN',
-      'Referrer-Policy': 'no-referrer',
-    });
+      ...COMMON_SEC_HEADERS,
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    };
+    if (isHtml) headers['Content-Security-Policy'] = HTML_CSP;
+    else if (ext === '.svg') headers['Content-Security-Policy'] = SVG_CSP;
+    res.writeHead(200, headers);
     if (req.method === 'HEAD') return res.end();
-    fs.createReadStream(filePath).pipe(res);
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', () => { try { res.end(); } catch {} });
+    stream.pipe(res);
   });
 }
 
@@ -575,8 +774,13 @@ function serveStatic(req, res, pathname) {
   }
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return sendJson(res, 400, { ok: false, msg: 'bad path' }); }
+  if (rel.includes('\0')) return sendJson(res, 400, { ok: false, msg: 'bad path' });
   const filePath = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!filePath.startsWith(PUBLIC_DIR + path.sep)) return sendJson(res, 403, { ok: false, msg: 'forbidden' });
+  // 不暴露隐藏文件（.git、.env 之类）
+  if (path.relative(PUBLIC_DIR, filePath).split(path.sep).some((seg) => seg.startsWith('.'))) {
+    return sendJson(res, 404, { ok: false, msg: 'not found' });
+  }
   sendFile(req, res, filePath);
 }
 
@@ -613,27 +817,34 @@ async function handleApi(req, res, url) {
   const m = req.method;
 
   if (m === 'OPTIONS') {
-    res.writeHead(204, CORS_HEADERS);
+    const origin = String(req.headers.origin || '');
+    if (origin && !originAllowed(origin)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', ...COMMON_SEC_HEADERS });
+      return res.end('origin not allowed');
+    }
+    res.writeHead(204, { 'Content-Length': '0', ...(res._cors || { Vary: 'Origin' }) });
     return res.end();
   }
 
+  // 不在白名单里的网页来源（Origin）一律拒绝，防止别的网站拿用户 token 调用接口
+  const origin = String(req.headers.origin || '');
+  if (origin && !originAllowed(origin)) {
+    return sendJson(res, 403, { ok: false, code: 'BAD_ORIGIN', msg: '来源不被允许' });
+  }
+
+  const ip = clientIp(req);
+  if (hitApiLimit(ip)) return sendJson(res, 429, { ok: false, msg: '请求太频繁了，稍后再试' });
+
   /* ================= 公共 ================= */
   if (m === 'GET' && p === '/api/health') {
-    return sendJson(res, 200, {
-      ok: true, version: VERSION,
-      users: db.users.length,
-      rooms: db.rooms.length,
-      messages: db.messages.length,
-      online: onlineList().length,
-      at: Date.now(),
-    });
+    return sendJson(res, 200, { ok: true, version: VERSION, at: Date.now() });
   }
 
   /* ================= 账号 ================= */
   if (m === 'POST' && p === '/api/auth/register') {
-    const ip = clientIp(req);
-    if (hitAuthLimit(ip)) return sendJson(res, 429, { ok: false, msg: '操作太频繁了，过几分钟再试' });
+    if (hitRegisterLimit(ip)) { req.resume(); return sendJson(res, 429, { ok: false, msg: '注册太频繁了，请过一会儿再试' }); }
     if (db.settings.allowRegister === false && db.users.length > 0) {
+      req.resume();
       return sendJson(res, 403, { ok: false, code: 'REGISTER_CLOSED', msg: '管理员暂时关闭了新用户注册' });
     }
     const b = await readBody(req);
@@ -657,16 +868,26 @@ async function handleApi(req, res, url) {
   }
 
   if (m === 'POST' && p === '/api/auth/login') {
-    const ip = clientIp(req);
-    if (hitAuthLimit(ip)) return sendJson(res, 429, { ok: false, msg: '操作太频繁了，过几分钟再试' });
+    if (hitWindow(loginIpHits, ip, LOGIN_IP_WINDOW, LOGIN_IP_MAX)) {
+      req.resume();
+      return sendJson(res, 429, { ok: false, msg: '登录尝试太频繁了，请 10 分钟后再试' });
+    }
     const b = await readBody(req);
     const username = clean(b.username, 24);
     const password = typeof b.password === 'string' ? b.password : '';
     if (!username || !password) return sendJson(res, 400, { ok: false, msg: '请输入用户名和密码' });
+    const userKey = username.toLowerCase();
+    if (loginLocked(userKey)) {
+      return sendJson(res, 429, { ok: false, msg: '密码错误次数太多，账号已临时锁定，请 15 分钟后再试' });
+    }
     const user = findUserByUsername(username);
-    if (!user || !verifyPassword(password, user.passHash)) {
+    // 账号不存在也做一次同成本的哈希校验，避免通过响应快慢判断用户名是否存在
+    const passOk = user ? verifyPassword(password, user.passHash) : (verifyPassword(password, DUMMY_HASH), false);
+    if (!user || !passOk) {
+      recordLoginFail(userKey);
       return sendJson(res, 401, { ok: false, code: 'BAD_CREDENTIALS', msg: '用户名或密码不对' });
     }
+    clearLoginFail(userKey);
     expireModeration(user);
     if (user.ban) {
       return sendJson(res, 403, {
@@ -680,6 +901,9 @@ async function handleApi(req, res, url) {
     user.lastSeenAt = now;
     user.lastIp = ip;
     const { token } = createSession(user.id, req);
+    if (user.role === 'admin') {
+      addAudit(user, 'admin.login', 'user', user.id, user.nickname, '管理员登录后台（IP ' + ip + '）');
+    }
     saveDbNow();
     return sendJson(res, 200, { ok: true, token, user: publicUser(user), settings: publicSettings() });
   }
@@ -721,6 +945,7 @@ async function handleApi(req, res, url) {
     }
     const pv = validatePassword(b.newPassword);
     if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
+    if (verifyPassword(pv.password, a.user.passHash)) return sendJson(res, 400, { ok: false, msg: '新密码不能和原密码一样' });
     a.user.passHash = hashPassword(pv.password);
     revokeUserSessions(a.user.id, a.tokenKey);
     saveDbNow();
@@ -742,17 +967,22 @@ async function handleApi(req, res, url) {
     });
   }
 
-  // SSE 实时事件流（EventSource 不能带 header，所以 token 可以放查询参数）
+  // SSE 实时事件流：token 只放在 Authorization 请求头里（fetch 流式读取），不再放 URL
   if (m === 'GET' && p === '/api/events') {
-    const a = authOf(req, url, { allowQuery: true });
+    const a = authOf(req, url);
     if (a.error) return sendJson(res, a.error[0], a.error[1]);
+    const existing = clients.get(a.user.id);
+    if (existing && existing.conns.size >= MAX_SSE_PER_USER) {
+      return sendJson(res, 429, { ok: false, code: 'TOO_MANY_CONNS', msg: '同时在线的连接太多了，请关掉其他页面再试' });
+    }
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
-      ...CORS_HEADERS,
+      ...COMMON_SEC_HEADERS,
+      ...(res._cors || { Vary: 'Origin' }),
     });
     res.write('retry: 2000\n\n');
 
@@ -1227,6 +1457,9 @@ async function handleApi(req, res, url) {
 
 /* ---------------- HTTP 服务器 ---------------- */
 const server = http.createServer(async (req, res) => {
+  const origin = String(req.headers.origin || '');
+  if (origin) res._cors = corsHeadersFor(req);
+
   let url;
   try { url = new URL(req.url, 'http://localhost'); } catch { return sendJson(res, 400, { ok: false, msg: 'bad url' }); }
 
@@ -1234,9 +1467,10 @@ const server = http.createServer(async (req, res) => {
     try {
       await handleApi(req, res, url);
     } catch (e) {
-      const code = e && e.code === 413 ? 413 : e && e.code === 400 ? 400 : 500;
-      if (code === 500) console.error('[api] 出错：', e);
-      if (!res.headersSent) sendJson(res, code, { ok: false, msg: e.message || '服务器开小差了' });
+      const code = e && [400, 413, 415].includes(e.code) ? e.code : 500;
+      if (code === 500) console.error('[api] 出错：', e && e.stack ? e.stack : e);
+      const msg = code === 500 ? '服务器开小差了' : (e.message || '请求有误');
+      if (!res.headersSent) sendJson(res, code, { ok: false, msg });
       else try { res.end(); } catch {}
     }
     return;
@@ -1245,6 +1479,16 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { ok: false, msg: 'method not allowed' });
   serveStatic(req, res, url.pathname);
 });
+
+// 防慢速请求 / 超大请求头拖垮服务器
+server.headersTimeout = 20000;
+server.requestTimeout = 30000;
+server.keepAliveTimeout = 65000;
+server.maxHeadersCount = 100;
+server.on('clientError', (err, socket) => {
+  if (socket && socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+});
+process.on('unhandledRejection', (e) => { console.error('[unhandledRejection]', e); });
 
 server.listen(PORT, HOST, () => {
   console.log(`聊会儿 v${VERSION} 已启动： http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  （同时支持 /love ，管理后台 /admin）`);
