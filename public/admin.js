@@ -753,12 +753,13 @@
       desc: '为 @' + u.username + ' 设置一个新密码。保存后该用户所有设备会被强制下线，需要用新密码重新登录。',
       confirmText: '保存新密码',
       buildBody: (body) => {
-        input = makeInput('text', 'resetPwdInput', '输入新密码（至少 6 位）', 128);
+        input = makeInput('text', 'resetPwdInput', '输入新密码（至少 8 位，含字母和数字）', 128);
         body.appendChild(fieldWrap('新密码', input, '请把新密码告诉该用户，让他登录后自行修改。'));
       },
       onConfirm: async () => {
         const newPassword = input.value;
-        if (newPassword.length < 6) throw new Error('新密码至少 6 位');
+        if (newPassword.length < 8) throw new Error('新密码至少 8 位');
+        if (!/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) throw new Error('新密码要同时包含字母和数字');
         await api('/api/admin/users/' + encodeURIComponent(u.id) + '/reset-password', { method: 'POST', body: { newPassword } });
         closeModal();
         toast('已重置 @' + u.username + ' 的密码');
@@ -791,7 +792,7 @@
       buildBody: (body) => {
         nick = makeInput('text', 'newUserNick', '比如：南栀', 16);
         uname = makeInput('text', 'newUserUser', '2–20 位中文、字母、数字或下划线', 20);
-        pass = makeInput('text', 'newUserPass', '至少 6 位', 128);
+        pass = makeInput('text', 'newUserPass', '至少 8 位，含字母和数字', 128);
         roleSel = el('select', 'select', { id: 'newUserRole' });
         roleSel.appendChild(el('option', '', { value: 'user', text: '普通用户' }));
         roleSel.appendChild(el('option', '', { value: 'admin', text: '管理员' }));
@@ -806,7 +807,8 @@
         const password = pass.value;
         if (!nickname) throw new Error('请填写昵称');
         if (!/^[A-Za-z0-9_\u4e00-\u9fa5]{2,20}$/.test(username)) throw new Error('用户名需为 2–20 位中文、字母、数字或下划线');
-        if (password.length < 6) throw new Error('密码至少 6 位');
+        if (password.length < 8) throw new Error('密码至少 8 位');
+        if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) throw new Error('密码要同时包含字母和数字');
         await api('/api/admin/users', { method: 'POST', body: { nickname, username, password, role: roleSel.value } });
         closeModal();
         toast('账号 @' + username + ' 已创建');
