@@ -13,12 +13,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download and verify bundle
         run: |
-          curl -fsSL "https://aka.doubaocdn.com/s/1ZeTd6spYA" -o /tmp/site.tgz
-          echo "c32cd7ee7964e35c91d188cfb73fa2d3ac376682b3cf9925b0f0e7e5917b7c0f  /tmp/site.tgz" | sha256sum -c -
+          curl -fsSL "https://aka.doubaocdn.com/s/ypUMiTUn3g" -o /tmp/site.tgz
+          echo "a10c27c73293ad5a6b461a1da21c962a5b03f82360a87d71925bb6cd8b6f4f3b  /tmp/site.tgz" | sha256sum -c -
           tar -xzf /tmp/site.tgz -C .
       - name: Commit synced source
         run: |
           git config user.name "xiaoxinovo67"
           git config user.email "2491079990@qq.com"
-          git add server.js package.json public/admin.html public/admin.css public/admin.js public/index.html public/app.js public/styles.css
-          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v2.5.4 (lobby banner editable by admin only + live sync)" && git push; fi
+          git add server.js package.json public/admin.html public/admin.css public/admin.js public/index.html public/app.js public/styles.css public/glass.css
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v2.5.4 (lobby banner + swipe dock selection)" && git push; fi
