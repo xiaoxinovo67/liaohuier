@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#05070c">
+<meta name="theme-color" content="#070b14">
 <title>昕屿 · 管理后台</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/admin.css">
@@ -13,7 +13,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
     <symbol id="i-logo" viewBox="0 0 24 24"><path d="M20 11.5a7.6 7.6 0 0 1-11.1 6.7L4.5 19.6l1.4-4.3A7.6 7.6 0 1 1 20 11.5z"/><circle cx="8.6" cy="11.5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="11.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.4" cy="11.5" r="1" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></symbol>
     <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 19v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V19"/><circle cx="9" cy="7" r="3.2"/><path d="M22 19v-1.5a4 4 0 0 0-3-3.87M16.5 4.13a4 4 0 0 1 0 7.75"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11.5a7.6 7.6 0 0 1-11.1 6.7L4.5 19.6l1.4-4.3A7.6 7.6 0 1 1 20 11.5z"/></symbol>
     <symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/></symbol>
@@ -34,6 +34,15 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 7-3 7-3 8h18c0-1-3-1-3-8"/><path d="M10 21h4"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-ai" viewBox="0 0 24 24"><path d="M11 3.5l1.7 4.6 4.6 1.7-4.6 1.7L11 16.1l-1.7-4.6-4.6-1.7 4.6-1.7z"/><path d="M18.6 14.8l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.2v.1"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/></symbol>
   </defs>
 </svg>
 
@@ -47,7 +56,7 @@
 <div class="boot-screen" id="bootScreen">
   <div class="boot-inner">
     <span class="boot-mark"><svg class="ico"><use href="#i-shield"/></svg></span>
-    <b>管理后台</b>
+    <b>昕屿管理后台</b>
     <span>正在验证管理员身份…</span>
   </div>
 </div>
@@ -60,10 +69,13 @@
       <span class="brand-name">昕屿</span>
       <span class="brand-tag">管理后台</span>
     </div>
-    <h1>管理员登录</h1>
-    <p class="auth-sub">用管理员账号登录，管理用户、消息、房间和全站设置。</p>
+    <div class="auth-copy">
+      <p class="eyebrow">XIN ISLE · ADMIN CONSOLE</p>
+      <h1>欢迎回来</h1>
+      <p class="auth-sub">登录后管理用户、消息、房间与全站设置，也可以让 AI 帮你巡检违规内容。</p>
+    </div>
     <div class="field">
-      <label for="admUser">用户名</label>
+      <label for="admUser">管理员用户名</label>
       <input class="input" id="admUser" type="text" maxlength="20" autocomplete="username" autocapitalize="off" placeholder="输入管理员用户名">
     </div>
     <div class="field">
@@ -82,18 +94,24 @@
     <div class="side-head">
       <div class="brand-row">
         <span class="brand-mark"><svg class="ico"><use href="#i-logo"/></svg></span>
-        <span class="brand-name">昕屿</span>
-        <span class="brand-tag">管理</span>
+        <div class="brand-text">
+          <span class="brand-name">昕屿</span>
+          <span class="brand-tag">ADMIN</span>
+        </div>
       </div>
       <button class="icon-btn only-mobile" type="button" id="btnCloseNav" aria-label="关闭菜单"><svg class="ico"><use href="#i-close"/></svg></button>
     </div>
 
     <nav class="nav" id="admNav" aria-label="后台导航">
+      <span class="nav-label">工作台</span>
       <button class="nav-item is-active" type="button" data-view="overview"><svg class="ico"><use href="#i-grid"/></svg><span>概览</span></button>
-      <button class="nav-item" type="button" data-view="users"><svg class="ico"><use href="#i-users"/></svg><span>用户管理</span><em id="navUserBadge"></em></button>
+      <button class="nav-item nav-ai" type="button" data-view="ai"><svg class="ico"><use href="#i-ai"/></svg><span>AI 审查</span><em id="navAiBadge"></em></button>
+      <span class="nav-label">内容管理</span>
       <button class="nav-item" type="button" data-view="messages"><svg class="ico"><use href="#i-chat"/></svg><span>消息管理</span></button>
       <button class="nav-item" type="button" data-view="bottles"><svg class="ico"><use href="#i-log"/></svg><span>漂流瓶管理</span></button>
       <button class="nav-item" type="button" data-view="rooms"><svg class="ico"><use href="#i-hash"/></svg><span>房间管理</span></button>
+      <span class="nav-label">社区与系统</span>
+      <button class="nav-item" type="button" data-view="users"><svg class="ico"><use href="#i-users"/></svg><span>用户管理</span><em id="navUserBadge"></em></button>
       <button class="nav-item" type="button" data-view="settings"><svg class="ico"><use href="#i-settings"/></svg><span>公告与设置</span></button>
       <button class="nav-item" type="button" data-view="audit"><svg class="ico"><use href="#i-log"/></svg><span>操作日志</span></button>
     </nav>
@@ -102,9 +120,10 @@
       <div class="admin-me">
         <span class="avatar" id="admAvatar"><i>管</i></span>
         <span class="admin-me-body"><b id="admName">管理员</b><small id="admWho">@admin</small></span>
+        <span class="online-dot" title="在线"></span>
       </div>
       <div class="side-actions">
-        <a class="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener">聊天室</a>
+        <a class="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener"><svg class="ico"><use href="#i-chat"/></svg>聊天室</a>
         <button class="btn btn-ghost btn-sm" type="button" id="btnAdminLogout"><svg class="ico"><use href="#i-logout"/></svg>退出</button>
       </div>
     </div>
@@ -119,6 +138,7 @@
       </div>
       <div class="top-actions">
         <span class="health" id="healthPill"><i></i><span>已连接</span></span>
+        <button class="btn btn-primary btn-sm" type="button" data-goto="ai" id="btnTopAi"><svg class="ico"><use href="#i-ai"/></svg>AI 审查</button>
         <button class="btn btn-ghost btn-sm" type="button" id="btnRefresh"><svg class="ico"><use href="#i-refresh"/></svg>刷新</button>
       </div>
     </header>
@@ -126,6 +146,29 @@
     <main class="content">
       <!-- 概览 -->
       <section class="view" id="view-overview">
+        <div class="hero-card">
+          <div class="hero-copy">
+            <p class="eyebrow">XIN ISLE CONTROL CENTER</p>
+            <h3>今天也把社区看好了。</h3>
+            <p id="heroSummary">用户、消息和在线状态都在这里，一眼看清。</p>
+          </div>
+          <div class="quick-actions">
+            <button class="quick-action" type="button" data-goto="ai"><span class="qa-icon qa-ai"><svg class="ico"><use href="#i-ai"/></svg></span><span><b>AI 审查</b><small>看有没有违规内容</small></span></button>
+            <button class="quick-action" type="button" data-goto="messages"><span class="qa-icon"><svg class="ico"><use href="#i-chat"/></svg></span><span><b>消息管理</b><small>搜索与清理</small></span></button>
+            <button class="quick-action" type="button" data-goto="settings"><span class="qa-icon"><svg class="ico"><use href="#i-settings"/></svg></span><span><b>公告设置</b><small>改公告与维护模式</small></span></button>
+          </div>
+        </div>
+
+        <div class="ai-pulse" id="overviewAiCard">
+          <span class="ai-pulse-icon"><svg class="ico"><use href="#i-ai"/></svg></span>
+          <div class="ai-pulse-main">
+            <b>AI 内容审查</b>
+            <p id="overviewAiText">正在检查最近 7 天的内容…</p>
+          </div>
+          <div class="ai-pulse-metrics" id="overviewAiMetrics"></div>
+          <button class="btn btn-primary btn-sm" type="button" data-goto="ai" id="overviewAiBtn">进入审查</button>
+        </div>
+
         <div class="stats-grid" id="statsGrid"></div>
         <div class="two-col">
           <div class="panel">
@@ -141,6 +184,84 @@
           <div class="panel-head"><h3>最近管理操作</h3><button class="link-btn" type="button" data-goto="audit">查看全部 →</button></div>
           <div id="recentAudit" class="audit-list"></div>
         </div>
+      </section>
+
+      <!-- AI 审查 -->
+      <section class="view" id="view-ai" hidden>
+        <div class="ai-hero">
+          <div class="ai-hero-main">
+            <span class="ai-hero-mark"><svg class="ico"><use href="#i-ai"/></svg></span>
+            <div>
+              <p class="eyebrow">AI CONTENT REVIEW</p>
+              <h3>让 AI 帮你看住社区</h3>
+              <p>本机规则先快速筛出可疑内容，也可以把审查包交给你的个人 Agent（小豆 / today）或任意 AI 深度复核，再把结论导回来一键处理。</p>
+            </div>
+          </div>
+          <div class="ai-hero-actions">
+            <button class="btn btn-primary" type="button" id="btnAiScan"><svg class="ico"><use href="#i-scan"/></svg>重新预审</button>
+            <button class="btn btn-ghost" type="button" id="btnAiPacket"><svg class="ico"><use href="#i-copy"/></svg>复制审查包</button>
+            <button class="btn btn-ghost" type="button" id="btnAiImport"><svg class="ico"><use href="#i-download"/></svg>导入 AI 结论</button>
+            <button class="btn btn-ghost" type="button" id="btnAiAgent"><svg class="ico"><use href="#i-key"/></svg>接入 AI 助手</button>
+          </div>
+        </div>
+
+        <div class="ai-stats" id="aiStats"></div>
+
+        <div class="ai-agent-strip" id="aiAgentStrip">
+          <span class="ai-agent-orb"><svg class="ico"><use href="#i-spark"/></svg></span>
+          <div class="ai-agent-copy">
+            <b>个人 Agent 自动巡检</b>
+            <p id="aiAgentText">生成只读审查令牌后，把你的小豆 / today 接进来定时巡检；它只会拿到审查结果，不能修改任何数据，然后自动发消息向你汇报。</p>
+          </div>
+          <button class="btn btn-ghost btn-sm" type="button" id="btnAiAgent2">查看接入说明</button>
+        </div>
+
+        <div class="panel ai-panel">
+          <div class="panel-head ai-head">
+            <div>
+              <h3>审查结果</h3>
+              <p class="panel-sub" id="aiSub">本机规则先筛出可疑内容，可再次刷新或交给 AI 深度复核</p>
+            </div>
+            <div class="ai-head-actions">
+              <button class="btn btn-ghost btn-sm" type="button" id="btnAiLlm"><svg class="ico"><use href="#i-spark"/></svg>AI 接口直连</button>
+              <select class="select" id="aiScope" aria-label="审查时间范围">
+                <option value="1">最近 1 天</option>
+                <option value="7" selected>最近 7 天</option>
+                <option value="30">最近 30 天</option>
+                <option value="all">全部时间</option>
+              </select>
+              <select class="select" id="aiType" aria-label="审查内容类型">
+                <option value="all" selected>全部内容</option>
+                <option value="messages">只看聊天消息</option>
+                <option value="bottles">只看漂流瓶</option>
+              </select>
+            </div>
+          </div>
+          <div class="ai-toolbar">
+            <div class="segmented" id="aiFilters">
+              <button type="button" class="is-active" data-aifilter="pending">待处理</button>
+              <button type="button" data-aifilter="high">高风险</button>
+              <button type="button" data-aifilter="medium">中风险</button>
+              <button type="button" data-aifilter="low">低风险</button>
+              <button type="button" data-aifilter="done">已处理</button>
+            </div>
+            <div class="search-box ai-search">
+              <svg class="ico"><use href="#i-search"/></svg>
+              <input id="aiSearch" type="search" placeholder="搜索内容 / 用户 / 类别" autocomplete="off">
+            </div>
+          </div>
+          <div class="ai-list" id="aiFindings"><div class="empty-state">正在扫描内容…</div></div>
+        </div>
+
+        <details class="panel ai-help">
+          <summary><span><svg class="ico"><use href="#i-spark"/></svg>怎么让 AI 深度审查？</span><span class="help-arrow">展开说明</span></summary>
+          <div class="ai-help-body">
+            <div class="help-step"><b>1</b><p><strong>本机预审</strong>：点“重新预审”，按内置规则快速找出可疑消息和漂流瓶，不联网、不花钱。</p></div>
+            <div class="help-step"><b>2</b><p><strong>复制审查包</strong>：点“复制审查包”，把带编号的内容和审查要求复制给任意 AI 对话，让它按指定 JSON 格式返回结论。</p></div>
+            <div class="help-step"><b>3</b><p><strong>导入 AI 结论</strong>：把 AI 返回的 JSON 粘贴回来，系统会自动匹配内容并显示 AI 标记，可一键删除、禁言或封禁。</p></div>
+            <div class="help-step"><b>4</b><p><strong>接入个人 Agent</strong>：点“接入 AI 助手”生成只读令牌和接口地址，让你的小豆 / today 定时拉取审查结果，再自动发消息向你汇报。</p></div>
+          </div>
+        </details>
       </section>
 
       <!-- 用户管理 -->
@@ -190,6 +311,13 @@
 
       <!-- 漂流瓶管理 -->
       <section class="view" id="view-bottles" hidden>
+        <div class="toolbar">
+          <div class="search-box">
+            <svg class="ico"><use href="#i-search"/></svg>
+            <input id="bottleSearch" type="search" placeholder="搜索漂流瓶内容 / 作者" autocomplete="off">
+          </div>
+          <span class="toolbar-hint">展开可查看全部回复，支持删除单条回复或整个漂流瓶</span>
+        </div>
         <div class="panel">
           <div class="panel-head"><h3>漂流瓶列表</h3><span class="panel-meta" id="bottleTotal">0 个</span></div>
           <div class="msg-list" id="bottleList"></div>

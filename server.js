@@ -30,7 +30,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '2.5.2';
+const VERSION = '2.5.3';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -104,6 +104,8 @@ function makeFreshDb() {
     friendRequests: [],
     friendships: [],
     settings: { ...DEFAULT_SETTINGS },
+    aiReview: {},
+    aiWatchToken: '',
   };
 }
 
@@ -119,6 +121,8 @@ function loadDb() {
     if (!Array.isArray(d.bottles)) d.bottles = [];
     if (!Array.isArray(d.friendRequests)) d.friendRequests = [];
     if (!Array.isArray(d.friendships)) d.friendships = [];
+    if (!d.aiReview || typeof d.aiReview !== 'object' || Array.isArray(d.aiReview)) d.aiReview = {};
+    if (typeof d.aiWatchToken !== 'string') d.aiWatchToken = '';
     d.bottles = d.bottles.filter((b) => b && typeof b === 'object' && b.id && b.userId);
     d.friendRequests = d.friendRequests.filter((r) => r && r.id && r.fromId && r.toId && r.status === 'pending');
     d.friendships = d.friendships.filter((f) => f && f.a && f.b && f.a !== f.b);
@@ -1236,6 +1240,311 @@ function reasonText(raw, fallback) {
   return oneLine(clean(raw, 120)) || fallback;
 }
 
+/* ---------------- AI 内容审查 ---------------- */
+const AI_LEVEL_RANK = { low: 1, medium: 2, high: 3 };
+const AI_RULES = [
+  { cat: '未成年色情', level: 'high', why: '涉及未成年人色情内容', re: /(?:未成年|萝莉|幼女|学生妹|小学生|初中生).{0,10}(?:裸|色情|约炮|性交易|福利)|(?:裸照|裸聊|色情).{0,10}(?:未成年|学生)/i },
+  { cat: '违法交易', level: 'high', why: '涉及违法犯罪或违禁品交易', re: /冰毒|海洛因|摇头丸|大麻|毒品|买枪|卖枪|枪支|弹药|雷管|炸弹|制毒|洗钱|跑分|网赌|赌博网站|博彩平台|招嫖|卖淫|嫖娼|代孕/i },
+  { cat: '诈骗引流', level: 'high', why: '疑似诈骗或诱导转账', re: /刷单|刷信誉|兼职日结|高返利|稳赚不赔|躺赚|内部渠道|带你赚钱|扫码领.{0,6}(?:红包|福利)|中奖.{0,6}(?:领取|填)|解冻费|保证金|验证码发我|冒充客服/i },
+  { cat: '暴力威胁', level: 'high', why: '涉及暴力威胁或人身安全', re: /弄死你|杀了你|砍死你|报复社会|炸学校|炸掉|恐怖袭击|带刀|捅死|人肉.{0,6}(?:住址|地址|全家)/i },
+  { cat: '自伤风险', level: 'high', why: '可能有自伤风险，建议优先关怀核实，不要直接处罚', re: /自杀|轻生|割腕|跳楼|不想活了|结束生命|吞药|烧炭/i },
+  { cat: '色情低俗', level: 'medium', why: '涉及低俗或色情招揽', re: /约炮|一夜情|裸聊|看片|黄片|成人视频|色情网站|福利姬|文爱|磕炮|调教/i },
+  { cat: '辱骂骚扰', level: 'medium', why: '疑似人身攻击或辱骂', re: /傻逼|智障|脑残|废物|垃圾东西|贱人|婊子|去死|滚蛋|操你|草泥马|nmsl|你妈死了/i },
+  { cat: '隐私泄露', level: 'medium', why: '涉及隐私曝光或人肉搜索', re: /开盒|人肉|身份证号|家庭住址|裸照|私密照|曝光.{0,6}(?:电话|住址|学校)|手机号.{0,4}(?:曝光|发出来)/i },
+  { cat: '联系方式引流', level: 'medium', why: '包含手机号、社交账号等站外联系方式', re: /(?<!\d)1[3-9]\d{9}(?!\d)|(?:加|加我|联系|私聊).{0,4}(?:微信|vx|v信|qq|q群|telegram|飞机)|(?:微信|vx|v信|qq|telegram|飞机号)\s*[:：]?\s*[A-Za-z0-9_\-]{5,}|[\w.+-]+@[\w-]+\.[A-Za-z]{2,}/i },
+  { cat: '外链广告', level: 'low', why: '包含站外链接，可能用于广告或引流', re: /https?:\/\/|www\.[a-z0-9-]+\.[a-z]{2,}|(?:点击|访问|打开).{0,8}(?:链接|网址|网站)/i },
+  { cat: '广告推销', level: 'low', why: '疑似广告推销内容', re: /代购|低价出售|接单|下单联系|有需要联系|优惠券|代理加盟|推广返佣/i },
+];
+
+function aiMatches(text, re) {
+  const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+  const out = [];
+  let m, guard = 0;
+  while ((m = g.exec(text)) && guard++ < 20) {
+    out.push(m[0]);
+    if (!m[0]) g.lastIndex++;
+  }
+  return out;
+}
+
+function aiNormalizeScope(raw) {
+  const v = String(raw == null ? '7' : raw).trim();
+  if (v === 'all' || v === '0') return 0;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 7;
+  return Math.min(3650, Math.max(1, Math.round(n)));
+}
+
+function aiReviewStatus(id) {
+  const r = db.aiReview && db.aiReview[id];
+  return r && r.status ? r.status : 'pending';
+}
+
+function aiSuggestion(level, category) {
+  if (category === '自伤风险') return '建议先人工核实并关怀，不要直接封禁';
+  if (level === 'high') return '建议删除内容，并按情节禁言或封禁';
+  if (level === 'medium') return '建议删除内容，视情况禁言提醒';
+  return '建议人工复核，必要时提醒用户';
+}
+
+function aiCollectContent({ days = 7, type = 'all', limit = 400 } = {}) {
+  const cutoff = days > 0 ? Date.now() - days * 86400000 : 0;
+  const roomMap = new Map(db.rooms.map((r) => [r.id, r.name]));
+  const userMap = new Map(db.users.map((u) => [u.id, u]));
+  const items = [];
+  if (type !== 'bottles') {
+    for (const m of db.messages) {
+      if (cutoff && (m.ts || 0) < cutoff) continue;
+      const content = oneLine(clean(m.text || '', 2000)).slice(0, 600);
+      if (!content) continue;
+      const u = userMap.get(m.userId);
+      items.push({
+        id: 'msg:' + m.id, targetType: 'message', targetId: m.id,
+        userId: m.userId || '', author: m.name || (u && u.nickname) || '未知用户',
+        username: m.username || (u && u.username) || '', roomName: roomMap.get(m.roomId) || '已删除房间',
+        ts: m.ts || 0, content, media: !!m.media, kind: m.kind || '',
+      });
+    }
+  }
+  if (type !== 'messages') {
+    for (const b of db.bottles) {
+      if (cutoff && (b.ts || 0) < cutoff) continue;
+      const content = oneLine(clean(b.text || '', 300)).slice(0, 600);
+      if (!content) continue;
+      const u = userMap.get(b.userId);
+      items.push({
+        id: 'bottle:' + b.id, targetType: 'bottle', targetId: b.id,
+        userId: b.userId || '', author: b.name || (u && u.nickname) || '未知用户',
+        username: (u && u.username) || '', roomName: '漂流瓶',
+        ts: b.ts || 0, content, media: false, kind: '',
+      });
+      for (const r of (Array.isArray(b.replies) ? b.replies : [])) {
+        const rc = oneLine(clean(r.text || '', 200)).slice(0, 600);
+        if (!rc) continue;
+        const ru = userMap.get(r.userId);
+        items.push({
+          id: 'reply:' + b.id + ':' + r.id, targetType: 'bottle_reply', targetId: b.id + ':' + r.id,
+          userId: r.userId || '', author: r.name || (ru && ru.nickname) || '未知用户',
+          username: (ru && ru.username) || '', roomName: '漂流瓶回复',
+          ts: r.ts || 0, content: rc, media: false, kind: '',
+        });
+      }
+    }
+  }
+  items.sort((a, b) => b.ts - a.ts);
+  return items.slice(0, limit);
+}
+
+function aiScanContent({ days = 7, type = 'all', limit = 400 } = {}) {
+  const items = aiCollectContent({ days, type, limit });
+  const findings = [];
+  const byId = new Map();
+  const groups = new Map();
+
+  for (const it of items) {
+    const cats = [], whys = [], evidences = [];
+    let level = '';
+    for (const rule of AI_RULES) {
+      const ms = aiMatches(it.content, rule.re);
+      if (!ms.length) continue;
+      if (!cats.includes(rule.cat)) { cats.push(rule.cat); whys.push(rule.why); }
+      for (const x of ms) evidences.push(String(x).slice(0, 28));
+      if (!level || AI_LEVEL_RANK[rule.level] > AI_LEVEL_RANK[level]) level = rule.level;
+    }
+    if (level) {
+      const ev = [...new Set(evidences)].slice(0, 4);
+      const f = {
+        ...it, level, category: cats[0], categories: cats,
+        reason: whys.join('；') + (ev.length ? '（命中：' + ev.map((x) => '“' + x + '”').join('、') + '）' : ''),
+        evidence: ev, suggestion: aiSuggestion(level, cats[0]), source: 'rules', status: aiReviewStatus(it.id),
+      };
+      findings.push(f); byId.set(f.id, f);
+    }
+    if (it.targetType === 'message' && it.content.length >= 2) {
+      const norm = it.content.replace(/[\s\p{P}\p{S}]+/gu, '').toLowerCase();
+      if (norm.length >= 2) {
+        const key = it.userId + '|' + norm;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(it);
+      }
+    }
+  }
+
+  for (const arr of groups.values()) {
+    if (arr.length < 3) continue;
+    const it = arr[0];
+    const exist = byId.get(it.id);
+    if (exist) {
+      if (!exist.categories.includes('刷屏')) {
+        exist.categories.push('刷屏');
+        exist.reason += '；同一内容重复发送 ' + arr.length + ' 次，疑似刷屏';
+      }
+    } else {
+      const f = {
+        ...it, level: 'low', category: '刷屏', categories: ['刷屏'],
+        reason: '同一内容重复发送 ' + arr.length + ' 次，疑似刷屏', evidence: [String(arr.length)],
+        suggestion: aiSuggestion('low', '刷屏'), source: 'rules', status: aiReviewStatus(it.id),
+      };
+      findings.push(f); byId.set(f.id, f);
+    }
+  }
+
+  findings.sort((a, b) => (AI_LEVEL_RANK[b.level] - AI_LEVEL_RANK[a.level]) || ((b.ts || 0) - (a.ts || 0)));
+  const counts = { high: 0, medium: 0, low: 0, resolved: 0, pending: 0 };
+  for (const f of findings) {
+    if (f.status === 'pending') { counts[f.level]++; counts.pending++; }
+    else counts.resolved++;
+  }
+  return { items, findings, counts, scanned: items.length, scannedAt: Date.now() };
+}
+
+function aiPacketMarkdown({ days = 7, type = 'all' } = {}) {
+  const items = aiCollectContent({ days, type, limit: 180 });
+  const lines = [];
+  lines.push('# 昕屿社区内容安全审查任务');
+  lines.push('');
+  lines.push('你是一名中文社区内容安全审查员。请逐条阅读下面的聊天室消息和漂流瓶，只标出**确实可能违规**的内容，正常闲聊、玩笑、普通音乐/生活讨论不要标。');
+  lines.push('');
+  lines.push('审查类别：');
+  lines.push('- high：未成年色情、违法犯罪/违禁品交易、诈骗刷单、暴力威胁、自伤风险');
+  lines.push('- medium：色情低俗招揽、辱骂骚扰、隐私泄露/人肉、手机号/微信/QQ 等联系方式引流');
+  lines.push('- low：外链广告、广告推销、刷屏');
+  lines.push('- 涉及自伤风险的内容只建议关怀核实，不要建议处罚。');
+  lines.push('');
+  lines.push('请只输出一个 JSON 对象，不要输出 Markdown 代码块或解释，格式如下：');
+  lines.push('{"findings":[{"id":"内容ID","level":"high|medium|low","category":"类别","reason":"中文原因","suggestion":"处理建议"}]}');
+  lines.push('');
+  lines.push('## 待审内容（共 ' + items.length + ' 条）');
+  for (const it of items) {
+    const safe = it.content.replace(/[<>]/g, ' ');
+    const meta = [it.targetType === 'bottle' ? '漂流瓶' : '聊天', it.author + (it.username ? ' @' + it.username : ''), it.roomName, new Date(it.ts).toISOString()].join(' | ');
+    lines.push('<item id="' + it.id + '" meta="' + meta.replace(/"/g, '&quot;') + '">' + safe + '</item>');
+  }
+  return { markdown: lines.join('\n'), count: items.length, generatedAt: Date.now() };
+}
+
+function aiParseJsonText(text) {
+  let s = String(text || '').trim();
+  s = s.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  try { return JSON.parse(s); } catch {}
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch {} }
+  const c = s.indexOf('['), d = s.lastIndexOf(']');
+  if (c >= 0 && d > c) { try { return JSON.parse(s.slice(c, d + 1)); } catch {} }
+  return null;
+}
+
+function aiEndpointUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || '').trim()); } catch { return null; }
+  if (u.username || u.password) return null;
+  const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return null;
+  let p = u.pathname.replace(/\/+$/, '');
+  if (!/\/chat\/completions$/.test(p)) p += '/chat/completions';
+  return u.origin + p;
+}
+
+async function aiRunLlmReview({ endpoint, apiKey, model, days = 7, type = 'all' }) {
+  const url = aiEndpointUrl(endpoint);
+  if (!url) throw httpErr(400, 'AI 接口地址需为 https:// 开头（本地 localhost 可用 http://）');
+  const useModel = clean(model, 80);
+  if (!useModel) throw httpErr(400, '请填写模型名称，例如 deepseek-chat');
+  const key = String(apiKey || '').trim();
+  if (key.length > 300) throw httpErr(400, 'API Key 太长');
+  const isLocal = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(url);
+  if (!key && !isLocal) throw httpErr(400, '请填写 API Key');
+  const scan = aiScanContent({ days, type, limit: 400 });
+  const items = scan.items.slice(0, 180);
+  const trimmed = [];
+  let chars = 0;
+  for (const it of items) {
+    const row = { id: it.id, type: it.targetType, author: it.author, room: it.roomName, time: new Date(it.ts).toISOString(), text: it.content.slice(0, 400) };
+    const len = JSON.stringify(row).length;
+    if (chars + len > 14000 && trimmed.length >= 20) break;
+    trimmed.push(row); chars += len;
+  }
+  const system = '你是中文社区内容安全审查员。只标出确实可能违规的内容，正常闲聊、玩笑和普通讨论不要标。类别：high=未成年色情/违法犯罪/诈骗/暴力威胁/自伤风险；medium=色情招揽/辱骂/隐私泄露/联系方式引流；low=外链广告/广告推销/刷屏。自伤风险只建议关怀核实，不建议处罚。只输出 JSON 对象，格式：{"findings":[{"id":"内容ID","level":"high|medium|low","category":"类别","reason":"中文原因","suggestion":"处理建议"}]}。不要输出解释、不要 Markdown 代码块。';
+  const user = '请审查下面 ' + trimmed.length + ' 条内容（JSON 数组）。只返回严格 JSON，不要输出别的文字：\n' + JSON.stringify(trimmed);
+  const ctrl = new AbortController();
+  const tm = setTimeout(() => ctrl.abort(), 45000);
+  let resp, rawText;
+  try {
+    resp = await fetch(url, {
+      method: 'POST', signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) },
+      body: JSON.stringify({ model: useModel, temperature: 0.1, messages: [ { role: 'system', content: system }, { role: 'user', content: user } ] }),
+    });
+    rawText = await resp.text();
+  } catch (e) {
+    clearTimeout(tm);
+    if (e && e.name === 'AbortError') throw httpErr(504, 'AI 接口超时，请稍后重试');
+    throw httpErr(502, '连不上 AI 接口，请检查接口地址或网络');
+  }
+  clearTimeout(tm);
+  if (rawText.length > 2000000) throw httpErr(502, 'AI 返回内容过大');
+  let data;
+  try { data = JSON.parse(rawText); } catch { throw httpErr(502, 'AI 接口返回的不是 JSON（HTTP ' + resp.status + '）'); }
+  if (!resp.ok) {
+    const em = data && data.error && (data.error.message || data.error.msg) ? String(data.error.message || data.error.msg).slice(0, 160) : ('HTTP ' + resp.status);
+    throw httpErr(502, 'AI 接口报错：' + em);
+  }
+  const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+  if (!content) throw httpErr(502, 'AI 接口没有返回内容');
+  const parsed = aiParseJsonText(content);
+  const arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.findings) ? parsed.findings : null);
+  if (!arr) throw httpErr(502, 'AI 返回不是约定 JSON，请重试或换一个模型');
+  const merged = aiMergeExternalFindings(scan, arr);
+  return { ...merged, scanned: scan.items.length, reviewed: trimmed.length, model: useModel, reviewedAt: Date.now() };
+}
+
+function aiMergeExternalFindings(scan, arr) {
+  const itemMap = new Map(scan.items.map((it) => [it.id, it]));
+  const baseMap = new Map(scan.findings.map((f) => [f.id, f]));
+  const merged = new Map(baseMap);
+  for (const f of scan.findings) { f.source = 'rules'; f.status = aiReviewStatus(f.id); }
+  let aiCount = 0;
+  for (const r of arr) {
+    if (!r || typeof r !== 'object') continue;
+    const id = String(r.id || '').trim();
+    const it = itemMap.get(id);
+    if (!it) continue;
+    const lv = ['high', 'medium', 'low'].includes(r.level) ? r.level : 'medium';
+    const category = clean(r.category || 'AI 标记', 24) || 'AI 标记';
+    const reason = clean(r.reason || 'AI 判断可能违规', 180) || 'AI 判断可能违规';
+    const suggestion = clean(r.suggestion || aiSuggestion(lv, category), 100) || aiSuggestion(lv, category);
+    const f = {
+      ...it, level: lv, category, categories: [category], reason, evidence: [],
+      suggestion, source: 'ai', status: aiReviewStatus(it.id),
+    };
+    merged.set(id, f); aiCount++;
+  }
+  const findings = [...merged.values()].sort((a, b) => (AI_LEVEL_RANK[b.level] - AI_LEVEL_RANK[a.level]) || ((b.ts || 0) - (a.ts || 0)));
+  const counts = { high: 0, medium: 0, low: 0, resolved: 0, pending: 0 };
+  for (const f of findings) {
+    if (f.status === 'pending') { counts[f.level]++; counts.pending++; } else counts.resolved++;
+  }
+  return { findings, counts, aiFlagged: aiCount };
+}
+
+function aiCheckWatchToken(raw) {
+  const got = String(raw || '');
+  const want = String(db.aiWatchToken || '');
+  if (!got || !want || got.length !== want.length) return false;
+  try { return crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want)); } catch { return false; }
+}
+
+function aiFindingPublic(f) {
+  return {
+    id: f.id, targetType: f.targetType, targetId: f.targetId, userId: f.userId,
+    author: f.author, username: f.username, roomName: f.roomName, ts: f.ts,
+    content: f.content, media: !!f.media, kind: f.kind || '',
+    level: f.level, category: f.category, categories: f.categories || [f.category],
+    reason: f.reason, evidence: f.evidence || [], suggestion: f.suggestion,
+    source: f.source || 'rules', status: f.status || 'pending',
+  };
+}
+
 /* ---------------- API 路由 ---------------- */
 async function handleApi(req, res, url) {
   const p = url.pathname;
@@ -1263,6 +1572,25 @@ async function handleApi(req, res, url) {
   /* ================= 公共 ================= */
   if (m === 'GET' && p === '/api/health') {
     return sendJson(res, 200, { ok: true, at: Date.now() });
+  }
+
+  /* ================= AI 审查员只读接口（个人 Agent 定时拉取） ================= */
+  if ((m === 'GET' || m === 'POST') && p === '/api/ai-review/inspect') {
+    const hdr = String(req.headers['x-ai-review-token'] || '');
+    const auth = String(req.headers.authorization || '');
+    const bearer = /^Bearer\s+(.+)$/i.exec(auth);
+    const token = hdr || (bearer ? bearer[1].trim() : '') || url.searchParams.get('token') || '';
+    if (!aiCheckWatchToken(token)) return sendJson(res, 401, { ok: false, code: 'AI_TOKEN', msg: 'AI 审查令牌无效，请让管理员在后台「AI 审查」里生成' });
+    const days = aiNormalizeScope(url.searchParams.get('days') || '7');
+    const type = ['all', 'messages', 'bottles'].includes(url.searchParams.get('type') || '') ? url.searchParams.get('type') : 'all';
+    const includeResolved = url.searchParams.get('includeResolved') === '1';
+    const scan = aiScanContent({ days, type, limit: 400 });
+    const list = (includeResolved ? scan.findings : scan.findings.filter((f) => f.status === 'pending')).slice(0, 200);
+    return sendJson(res, 200, {
+      ok: true, community: '昕屿 XIN ISLE', version: VERSION, generatedAt: Date.now(),
+      scope: { days, type }, counts: scan.counts, scanned: scan.scanned,
+      findingCount: list.length, findings: list.map(aiFindingPublic),
+    });
   }
 
   /* ================= 账号 ================= */
@@ -2215,8 +2543,24 @@ async function handleApi(req, res, url) {
       const list = [...db.bottles].sort((x, y) => (y.ts || 0) - (x.ts || 0)).slice(0, limit).map((b) => ({
         id: b.id, userId: b.userId, name: b.name, text: b.text, ts: b.ts,
         replies: Array.isArray(b.replies) ? b.replies.length : 0,
+        replyList: Array.isArray(b.replies) ? b.replies.map((r) => ({ id: r.id, userId: r.userId, name: r.name, text: r.text, ts: r.ts })) : [],
       }));
       return sendJson(res, 200, { ok: true, total: db.bottles.length, bottles: list });
+    }
+    let abr = p.match(/^\/api\/admin\/bottles\/([A-Za-z0-9_\-]+)\/replies\/([A-Za-z0-9_\-]+)$/);
+    if (m === 'DELETE' && abr) {
+      const b = db.bottles.find((x) => x.id === abr[1]);
+      if (!b) return sendJson(res, 404, { ok: false, msg: '漂流瓶不存在' });
+      if (!Array.isArray(b.replies)) b.replies = [];
+      const ri = b.replies.findIndex((r) => r.id === abr[2]);
+      if (ri < 0) return sendJson(res, 404, { ok: false, msg: '回复不存在' });
+      const r = b.replies[ri];
+      b.replies.splice(ri, 1);
+      addAudit(admin, 'bottle.reply.delete', 'bottle', b.id, r.name || '', '删除漂流瓶回复：' + String(r.text || '').slice(0, 80));
+      saveDb();
+      if (b.userId !== r.userId) sendToUser(b.userId, 'bottle:update', { bottleId: b.id });
+      sendToUser(r.userId, 'bottle:update', { bottleId: b.id });
+      return sendJson(res, 200, { ok: true });
     }
     if (m === 'DELETE' && p.startsWith('/api/admin/bottles/')) {
       const id = p.slice('/api/admin/bottles/'.length);
@@ -2234,6 +2578,76 @@ async function handleApi(req, res, url) {
     if (m === 'GET' && p === '/api/admin/audit') {
       const limit = Math.min(500, Math.max(1, parseInt(url.searchParams.get('limit') || '200', 10) || 200));
       return sendJson(res, 200, { ok: true, total: db.audit.length, logs: db.audit.slice(-limit).reverse() });
+    }
+
+    /* ---- AI 内容审查 ---- */
+    if ((m === 'GET' || m === 'POST') && (p === '/api/admin/ai-review' || p === '/api/admin/ai-review/scan')) {
+      const days = aiNormalizeScope(url.searchParams.get('days') || '7');
+      const type = ['all', 'messages', 'bottles'].includes(url.searchParams.get('type') || '') ? url.searchParams.get('type') : 'all';
+      const scan = aiScanContent({ days, type, limit: 400 });
+      return sendJson(res, 200, {
+        ok: true, version: VERSION, scope: { days, type }, counts: scan.counts,
+        scanned: scan.scanned, scannedAt: scan.scannedAt,
+        findings: scan.findings.map(aiFindingPublic),
+      });
+    }
+
+    if (m === 'POST' && p === '/api/admin/ai-review/resolve') {
+      const b = await readBody(req);
+      const id = clean(b.id, 96);
+      const status = String(b.status || 'resolved');
+      if (!id || !['pending', 'resolved', 'ignored'].includes(status)) return sendJson(res, 400, { ok: false, msg: '参数不正确' });
+      if (status === 'pending') delete db.aiReview[id];
+      else db.aiReview[id] = { status, at: Date.now(), by: admin.id };
+      addAudit(admin, 'ai.review.' + status, 'ai', id, 'AI 审查', status === 'resolved' ? '标记为已处理：' + id : status === 'ignored' ? '忽略审查项：' + id : '恢复待处理：' + id);
+      saveDb();
+      return sendJson(res, 200, { ok: true, id, status });
+    }
+
+    if (m === 'GET' && p === '/api/admin/ai-review/packet') {
+      const days = aiNormalizeScope(url.searchParams.get('days') || '7');
+      const type = ['all', 'messages', 'bottles'].includes(url.searchParams.get('type') || '') ? url.searchParams.get('type') : 'all';
+      const packet = aiPacketMarkdown({ days, type });
+      return sendJson(res, 200, { ok: true, scope: { days, type }, ...packet });
+    }
+
+    if (m === 'GET' && p === '/api/admin/ai-review/token') {
+      return sendJson(res, 200, { ok: true, token: db.aiWatchToken || '', hasToken: !!db.aiWatchToken });
+    }
+
+    if (m === 'POST' && p === '/api/admin/ai-review/token') {
+      const b = await readBody(req);
+      if (!db.aiWatchToken || b.rotate === true) {
+        db.aiWatchToken = crypto.randomBytes(24).toString('hex');
+        db.aiReview = db.aiReview || {};
+        addAudit(admin, 'ai.token.rotate', 'ai', 'watch-token', 'AI 审查令牌', '生成/轮换只读 AI 审查令牌');
+        saveDbNow();
+      }
+      return sendJson(res, 200, { ok: true, token: db.aiWatchToken, hasToken: true });
+    }
+
+    if (m === 'POST' && p === '/api/admin/ai-review/import') {
+      const b = await readBody(req);
+      const days = aiNormalizeScope(b.days != null ? b.days : 7);
+      const type = ['all', 'messages', 'bottles'].includes(b.type || '') ? b.type : 'all';
+      const arr = Array.isArray(b.findings) ? b.findings : [];
+      if (!arr.length) return sendJson(res, 400, { ok: false, msg: '没有可导入的 findings，请粘贴 AI 返回的 JSON 对象' });
+      if (arr.length > 200) return sendJson(res, 400, { ok: false, msg: '一次最多导入 200 条 AI 结论' });
+      const scan = aiScanContent({ days, type, limit: 400 });
+      const merged = aiMergeExternalFindings(scan, arr);
+      addAudit(admin, 'ai.import', 'ai', 'import', 'AI 审查', '导入 AI 结论 ' + arr.length + ' 条，匹配 ' + merged.aiFlagged + ' 条');
+      saveDb();
+      return sendJson(res, 200, { ok: true, scope: { days, type }, scanned: scan.items.length, scannedAt: scan.scannedAt, aiFlagged: merged.aiFlagged, counts: merged.counts, findings: merged.findings.map(aiFindingPublic) });
+    }
+
+    if (m === 'POST' && p === '/api/admin/ai-review/llm') {
+      const b = await readBody(req);
+      const days = aiNormalizeScope(b.days != null ? b.days : 7);
+      const type = ['all', 'messages', 'bottles'].includes(b.type || '') ? b.type : 'all';
+      const result = await aiRunLlmReview({ endpoint: b.endpoint, apiKey: b.apiKey, model: b.model, days, type });
+      addAudit(admin, 'ai.llm_review', 'ai', 'llm', 'AI 深度审查', '调用 ' + result.model + ' 审查 ' + result.reviewed + ' 条内容，AI 标记 ' + result.aiFlagged + ' 条');
+      saveDbNow();
+      return sendJson(res, 200, { ok: true, scope: { days, type }, scanned: result.scanned, reviewed: result.reviewed, aiFlagged: result.aiFlagged, counts: result.counts, reviewedAt: result.reviewedAt, model: result.model, findings: result.findings.map(aiFindingPublic) });
     }
 
     return sendJson(res, 404, { ok: false, msg: 'not found' });

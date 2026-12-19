@@ -29,8 +29,11 @@
     userFilter: 'all',
     userQuery: '',
     rooms: [],
+    bottles: [],
+    bottleQuery: '',
     settings: { announcement: '', allowRegister: true, readOnly: false },
     pendingConfirm: null,
+    ai: { data: null, filter: 'pending', query: '', mode: 'rules', scanMeta: null, loading: false, token: '', watch: null, configured: false },
   };
 
   /* ================= 工具 ================= */
@@ -107,6 +110,7 @@
     const pill = $('#healthPill');
     if (!pill) return;
     pill.classList.toggle('is-offline', !ok);
+    pill.classList.toggle('is-down', !ok);
     const span = pill.querySelector('span');
     if (span) span.textContent = ok ? '已连接' : '连接断开';
   }
@@ -255,6 +259,7 @@
   /* ================= 导航 ================= */
   const VIEW_META = {
     overview: { title: '概览', sub: '服务器实时状态与最近动态' },
+    ai: { title: 'AI 审查', sub: '让本机规则与 AI 一起巡检违规内容' },
     users: { title: '用户管理', sub: '封号、禁言、管理员身份与账号操作' },
     messages: { title: '消息管理', sub: '检索全站消息，删除违规内容' },
     rooms: { title: '房间管理', sub: '新建、编辑、清空或删除房间' },
@@ -289,6 +294,7 @@
   async function loadView(view) {
     try {
       if (view === 'overview') await loadOverview();
+      else if (view === 'ai') await loadAiReview(false);
       else if (view === 'users') await loadUsers();
       else if (view === 'messages') await loadMessagesView();
       else if (view === 'bottles') await loadBottles();
@@ -406,6 +412,14 @@
     'room.delete': { label: '删除房间', tone: 'danger' },
     'room.purge': { label: '清空房间', tone: 'amber' },
     'settings.update': { label: '修改全站设置', tone: 'sky' },
+    'bottle.delete': { label: '删除漂流瓶', tone: 'danger' },
+    'bottle.reply.delete': { label: '删除漂流瓶回复', tone: 'danger' },
+    'ai.review.resolved': { label: 'AI 审查 · 标记已处理', tone: 'mint' },
+    'ai.review.ignored': { label: 'AI 审查 · 忽略', tone: 'sky' },
+    'ai.review.pending': { label: 'AI 审查 · 恢复待处理', tone: 'sky' },
+    'ai.llm_review': { label: 'AI 深度审查', tone: 'sky' },
+    'ai.import': { label: '导入 AI 审查结论', tone: 'sky' },
+    'ai.token.rotate': { label: '生成/轮换 AI 审查令牌', tone: 'amber' },
   };
 
   function renderAuditRows(container, logs) {
@@ -436,6 +450,8 @@
   function renderOverview(d) {
     const s = d.stats;
     $('#navUserBadge').textContent = s.users ? String(s.users) : '';
+    const heroSummary = $('#heroSummary');
+    if (heroSummary) heroSummary.textContent = '当前共有 ' + s.users + ' 位用户，' + s.online + ' 人在线；今天新增 ' + s.messagesToday + ' 条消息。';
 
     const cards = [
       { label: '注册用户', value: s.users, sub: '今日新增 ' + s.newUsersToday + ' · 管理员 ' + s.admins, tone: 'mint' },
@@ -515,6 +531,7 @@
     state.settings = d.settings || state.settings;
     state.rooms = d.rooms || state.rooms;
     renderOverview(d);
+    refreshAiSummary(true);
   }
 
   async function refreshMeta() {
@@ -523,6 +540,7 @@
       $('#navUserBadge').textContent = d.stats.users ? String(d.stats.users) : '';
       if (state.view === 'overview') renderOverview(d);
     } catch {}
+    refreshAiSummary(true);
   }
 
   /* ================= 用户管理 ================= */
@@ -948,13 +966,26 @@
   });
 
   /* ================= 漂流瓶管理 ================= */
+  let bottleTimer = 0;
+
   async function loadBottles() {
     const d = await api('/api/admin/bottles?limit=200');
-    $('#bottleTotal').textContent = (d.total || 0) + ' 个';
+    state.bottles = d.bottles || [];
+    state.bottleTotal = d.total || 0;
+    renderBottles();
+  }
+
+  function renderBottles() {
     const list = $('#bottleList');
+    const q = (state.bottleQuery || '').trim().toLowerCase();
+    const all = state.bottles || [];
+    const bottles = q ? all.filter((b) => {
+      const hay = [b.text, b.name, b.userId, ...(b.replyList || []).map((r) => (r.name || '') + ' ' + (r.text || ''))].join(' ').toLowerCase();
+      return hay.includes(q);
+    }) : all;
+    $('#bottleTotal').textContent = q ? ('匹配 ' + bottles.length + ' / 共 ' + state.bottleTotal + ' 个') : (state.bottleTotal + ' 个');
     list.textContent = '';
-    const bottles = d.bottles || [];
-    if (!bottles.length) { list.appendChild(el('div', 'mini-empty', { text: '还没有漂流瓶' })); return; }
+    if (!bottles.length) { list.appendChild(el('div', 'mini-empty', { text: q ? '没有匹配的漂流瓶' : '还没有漂流瓶' })); return; }
     for (const b of bottles) {
       const item = el('div', 'msg-item');
       const top = el('div', 'msg-top');
@@ -964,7 +995,57 @@
       top.appendChild(el('time', 'msg-time', { text: fmtDateTime(b.ts) }));
       item.appendChild(top);
       item.appendChild(el('div', 'msg-text', { text: b.text || '' }));
+
+      const views = document.createElement('div');
+      views.id = 'breplies_' + b.id;
+      const replyList = Array.isArray(b.replyList) ? b.replyList : [];
+      if (replyList.length) {
+        const box = el('div', 'reply-box');
+        box.hidden = true;
+        for (const r of replyList) {
+          const row = el('div', 'reply-item');
+          const main = el('div', 'reply-main');
+          const meta = el('div', 'reply-meta');
+          meta.appendChild(el('b', '', { text: r.name || '未知用户' }));
+          meta.appendChild(el('span', '', { text: r.userId || '' }));
+          meta.appendChild(el('span', '', { text: fmtDateTime(r.ts) }));
+          main.appendChild(meta);
+          main.appendChild(el('div', 'reply-text', { text: r.text || '' }));
+          row.appendChild(main);
+          const dr = makeBtn('删除', 'i-trash', 'btn-danger');
+          dr.addEventListener('click', () => {
+            confirmDialog({
+              title: '删除这条回复',
+              desc: '确认删除 ' + (r.name || '该用户') + ' 的回复？删除后不可恢复。',
+              confirmText: '确认删除', danger: true,
+              onConfirm: async () => {
+                await api('/api/admin/bottles/' + encodeURIComponent(b.id) + '/replies/' + encodeURIComponent(r.id), { method: 'DELETE' });
+                toast('回复已删除');
+                await loadBottles();
+              },
+            });
+          });
+          row.appendChild(dr);
+          box.appendChild(row);
+        }
+        views.appendChild(box);
+      } else {
+        views.appendChild(el('div', 'reply-empty', { text: '还没有人回复这个漂流瓶' }));
+        views.style.display = 'none';
+      }
+      item.appendChild(views);
+
       const acts = el('div', 'msg-actions');
+      if (replyList.length) {
+        const tg = makeBtn('查看回复 (' + replyList.length + ')', 'i-eye', 'btn-ghost');
+        tg.addEventListener('click', () => {
+          const box = views.querySelector('.reply-box');
+          if (!box) return;
+          box.hidden = !box.hidden;
+          tg.querySelector('span').textContent = box.hidden ? ('查看回复 (' + replyList.length + ')') : '收起回复';
+        });
+        acts.appendChild(tg);
+      }
       const del = makeBtn('删除漂流瓶', 'i-trash', 'btn-danger');
       del.addEventListener('click', () => {
         confirmDialog({
@@ -982,6 +1063,15 @@
       item.appendChild(acts);
       list.appendChild(item);
     }
+  }
+
+  const bottleSearchEl = $('#bottleSearch');
+  if (bottleSearchEl) {
+    bottleSearchEl.addEventListener('input', (e) => {
+      state.bottleQuery = e.target.value;
+      clearTimeout(bottleTimer);
+      bottleTimer = setTimeout(renderBottles, 120);
+    });
   }
 
   /* ================= 房间管理 ================= */
@@ -1123,6 +1213,497 @@
     $('#auditTotal').textContent = (d.total || 0) + ' 条';
     renderAuditRows($('#auditList'), d.logs || []);
   }
+
+  /* ================= AI 审查 ================= */
+  const AI_LEVEL_TEXT = { high: '高风险', medium: '中风险', low: '低风险' };
+  const AI_KIND_TEXT = { message: '聊天消息', bottle: '漂流瓶', bottle_reply: '漂流瓶回复' };
+  const AI_STATUS_TEXT = { pending: '待处理', resolved: '已处理', ignored: '已忽略' };
+
+  function aiScopeParams() {
+    return { days: $('#aiScope').value, type: $('#aiType').value };
+  }
+  function fmtClock(ts) {
+    if (!ts) return '—';
+    const d = new Date(ts);
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  }
+  function updateNavAiBadge(counts) {
+    const badge = $('#navAiBadge');
+    if (!badge || !counts) return;
+    const n = counts.pending || 0;
+    badge.textContent = String(n);
+    badge.classList.toggle('is-zero', n === 0);
+  }
+  function updateOverviewAiCard(d) {
+    const text = $('#overviewAiText');
+    const metrics = $('#overviewAiMetrics');
+    if (!text || !metrics) return;
+    const c = d.counts || { high: 0, medium: 0, low: 0, pending: 0 };
+    text.textContent = c.pending === 0
+      ? '最近 7 天没有发现可疑内容；已扫描 ' + d.scanned + ' 条消息和漂流瓶。'
+      : '最近 7 天发现 ' + c.pending + ' 条待处理内容，其中高风险 ' + c.high + ' 条。';
+    metrics.textContent = '';
+    if (c.pending === 0) {
+      metrics.appendChild(el('span', 'ai-mini-stat', { text: '暂无异常 · 已扫描 ' + d.scanned + ' 条' }));
+    } else {
+      metrics.appendChild(el('span', 'ai-mini-stat high', { text: '高风险 ' + c.high }));
+      metrics.appendChild(el('span', 'ai-mini-stat medium', { text: '中风险 ' + c.medium }));
+      metrics.appendChild(el('span', 'ai-mini-stat low', { text: '低风险 ' + c.low }));
+    }
+  }
+  async function refreshAiSummary(silent) {
+    try {
+      const d = await api('/api/admin/ai-review?days=7&type=all');
+      updateNavAiBadge(d.counts);
+      updateOverviewAiCard(d);
+      return d;
+    } catch (err) {
+      if (!silent) throw err;
+      const text = $('#overviewAiText');
+      if (text) text.textContent = 'AI 审查暂时无法加载，稍后再试。';
+      return null;
+    }
+  }
+
+  async function refreshAiAgentStrip() {
+    try {
+      const d = await api('/api/admin/ai-review/token');
+      state.ai.hasToken = !!d.hasToken;
+      const elx = $('#aiAgentText');
+      if (elx) elx.textContent = d.hasToken
+        ? '只读令牌已生成，可让小豆 / today 定时拉取审查结果并自动发消息汇报；它只能看，不能改数据。'
+        : '还没生成只读令牌。点“查看接入说明”生成令牌，把你的小豆 / today 接进来定时巡检并自动汇报。';
+    } catch {}
+  }
+
+  function renderAiStats(data) {
+    const box = $('#aiStats');
+    box.textContent = '';
+    const c = (data && data.counts) || { high: 0, medium: 0, low: 0, pending: 0, resolved: 0 };
+    const items = [
+      { cls: 'is-high', label: '高风险待处理', val: c.high, sub: '优先处理' },
+      { cls: 'is-medium', label: '中风险待处理', val: c.medium, sub: '建议复核' },
+      { cls: 'is-low', label: '低风险待处理', val: c.low, sub: '提醒或忽略' },
+      { cls: 'is-done', label: '已处理 / 忽略', val: c.resolved, sub: '已标记完成' },
+    ];
+    for (const it of items) {
+      const card = el('div', 'ai-stat ' + it.cls);
+      const h = el('h4');
+      h.appendChild(el('i'));
+      h.appendChild(el('span', '', { text: it.label }));
+      card.appendChild(h);
+      card.appendChild(el('b', '', { text: String(it.val || 0) }));
+      card.appendChild(el('small', '', { text: it.sub }));
+      box.appendChild(card);
+    }
+  }
+
+  async function loadAiReview(showToast) {
+    if (state.ai.loading) return;
+    state.ai.loading = true;
+    const sub = $('#aiSub');
+    if (sub) sub.textContent = '正在扫描内容…';
+    const scanBtn = $('#btnAiScan');
+    if (scanBtn) { scanBtn.disabled = true; scanBtn.style.opacity = '0.7'; }
+    try {
+      const { days, type } = aiScopeParams();
+      const d = await api('/api/admin/ai-review?days=' + encodeURIComponent(days) + '&type=' + encodeURIComponent(type));
+      state.ai.data = d;
+      state.ai.mode = 'rules';
+      state.ai.model = '';
+      state.ai.scanMeta = { days, type, scanned: d.scanned, scannedAt: d.scannedAt };
+      renderAiStats(d);
+      renderAi();
+      updateNavAiBadge(d.counts);
+      updateOverviewAiCard(d);
+      refreshAiAgentStrip();
+      if (showToast) toast('预审完成：扫描 ' + d.scanned + ' 条，发现 ' + (d.counts.pending || 0) + ' 条待处理');
+    } catch (err) {
+      if (sub) sub.textContent = '扫描失败：' + (err.message || '请稍后再试');
+      if (showToast) toast(err.message || '预审失败', true);
+      throw err;
+    } finally {
+      state.ai.loading = false;
+      if (scanBtn) { scanBtn.disabled = false; scanBtn.style.opacity = ''; }
+    }
+  }
+
+  function renderAi() {
+    const data = state.ai.data;
+    renderAiStats(data);
+    const list = $('#aiFindings');
+    const sub = $('#aiSub');
+    if (!data) {
+      list.textContent = '';
+      list.appendChild(el('div', 'empty-state', { text: '还没有审查结果，点“重新预审”开始扫描。' }));
+      return;
+    }
+    const modeText = state.ai.mode === 'ai'
+      ? ('已合并 AI 结论' + (state.ai.model ? '（' + state.ai.model + '）' : '') + ' · AI 新标记 ' + (data.aiFlagged || 0) + ' 条')
+      : '本机规则预审';
+    if (sub) sub.textContent = modeText + ' · 已扫描 ' + data.scanned + ' 条 · 更新于 ' + fmtClock(data.scannedAt || Date.now());
+    const filter = state.ai.filter;
+    const q = (state.ai.query || '').trim().toLowerCase();
+    const findings = (data.findings || []).filter((f) => {
+      const st = f.status || 'pending';
+      if (filter === 'pending' && st !== 'pending') return false;
+      if ((filter === 'high' || filter === 'medium' || filter === 'low') && (st !== 'pending' || f.level !== filter)) return false;
+      if (filter === 'done' && st === 'pending') return false;
+      if (q) {
+        const hay = [f.content, f.author, f.username, f.roomName, f.category, (f.categories || []).join(' '), f.reason, f.suggestion].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    list.textContent = '';
+    if (!findings.length) {
+      const msg = filter === 'done' ? '还没有已处理或忽略的内容' : (filter === 'pending' ? '当前范围没有待处理的可疑内容，继续保持。' : '这个筛选下没有匹配内容');
+      list.appendChild(el('div', 'empty-state', { text: msg }));
+      return;
+    }
+    for (const f of findings) list.appendChild(renderFinding(f));
+  }
+
+  function findingOwner(f) {
+    return f.author || '未知用户';
+  }
+
+  async function resolveFinding(id, status, reload) {
+    await api('/api/admin/ai-review/resolve', { method: 'POST', body: { id, status } });
+    if (state.ai.data && state.ai.data.findings) {
+      const f = state.ai.data.findings.find((x) => x.id === id);
+      if (f) f.status = status;
+    }
+    if (reload) {
+      await loadAiReview(false);
+      refreshAiSummary(true);
+    } else {
+      renderAi();
+    }
+  }
+
+  function deleteFindingTarget(f) {
+    const kind = f.targetType;
+    const title = kind === 'bottle' ? '删除这个漂流瓶' : kind === 'bottle_reply' ? '删除这条回复' : '删除这条消息';
+    const desc = '确认删除 ' + findingOwner(f) + ' 的' + (AI_KIND_TEXT[kind] || '内容') + '？删除后所有在线客户端会立刻消失，且不可恢复。';
+    confirmDialog({
+      title, desc, confirmText: '确认删除', danger: true,
+      onConfirm: async () => {
+        if (kind === 'message') await api('/api/admin/messages/' + encodeURIComponent(f.targetId), { method: 'DELETE' });
+        else if (kind === 'bottle') await api('/api/admin/bottles/' + encodeURIComponent(f.targetId), { method: 'DELETE' });
+        else if (kind === 'bottle_reply') {
+          const parts = String(f.targetId || '').split(':');
+          await api('/api/admin/bottles/' + encodeURIComponent(parts[0] || '') + '/replies/' + encodeURIComponent(parts[1] || ''), { method: 'DELETE' });
+        }
+        await resolveFinding(f.id, 'resolved', false);
+        toast('内容已删除并标记已处理');
+        await loadAiReview(false);
+        refreshAiSummary(true);
+      },
+    });
+  }
+
+  function punishFindingUser(f, action) {
+    if (!f.userId) return;
+    if (state.me && f.userId === state.me.id) { toast('不能对自己操作', true); return; }
+    const isBan = action === 'ban';
+    const title = (isBan ? '封禁 ' : '禁言 ') + findingOwner(f) + ' 7 天';
+    const desc = '将处理 @' + (f.username || f.userId) + '，原因：' + f.category + ' - ' + String(f.reason || '').slice(0, 60) + '。操作会立即生效并记录到操作日志。';
+    confirmDialog({
+      title, desc, confirmText: isBan ? '确认封禁 7 天' : '确认禁言 7 天', danger: isBan,
+      onConfirm: async () => {
+        const reason = ('AI/规则审查：' + f.category + ' - ' + String(f.reason || '')).slice(0, 120);
+        await api('/api/admin/users/' + encodeURIComponent(f.userId) + '/' + (isBan ? 'ban' : 'mute'), {
+          method: 'POST', body: { minutes: 10080, permanent: false, reason },
+        });
+        await resolveFinding(f.id, 'resolved', false);
+        toast((isBan ? '已封禁 ' : '已禁言 ') + '@' + (f.username || f.userId) + ' 7 天');
+        await loadAiReview(false);
+        refreshAiSummary(true);
+      },
+    });
+  }
+
+  function renderFinding(f) {
+    const status = f.status || 'pending';
+    const isDone = status !== 'pending';
+    const card = el('article', 'finding is-' + f.level + (isDone ? ' is-done' : ''));
+    const head = el('div', 'finding-head');
+    head.appendChild(el('span', 'risk-badge ' + f.level, { text: AI_LEVEL_TEXT[f.level] || f.level }));
+    head.appendChild(el('span', 'cat-chip', { text: f.category || '可疑内容' }));
+    if (f.source === 'ai') head.appendChild(el('span', 'source-chip', { text: 'AI 标记' }));
+    if (isDone) head.appendChild(el('span', 'status-chip is-done' + (status === 'ignored' ? ' is-ignored' : ''), { text: AI_STATUS_TEXT[status] || status }));
+    head.appendChild(el('span', 'finding-time', { text: fmtDateTime(f.ts) }));
+    card.appendChild(head);
+
+    const meta = el('div', 'finding-meta');
+    meta.appendChild(el('span', '', { text: AI_KIND_TEXT[f.targetType] || '内容' }));
+    meta.appendChild(el('span', '', { text: '·' }));
+    meta.appendChild(el('b', '', { text: f.author || '未知用户' }));
+    if (f.username) meta.appendChild(el('span', '', { text: '@' + f.username }));
+    meta.appendChild(el('span', '', { text: '· ' + (f.roomName || '未知位置') }));
+    card.appendChild(meta);
+
+    card.appendChild(el('div', 'finding-content', { text: f.content || '' }));
+    const reason = el('p', 'finding-reason');
+    reason.appendChild(el('b', '', { text: '判断依据：' }));
+    reason.appendChild(document.createTextNode(f.reason || '命中审查规则'));
+    card.appendChild(reason);
+    if (f.suggestion) card.appendChild(el('p', 'finding-suggest', { text: '建议：' + f.suggestion }));
+
+    const acts = el('div', 'finding-actions');
+    if (!isDone) {
+      const del = makeBtn(f.targetType === 'bottle_reply' ? '删除回复' : (f.targetType === 'bottle' ? '删除漂流瓶' : '删除消息'), 'i-trash', 'btn-danger');
+      del.addEventListener('click', () => deleteFindingTarget(f));
+      acts.appendChild(del);
+      if (f.userId && !(state.me && f.userId === state.me.id)) {
+        const mute = makeBtn('禁言 7 天', 'i-mute', 'btn-warn');
+        mute.addEventListener('click', () => punishFindingUser(f, 'mute'));
+        acts.appendChild(mute);
+        const ban = makeBtn('封禁 7 天', 'i-ban', 'btn-danger');
+        ban.addEventListener('click', () => punishFindingUser(f, 'ban'));
+        acts.appendChild(ban);
+      }
+      const ignore = makeBtn('忽略', 'i-eye', 'btn-ghost');
+      ignore.addEventListener('click', async () => {
+        try { await resolveFinding(f.id, 'ignored', true); toast('已忽略这条审查项'); refreshAiSummary(true); }
+        catch (err) { toast(err.message || '操作失败', true); }
+      });
+      acts.appendChild(ignore);
+    } else {
+      const reopen = makeBtn('恢复待处理', 'i-refresh', 'btn-ghost');
+      reopen.addEventListener('click', async () => {
+        try { await resolveFinding(f.id, 'pending', true); toast('已恢复到待处理'); refreshAiSummary(true); }
+        catch (err) { toast(err.message || '操作失败', true); }
+      });
+      acts.appendChild(reopen);
+    }
+    card.appendChild(acts);
+    return card;
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+    } catch {}
+    const ta = el('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch {}
+    ta.remove();
+    return ok;
+  }
+
+  async function openAiPacket() {
+    const { days, type } = aiScopeParams();
+    const d = await api('/api/admin/ai-review/packet?days=' + encodeURIComponent(days) + '&type=' + encodeURIComponent(type));
+    const text = d.markdown || '';
+    if (!text) throw new Error('当前范围没有可审查的内容');
+    openModal({
+      title: '复制给 AI 的审查包',
+      desc: '已整理 ' + d.count + ' 条待审内容。把下面整段发给任意 AI（或粘贴到小豆 / today），它就会按约定 JSON 格式返回违规结论。',
+      confirmText: '复制全文',
+      buildBody: (body) => {
+        const ta = el('textarea', 'modal-textarea', { readonly: true, rows: '12' });
+        ta.value = text;
+        body.appendChild(ta);
+        body.appendChild(el('p', 'hint', { text: '拿到 AI 返回的 JSON 后，点“导入 AI 结论”粘贴回来即可自动匹配。' }));
+        setTimeout(() => { ta.scrollTop = 0; }, 80);
+      },
+      onConfirm: async () => {
+        const ok = await copyText(text);
+        if (!ok) throw new Error('复制失败，请手动全选文本框内容复制');
+        closeModal();
+        toast('审查包已复制，去发给 AI 吧');
+      },
+    });
+  }
+
+  function parseAiJson(raw) {
+    let s = String(raw || '').trim();
+    s = s.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    try { return JSON.parse(s); } catch {}
+    const a = s.indexOf('{'), b = s.lastIndexOf('}');
+    if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch {} }
+    const c = s.indexOf('['), d = s.lastIndexOf(']');
+    if (c >= 0 && d > c) { try { return JSON.parse(s.slice(c, d + 1)); } catch {} }
+    return null;
+  }
+
+  function openAiImport() {
+    let ta;
+    openModal({
+      title: '导入 AI 审查结论',
+      desc: '把 AI 返回的 JSON 粘贴到这里。系统会按内容 ID 匹配，并合并显示在审查列表里；不会自动处罚任何用户。',
+      confirmText: '导入并匹配',
+      buildBody: (body) => {
+        ta = el('textarea', 'modal-textarea', { placeholder: '{"findings":[{"id":"msg:xxxx","level":"high","category":"诈骗引流","reason":"原因","suggestion":"建议删除"}]}', spellcheck: 'false' });
+        body.appendChild(ta);
+        body.appendChild(el('p', 'hint', { text: '支持 {"findings":[...]} 或直接 [...]；level 只能是 high / medium / low。' }));
+      },
+      onConfirm: async () => {
+        const parsed = parseAiJson(ta.value);
+        const arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.findings) ? parsed.findings : null);
+        if (!arr) throw new Error('格式不对：需要 JSON 对象 {"findings":[...]} 或数组');
+        if (!arr.length) throw new Error('findings 是空的，没有可导入的结论');
+        const { days, type } = aiScopeParams();
+        const d = await api('/api/admin/ai-review/import', { method: 'POST', body: { findings: arr, days, type } });
+        state.ai.data = { ok: true, scope: d.scope, counts: d.counts, scanned: d.scanned, scannedAt: d.scannedAt, findings: d.findings };
+        state.ai.mode = 'ai';
+        state.ai.model = '外部 AI 导入';
+        state.ai.scanMeta = { days, type, scanned: d.scanned, scannedAt: d.scannedAt };
+        state.ai.filter = 'pending';
+        $$('#aiFilters button').forEach((b) => b.classList.toggle('is-active', b.dataset.aifilter === 'pending'));
+        renderAi();
+        updateNavAiBadge(d.counts);
+        closeModal();
+        toast('已导入 AI 结论：新匹配 ' + d.aiFlagged + ' 条');
+        refreshAiSummary(true);
+      },
+    });
+    setTimeout(() => { if (ta) ta.focus(); }, 80);
+  }
+
+  function aiAgentInstruction(inspectUrl, token) {
+    return [
+      '你是昕屿 XIN ISLE 社区的 AI 内容审查助手，请定期进入后台只读巡检违规内容，并在发现异常时发消息向管理员汇报。',
+      '',
+      '【只读接口】',
+      'GET ' + inspectUrl,
+      '请求头：X-AI-Review-Token: ' + token,
+      '（也可以用 Authorization: Bearer <令牌>；每 5～10 分钟拉取一次即可，不要高频请求）',
+      '',
+      '【返回内容】',
+      'JSON 中包含 counts（high / medium / low / pending / resolved）和 findings 列表。每条包含 id、level、category、reason、content、author、username、roomName、ts、suggestion、status。',
+      '',
+      '【汇报规则】',
+      '1. 如果 counts.pending 为 0，或没有新增的待处理项：不用打扰管理员，最多简短回复“巡检正常”。',
+      '2. 发现高风险：立刻汇报，写明风险等级、违规类别、原文、发言人和房间/漂流瓶位置，以及建议处理方式。',
+      '3. 发现中/低风险：合并成一条简报，列清数量和典型例子，避免逐条刷屏。',
+      '4. 涉及自伤风险的内容，只建议关怀核实，不要建议处罚。',
+      '5. 你只有只读权限：不要尝试删除内容、禁言、封禁或修改任何设置；处理动作由管理员确认。',
+      '',
+      '【简报格式】',
+      '昕屿巡检提醒：新增待处理 N 条（高 X / 中 Y / 低 Z）',
+      '· [高风险/类别] 内容“……” — 用户 @xxx（房间） — 建议：……',
+    ].join('\n');
+  }
+
+  async function openAiAgentModal() {
+    let d = await api('/api/admin/ai-review/token');
+    if (!d.token) d = await api('/api/admin/ai-review/token', { method: 'POST', body: {} });
+    const token = d.token;
+    state.ai.hasToken = true;
+    const stripText = $('#aiAgentText');
+    if (stripText) stripText.textContent = '只读令牌已生成，可让小豆 / today 定时拉取审查结果并自动发消息汇报；它只能看，不能改数据。';
+    const inspectUrl = location.origin + '/api/ai-review/inspect?days=7&type=all';
+    const instruction = aiAgentInstruction(inspectUrl, token);
+    let ta;
+    openModal({
+      title: '接入个人 Agent（小豆 / today）',
+      desc: '把你的个人 Agent 接进来定时巡检。令牌只有“读取审查结果”权限，不能删除内容、不能处罚用户、不能改设置；发现违规后它会自动发消息向你汇报。',
+      confirmText: '复制接入说明',
+      buildBody: (body) => {
+        body.appendChild(el('p', 'field-label', { text: '接口地址' }));
+        body.appendChild(el('code', 'modal-code', { text: inspectUrl }));
+        body.appendChild(el('p', 'field-label', { text: '只读令牌' }));
+        body.appendChild(el('code', 'modal-code', { text: token }));
+        body.appendChild(el('p', 'hint', { text: '令牌相当于后台只读查看权，别发到公开群里；泄露了就回来重新生成。' }));
+        body.appendChild(el('div', '', { style: 'height:12px' }));
+        ta = el('textarea', 'modal-textarea', { readonly: true, rows: '9' });
+        ta.value = instruction;
+        body.appendChild(el('p', 'field-label', { text: '发给个人 Agent 的接入说明' }));
+        body.appendChild(ta);
+        const rotate = makeBtn('重新生成令牌（旧令牌立即失效）', 'i-refresh', 'btn-ghost btn-sm');
+        rotate.style.marginTop = '8px';
+        rotate.addEventListener('click', async () => {
+          if (!window.confirm('重新生成后，旧令牌会立刻失效，正在使用旧令牌的 Agent 需要更新。确定继续吗？')) return;
+          try {
+            await api('/api/admin/ai-review/token', { method: 'POST', body: { rotate: true } });
+            closeModal();
+            toast('已生成新令牌');
+            await openAiAgentModal();
+          } catch (err) { modalError(err.message || '生成失败'); }
+        });
+        body.appendChild(rotate);
+      },
+      onConfirm: async () => {
+        const ok = await copyText(instruction);
+        if (!ok) throw new Error('复制失败，请手动全选文本框内容复制');
+        closeModal();
+        toast('接入说明已复制，发给你的个人 Agent 吧');
+      },
+    });
+    setTimeout(() => { if (ta) { ta.scrollTop = 0; } }, 80);
+  }
+
+  function openAiLlmModal() {
+    let ep, model, key;
+    let saved = {};
+    try { saved = JSON.parse(store.get('xy_admin_ai_cfg') || '{}') || {}; } catch {}
+    openModal({
+      title: 'AI 接口直连审查',
+      desc: '填写任意兼容 OpenAI 格式的接口（如 DeepSeek、OpenAI、通义、硅基流动等），让 AI 直接审查当前范围的内容。API Key 只随本次请求发给自己的服务器转发，不会保存到数据库。',
+      confirmText: '开始 AI 深度审查',
+      buildBody: (body) => {
+        ep = makeInput('text', 'aiLlmEndpoint', 'https://api.deepseek.com/v1', 300);
+        ep.value = saved.endpoint || 'https://api.deepseek.com/v1';
+        model = makeInput('text', 'aiLlmModel', 'deepseek-chat', 80);
+        model.value = saved.model || 'deepseek-chat';
+        key = makeInput('password', 'aiLlmKey', 'sk-...（只用于本次请求）', 300);
+        body.appendChild(fieldWrap('接口地址（Base URL）', ep, '必须 https:// 开头；本地模型可用 http://localhost。'));
+        body.appendChild(fieldWrap('模型名称', model, '例如 deepseek-chat、gpt-4o-mini、qwen-plus。'));
+        body.appendChild(fieldWrap('API Key', key, '不会写入数据库；刷新页面后需要重新填写。'));
+      },
+      onConfirm: async () => {
+        const endpoint = ep.value.trim();
+        const mName = model.value.trim();
+        const apiKey = key.value.trim();
+        if (!endpoint) throw new Error('请填写接口地址');
+        if (!mName) throw new Error('请填写模型名称');
+        if (!apiKey) throw new Error('请填写 API Key');
+        const { days, type } = aiScopeParams();
+        const d = await api('/api/admin/ai-review/llm', {
+          method: 'POST', body: { endpoint, apiKey, model: mName, days, type },
+        });
+        try { store.set('xy_admin_ai_cfg', JSON.stringify({ endpoint, model: mName })); } catch {}
+        state.ai.data = { ok: true, scope: d.scope, counts: d.counts, scanned: d.scanned, scannedAt: d.reviewedAt, findings: d.findings, aiFlagged: d.aiFlagged };
+        state.ai.mode = 'ai';
+        state.ai.model = d.model;
+        state.ai.scanMeta = { days, type, scanned: d.scanned, scannedAt: d.reviewedAt };
+        state.ai.filter = 'pending';
+        $$('#aiFilters button').forEach((b) => b.classList.toggle('is-active', b.dataset.aifilter === 'pending'));
+        renderAi();
+        updateNavAiBadge(d.counts);
+        closeModal();
+        toast('AI 深度审查完成：审查 ' + d.reviewed + ' 条，AI 标记 ' + d.aiFlagged + ' 条');
+        refreshAiSummary(true);
+      },
+    });
+  }
+
+  $('#btnAiScan').addEventListener('click', () => { loadAiReview(true).catch(() => {}); });
+  $('#btnAiPacket').addEventListener('click', () => { openAiPacket().catch((err) => toast(err.message || '生成失败', true)); });
+  $('#btnAiImport').addEventListener('click', openAiImport);
+  $('#btnAiAgent').addEventListener('click', () => { openAiAgentModal().catch((err) => toast(err.message || '加载失败', true)); });
+  $('#btnAiAgent2').addEventListener('click', () => { openAiAgentModal().catch((err) => toast(err.message || '加载失败', true)); });
+  $('#btnAiLlm').addEventListener('click', openAiLlmModal);
+  $('#aiScope').addEventListener('change', () => { loadAiReview(false).catch(() => {}); });
+  $('#aiType').addEventListener('change', () => { loadAiReview(false).catch(() => {}); });
+  $('#aiFilters').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-aifilter]');
+    if (!b) return;
+    state.ai.filter = b.dataset.aifilter;
+    $$('#aiFilters button').forEach((x) => x.classList.toggle('is-active', x === b));
+    renderAi();
+  });
+  $('#aiSearch').addEventListener('input', (e) => {
+    state.ai.query = e.target.value;
+    renderAi();
+  });
 
   /* ================= 启动 ================= */
   async function boot() {
