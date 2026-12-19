@@ -1,4 +1,4 @@
-# 聊会儿 · 账号制液态玻璃聊天室（v2.0.0）
+# 聊会儿 · 账号制液态玻璃聊天室（v2.1.0 · 安全加固版）
 
 液态玻璃 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送。
 v2 在原来的匿名聊天室升级为 **账号登录 + 服务器后台管理 + 安卓客户端**：
@@ -25,7 +25,7 @@ liaohuier/
 │   ├── sync-assets.sh         # 把 public/ 聊天前端同步到 assets/www 并写入线上地址
 │   └── app/src/main/assets/www/
 ├── dist/
-│   └── liaohuier-v2.0.0.apk   # 可直接安装的安卓安装包（debug 签名）
+│   └── liaohuier-v2.1.0.apk   # 可直接安装的安卓安装包（debug 签名）
 ├── Dockerfile                 # Railway 容器部署
 ├── package.json
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
@@ -57,7 +57,7 @@ node server.js
 - `http://localhost:3000/` —— 聊天客户端（登录 / 注册）
 - `http://localhost:3000/love` —— 同一个聊天室
 - `http://localhost:3000/admin` —— 后台管理（仅管理员账号可进入）
-- `http://localhost:3000/api/health` —— 健康检查，v2 返回 `{"ok":true,"version":"2.0.0",...}`
+- `http://localhost:3000/api/health` —— 健康检查，v2.1 返回 `{"ok":true,"version":"2.1.0","at":...}`
 
 环境变量：
 
@@ -67,12 +67,12 @@ node server.js
 | `HOST` | `0.0.0.0` | 监听地址 |
 | `DATA_DIR` | `./data` | `db.json` 保存目录 |
 | `ADMIN_USERNAME` | 空 | 可选：空库启动时自动创建的管理员用户名 |
-| `ADMIN_PASSWORD` | 空 | 可选：空库启动时自动创建的管理员密码（至少 6 位） |
+| `ADMIN_PASSWORD` | 空 | 可选：空库启动时自动创建的管理员密码（至少 8 位，含字母和数字） |
 
 ## 账号与权限规则
 
-- 用户名 2–20 位中文、字母、数字或下划线；密码至少 6 位；昵称最多 16 字。
-- 登录后请求头带 `Authorization: Bearer <token>`；SSE 用 `?token=<token>`。
+- 用户名 2–20 位中文、字母、数字或下划线；密码至少 8 位且同时包含字母和数字，常见弱密码会被拒绝；昵称最多 16 字。
+- 登录后请求头带 `Authorization: Bearer <token>`；SSE 也只用 `Authorization` 头（fetch 流式读取），token 不会出现在网址或访问日志里。
 - **封禁**：账号不能登录，已登录会话立即失效并实时踢下线（`403 code:BANNED`）。
 - **禁言**：仍可登录和浏览，但不能发消息、新建房间或发送输入状态（`403 code:MUTED`）。
 - **全站只读**：普通用户不能发消息 / 新建房间，管理员不受影响。
@@ -86,7 +86,7 @@ node server.js
 |---|---|---|
 | GET | `/`、`/love` | 聊天客户端页面 |
 | GET | `/admin` | 后台管理页面 |
-| GET | `/api/health` | 健康检查（含版本号、用户数、房间数、消息数、在线数） |
+| GET | `/api/health` | 健康检查（只返回版本号和时间，不泄露用户/消息数量） |
 | POST | `/api/auth/register` | 注册 `{username,nickname,password}`；第一个用户自动成为管理员 |
 | POST | `/api/auth/login` | 登录 `{username,password}` |
 | POST | `/api/auth/logout` | 退出登录（撤销当前会话） |
@@ -94,18 +94,31 @@ node server.js
 | POST / PATCH | `/api/auth/profile`、`/api/me` | 修改昵称 `{nickname}` |
 | POST | `/api/auth/password` | 修改密码 `{oldPassword,newPassword}` |
 | GET | `/api/bootstrap` | 一次拉取：当前用户 + 设置 + 房间 + 在线成员 |
-| GET | `/api/events?token=` | SSE 实时事件：`presence` / `message` / `message:delete` / `room` / `room:update` / `room:delete` / `room:purged` / `typing` / `me:update` / `settings` / `toast` / `banned` / `kicked` |
+| GET | `/api/events`（需 `Authorization` 头） | SSE 实时事件：`presence` / `message` / `message:delete` / `room` / `room:update` / `room:delete` / `room:purged` / `typing` / `me:update` / `settings` / `toast` / `banned` / `kicked` |
 | GET / POST | `/api/rooms` | 房间列表 / 新建房间 `{name,topic}`（需登录，受禁言 / 只读限制） |
 | GET / POST | `/api/rooms/:id/messages` | 某房间最近消息 / 发消息 `{text,replyToId}` |
 | DELETE | `/api/messages/:id` | 删除自己的消息（管理员可用 `/api/admin/messages/:id` 删除任意消息） |
 | POST | `/api/typing` | 正在输入 `{roomId,typing}` |
 | 全部 | `/api/admin/*` | 后台管理 API（需管理员 token）：概览、用户、封禁 / 禁言、角色、强制下线、重置密码、删除账号、消息、房间、设置、日志 |
 
-限制：消息最多 2000 字、昵称 16 字、房间名 20 字、房间话题 40 字、请求体 64KB、每房间最多保留 5000 条、每房间最多 60 个；发消息按用户限流；登录 / 注册按 IP 限流。
+限制：消息最多 2000 字、昵称 16 字、房间名 20 字、房间话题 40 字、请求体 64KB、每房间最多保留 5000 条、每房间最多 60 个；发消息按用户限流；登录每 IP 每 10 分钟 30 次、同一用户名输错 8 次锁 15 分钟；注册每 IP 每小时 5 个；全站 API 每 IP 每分钟 600 次；每账号最多 10 个登录态、5 条 SSE 连接。
+
+## 安全加固（v2.1.0）
+
+参考 OWASP Node.js Security Cheat Sheet 与 Express Security Best Practices，在零依赖前提下自己实现：
+
+- **安全响应头**：严格 CSP（`script-src 'self'`、`frame-ancestors 'none'`）、`X-Frame-Options: DENY`、`nosniff`、`Referrer-Policy: no-referrer`、HSTS、`Permissions-Policy`、COOP；静态资源只允许已知扩展名并拦截隐藏文件 / 路径穿越。
+- **CORS 白名单**：从 `Access-Control-Allow-Origin: *` 改为只回显自家域名、`null`/`file://`（安卓 WebView）和本机调试地址；陌生来源一律 403。
+- **防暴力破解**：登录按 IP 限流 + 同一用户名失败 8 次锁定 15 分钟；不存在的用户名也跑一次 scrypt 避免时间差泄露；注册按 IP 限流；全站 API 兜底限流。
+- **真实 IP**：从 `X-Forwarded-For` 右侧取第一个公网地址，伪造最左侧 IP 无法绕过限流。
+- **密码与会话**：密码至少 8 位且包含字母和数字，拒绝常见弱密码；每账号最多 10 个登录态（超出踢最早）、5 条 SSE 连接；改密不能与旧密码相同并踢掉其他设备。
+- **SSE 鉴权**：不再接受 `?token=`，前端改为 `fetch` 流式读取并带 `Authorization` 头。
+- **输入 / 请求**：仅接受 `application/json`（顺带防 CSRF）；请求体超限 413；清除控制字符 / 双向文本控制符；数据文件与目录权限收紧为 600 / 700；500 错误不再回显内部信息。
+- **安卓壳**：关闭 WebView 调试与 file URL 跨域访问，外部跳转只允许 http/https，页面内嵌 CSP。
 
 ## 安卓 APK
 
-- 安装包：`dist/liaohuier-v2.0.0.apk`（约 230 KB，minSdk 24 / Android 7.0+，targetSdk 34）。
+- 安装包：`dist/liaohuier-v2.1.0.apk`（约 230 KB，minSdk 24 / Android 7.0+，targetSdk 34）。
 - 应用内加载 `assets/www/index.html`，`assets/www/config.js` 把 `window.LH_API_BASE` 指向 `https://liaohuier-production.up.railway.app`。
 - 登录 token 存在 WebView 的 `localStorage`；聊天消息、账号、后台管理都在 Railway 服务器上。
 - 点个人资料里的「管理后台」会用系统浏览器打开线上 `/admin`。

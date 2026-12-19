@@ -12,7 +12,8 @@ COPY public ./public
 # 注意：Render / ClawCloud Run 的免费档挂载磁盘有限制，不挂载时容器重建会清空记录
 ENV PORT=3000 \
     HOST=0.0.0.0 \
-    DATA_DIR=/app/data
+    DATA_DIR=/app/data \
+    NODE_ENV=production
 RUN mkdir -p /app/data
 # 注意：Railway 不允许 Dockerfile 里写 VOLUME，持久盘要在 Railway 面板里单独挂 Railway Volume
 
@@ -22,4 +23,4 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
   CMD wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1
 
-CMD ["node", "server.js"]
+CMD ["node", "--disable-proto=throw", "server.js"]
