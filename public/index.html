@@ -102,11 +102,11 @@
       <form class="auth-form" id="formLogin" novalidate>
         <div class="field">
           <label for="loginUsername">用户名</label>
-          <input class="input" id="loginUsername" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="off" placeholder="输入用户名">
+          <input class="input" id="loginUsername" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="输入用户名">
         </div>
         <div class="field">
           <label for="loginPassword">密码</label>
-          <input class="input" id="loginPassword" name="password" type="password" maxlength="128" autocomplete="current-password" placeholder="输入密码">
+          <input class="input" id="loginPassword" name="password" type="password" maxlength="128" autocomplete="current-password" enterkeyhint="go" placeholder="输入密码">
         </div>
         <p class="form-err" id="loginErr" hidden></p>
         <button class="btn btn-primary btn-block" id="btnLogin" type="submit">登录</button>
@@ -115,19 +115,19 @@
       <form class="auth-form" id="formRegister" hidden novalidate>
         <div class="field">
           <label for="regNickname">昵称</label>
-          <input class="input" id="regNickname" name="nickname" type="text" maxlength="16" autocomplete="nickname" placeholder="聊天时别人看到的名字">
+          <input class="input" id="regNickname" name="nickname" type="text" maxlength="16" autocomplete="nickname" enterkeyhint="next" placeholder="聊天时别人看到的名字">
         </div>
         <div class="field">
           <label for="regUsername">用户名</label>
-          <input class="input" id="regUsername" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="off" placeholder="2–20 位中文、字母、数字或下划线">
+          <input class="input" id="regUsername" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="2–20 位中文、字母、数字或下划线">
         </div>
         <div class="field">
           <label for="regPassword">密码</label>
-          <input class="input" id="regPassword" name="password" type="password" maxlength="128" autocomplete="new-password" placeholder="至少 8 位，含字母和数字">
+          <input class="input" id="regPassword" name="password" type="password" maxlength="128" autocomplete="new-password" enterkeyhint="next" placeholder="至少 8 位，含字母和数字">
         </div>
         <div class="field">
           <label for="regPassword2">确认密码</label>
-          <input class="input" id="regPassword2" name="password2" type="password" maxlength="128" autocomplete="new-password" placeholder="再输一遍密码">
+          <input class="input" id="regPassword2" name="password2" type="password" maxlength="128" autocomplete="new-password" enterkeyhint="go" placeholder="再输一遍密码">
         </div>
         <p class="hint">第一个注册的账号会自动成为管理员。</p>
         <p class="form-err" id="regErr" hidden></p>

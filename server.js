@@ -20,6 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const net = require('node:net');
+const zlib = require('node:zlib');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -29,7 +30,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '2.5.1';
+const VERSION = '2.5.2';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -563,29 +564,56 @@ function publicBottle(b, viewerId) {
 }
 
 /* ---------------- 密码 / 会话 ---------------- */
-// s2：scrypt N=32768, r=8, p=1（比旧版 s1 抗 GPU 暴力破解更强）；s1 仍可验证，登录成功后自动升级
+// s3：scrypt N=16384, r=8, p=1（新账号默认，登录更快）；s2（N=32768）和 s1 仍可验证
+const SCRYPT_S3 = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const SCRYPT_S2 = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const scryptAsync = (password, salt, len, opts) => new Promise((resolve, reject) => {
+  crypto.scrypt(String(password), salt, len, opts, (err, key) => err ? reject(err) : resolve(key));
+});
+const scryptOptsFor = (ver) => ver === 's2' ? SCRYPT_S2 : ver === 's3' ? SCRYPT_S3 : undefined;
+
 function hashPassword(password) {
   const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(String(password), salt, 48, SCRYPT_S2);
-  return 's2$' + salt.toString('hex') + '$' + hash.toString('hex');
+  const hash = crypto.scryptSync(String(password), salt, 48, SCRYPT_S3);
+  return 's3$' + salt.toString('hex') + '$' + hash.toString('hex');
+}
+async function hashPasswordAsync(password) {
+  const salt = crypto.randomBytes(16);
+  const hash = await scryptAsync(password, salt, 48, SCRYPT_S3);
+  return 's3$' + salt.toString('hex') + '$' + hash.toString('hex');
 }
 
-function verifyPassword(password, stored) {
+function readPassParts(stored) {
   const parts = String(stored || '').split('$');
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3) return null;
   const ver = parts[0];
-  if (ver !== 's2' && ver !== 's1') return false;
+  if (ver !== 's2' && ver !== 's3' && ver !== 's1') return null;
   try {
     const salt = Buffer.from(parts[1], 'hex');
     const expected = Buffer.from(parts[2], 'hex');
-    if (!salt.length || expected.length < 16) return false;
-    const got = crypto.scryptSync(String(password), salt, expected.length, ver === 's2' ? SCRYPT_S2 : undefined);
-    return got.length === expected.length && crypto.timingSafeEqual(got, expected);
+    if (!salt.length || expected.length < 16) return null;
+    return { ver, salt, expected };
+  } catch { return null; }
+}
+function verifyPassword(password, stored) {
+  const p = readPassParts(stored);
+  if (!p) return false;
+  try {
+    const got = crypto.scryptSync(String(password), p.salt, p.expected.length, scryptOptsFor(p.ver));
+    return got.length === p.expected.length && crypto.timingSafeEqual(got, p.expected);
+  } catch { return false; }
+}
+async function verifyPasswordAsync(password, stored) {
+  const p = readPassParts(stored);
+  if (!p) return false;
+  try {
+    const got = await scryptAsync(password, p.salt, p.expected.length, scryptOptsFor(p.ver));
+    return got.length === p.expected.length && crypto.timingSafeEqual(got, p.expected);
   } catch { return false; }
 }
 
-const needsPasswordRehash = (stored) => !String(stored || '').startsWith('s2$');
+// 只有旧版 s1 需要升级；s2/s3 都保留原强度，不把 s2 降级
+const needsPasswordRehash = (stored) => !/^s[23]\$/.test(String(stored || ''));
 
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
@@ -1002,13 +1030,13 @@ function validatePassword(raw, context = {}) {
   return { password };
 }
 
-function makeUser({ username, nickname, password, role }) {
+function makeUser({ username, nickname, password, passHash, role }) {
   const now = Date.now();
   return {
     id: rid('u'),
     username,
     nickname: oneLine(nickname || username).slice(0, MAX_NAME) || username,
-    passHash: hashPassword(password),
+    passHash: passHash || hashPassword(password),
     role: role === 'admin' ? 'admin' : 'user',
     createdAt: now,
     lastLoginAt: 0,
@@ -1068,14 +1096,38 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+const TEXT_EXT = new Set(['.html', '.css', '.js', '.mjs', '.json', '.svg', '.txt']);
+const compressedCache = new Map();
+
+function pickEncoding(req) {
+  const ae = String(req.headers['accept-encoding'] || '').toLowerCase();
+  if (/\bbr\b/.test(ae)) return 'br';
+  if (/\bgzip\b/.test(ae)) return 'gzip';
+  return '';
+}
+function getCompressed(filePath, st, enc) {
+  const key = filePath + '|' + st.size + '|' + Math.floor(st.mtimeMs) + '|' + enc;
+  if (compressedCache.has(key)) return compressedCache.get(key);
+  const raw = fs.readFileSync(filePath);
+  const buf = enc === 'br'
+    ? zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
+    : zlib.gzipSync(raw, { level: 6 });
+  const item = { buf, etag: 'W/"' + st.size + '-' + Math.floor(st.mtimeMs).toString(36) + '-' + enc + '"' };
+  if (compressedCache.size > 32) compressedCache.clear();
+  compressedCache.set(key, item);
+  return item;
+}
+
 function sendFile(req, res, filePath) {
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) return sendJson(res, 404, { ok: false, msg: 'not found' });
     const ext = path.extname(filePath).toLowerCase();
     if (!MIME[ext]) return sendJson(res, 404, { ok: false, msg: 'not found' });
     const isHtml = ext === '.html';
+    const canCompress = TEXT_EXT.has(ext) && st.size > 512 && st.size <= 1024 * 1024;
     let status = 200, start = 0, end = st.size - 1;
-    if (!isHtml && req.headers.range) {
+    const wantRange = !isHtml && req.headers.range;
+    if (wantRange) {
       const rm = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range).trim());
       if (rm && (rm[1] || rm[2])) {
         if (rm[1] === '') { const suff = Math.max(0, parseInt(rm[2], 10) || 0); start = Math.max(0, st.size - suff); }
@@ -1097,9 +1149,33 @@ function sendFile(req, res, filePath) {
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Resource-Policy': 'same-origin',
     };
-    if (status === 206) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + st.size;
     if (isHtml) headers['Content-Security-Policy'] = HTML_CSP;
     else if (ext === '.svg') headers['Content-Security-Policy'] = SVG_CSP;
+    if (status === 206) {
+      headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + st.size;
+    } else if (canCompress) {
+      const enc = pickEncoding(req);
+      headers['Vary'] = 'Accept-Encoding';
+      if (enc) {
+        const packed = getCompressed(filePath, st, enc);
+        headers['Content-Encoding'] = enc;
+        headers['Content-Length'] = packed.buf.length;
+        headers['ETag'] = packed.etag;
+        if (req.headers['if-none-match'] === packed.etag) {
+          delete headers['Content-Length'];
+          res.writeHead(304, headers);
+          return res.end();
+        }
+        res.writeHead(status, headers);
+        return res.end(req.method === 'HEAD' ? undefined : packed.buf);
+      }
+      headers['ETag'] = 'W/"' + st.size + '-' + Math.floor(st.mtimeMs).toString(36) + '"';
+      if (req.headers['if-none-match'] === headers['ETag']) {
+        delete headers['Content-Length'];
+        res.writeHead(304, headers);
+        return res.end();
+      }
+    }
     res.writeHead(status, headers);
     if (req.method === 'HEAD' || st.size === 0) return res.end();
     const stream = fs.createReadStream(filePath, status === 206 ? { start, end } : undefined);
@@ -1210,7 +1286,8 @@ async function handleApi(req, res, url) {
     if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
 
     const firstAdmin = db.users.length === 0;
-    const user = makeUser({ username: uv.username, nickname, password: pv.password, role: firstAdmin ? 'admin' : 'user' });
+    const passHash = await hashPasswordAsync(pv.password);
+    const user = makeUser({ username: uv.username, nickname, passHash, role: firstAdmin ? 'admin' : 'user' });
     user.lastLoginAt = Date.now();
     user.lastSeenAt = user.lastLoginAt;
     user.lastIp = ip;
@@ -1237,15 +1314,15 @@ async function handleApi(req, res, url) {
     const user = findUserByUsername(username);
     // 账号不存在也做一次同成本的哈希校验，避免通过响应快慢判断用户名是否存在
     let passOk = false;
-    if (user && password.length <= 128) passOk = verifyPassword(password, user.passHash);
-    else verifyPassword(password.slice(0, 128), DUMMY_HASH);
+    if (user && password.length <= 128) passOk = await verifyPasswordAsync(password, user.passHash);
+    else await verifyPasswordAsync(password.slice(0, 128), DUMMY_HASH);
     if (!user || !passOk) {
       recordLoginFail(userKey);
       return sendJson(res, 401, { ok: false, code: 'BAD_CREDENTIALS', msg: '用户名或密码不对' });
     }
     clearLoginFail(userKey);
-    // 旧版 s1 哈希登录成功后自动升级为更强的 s2
-    if (needsPasswordRehash(user.passHash)) user.passHash = hashPassword(password);
+    // 旧版 s1 哈希登录成功后自动升级；s2/s3 保持不变
+    if (needsPasswordRehash(user.passHash)) user.passHash = await hashPasswordAsync(password);
     expireModeration(user);
     if (user.ban) {
       return sendJson(res, 403, {
@@ -1333,15 +1410,15 @@ async function handleApi(req, res, url) {
     if (loginLocked(failKey)) return sendJson(res, 429, { ok: false, msg: '原密码错误次数太多，请 15 分钟后再试' });
     const b = await readBody(req);
     const oldPassword = typeof b.oldPassword === 'string' ? b.oldPassword : '';
-    if (oldPassword.length > 128 || !verifyPassword(oldPassword, a.user.passHash)) {
+    if (oldPassword.length > 128 || !(await verifyPasswordAsync(oldPassword, a.user.passHash))) {
       recordLoginFail(failKey);
       return sendJson(res, 403, { ok: false, code: 'BAD_OLD_PASSWORD', msg: '原密码不对' });
     }
     clearLoginFail(failKey);
     const pv = validatePassword(b.newPassword, { username: a.user.username, nickname: a.user.nickname });
     if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
-    if (verifyPassword(pv.password, a.user.passHash)) return sendJson(res, 400, { ok: false, msg: '新密码不能和原密码一样' });
-    a.user.passHash = hashPassword(pv.password);
+    if (await verifyPasswordAsync(pv.password, a.user.passHash)) return sendJson(res, 400, { ok: false, msg: '新密码不能和原密码一样' });
+    a.user.passHash = await hashPasswordAsync(pv.password);
     // 改密后所有旧会话立即失效，并为当前设备签发全新 token（防会话固定/旧 token 重放）
     revokeUserSessions(a.user.id, a.tokenKey, 'kicked', { reason: '密码已修改，请重新登录' });
     delete db.sessions[a.tokenKey];
@@ -1361,7 +1438,7 @@ async function handleApi(req, res, url) {
     if (loginLocked(failKey)) return sendJson(res, 429, { ok: false, msg: '密码错误次数太多，请 15 分钟后再试' });
     const b = await readBody(req);
     const pw = typeof b.password === 'string' ? b.password : '';
-    if (pw.length > 128 || !verifyPassword(pw, a.user.passHash)) {
+    if (pw.length > 128 || !(await verifyPasswordAsync(pw, a.user.passHash))) {
       recordLoginFail(failKey);
       return sendJson(res, 403, { ok: false, code: 'BAD_PASSWORD', msg: '管理员密码不对' });
     }
@@ -1877,7 +1954,8 @@ async function handleApi(req, res, url) {
       const pv = validatePassword(b.password, { username: uv.username, nickname });
       if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
       if (b.role === 'admin' && !requireAdminSudo(a, res)) return;
-      const user = makeUser({ username: uv.username, nickname, password: pv.password, role: b.role === 'admin' ? 'admin' : 'user' });
+      const newPassHash = await hashPasswordAsync(pv.password);
+      const user = makeUser({ username: uv.username, nickname, passHash: newPassHash, role: b.role === 'admin' ? 'admin' : 'user' });
       db.users.push(user);
       addAudit(admin, 'user.create', 'user', user.id, user.nickname, '新建账号 @' + user.username + '（' + (user.role === 'admin' ? '管理员' : '普通用户') + '）');
       saveDbNow();
@@ -1984,7 +2062,7 @@ async function handleApi(req, res, url) {
         if (!requireAdminSudo(a, res)) return;
         const pv = validatePassword(b.newPassword, { username: target.username, nickname: target.nickname });
         if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
-        target.passHash = hashPassword(pv.password);
+        target.passHash = await hashPasswordAsync(pv.password);
         revokeUserSessions(target.id);
         addAudit(admin, 'user.reset_password', 'user', target.id, target.nickname, '重置密码并强制下线');
         saveDbNow();

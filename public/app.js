@@ -154,6 +154,8 @@
     if (IS_WEB) headers['X-Requested-With'] = 'liaohuier-web';
     else if (state.token) headers.Authorization = 'Bearer ' + state.token;
     let res;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, opts.timeout || 20000) : 0;
     try {
       res = await fetch(API_BASE + path, {
         method: opts.method || 'GET',
@@ -161,11 +163,19 @@
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
         cache: 'no-store',
         credentials: IS_WEB ? 'same-origin' : 'omit',
+        signal: ctrl ? ctrl.signal : undefined,
       });
-    } catch {
-      const e = new Error('网络连接失败，请检查网络后再试');
-      e.network = true;
-      throw e;
+    } catch (e) {
+      if (e && e.name === 'AbortError') {
+        const te = new Error('请求超时了，请检查网络后再试');
+        te.network = true;
+        throw te;
+      }
+      const ne = new Error('网络连接失败，请检查网络后再试');
+      ne.network = true;
+      throw ne;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
     let data = null;
     try { data = await res.json(); } catch {}
@@ -228,6 +238,7 @@
   const appEl = $('#app'), authView = $('#authView'), bootScreen = $('#bootScreen');
   function showAuth() {
     if (state.es) { try { state.es.close(); } catch {} state.es = null; }
+    try { if (window.xyPauseMusic) window.xyPauseMusic(); } catch {}
     appEl.hidden = true; authView.hidden = false; bootScreen.classList.add('is-gone');
   }
   function showApp() {
@@ -258,12 +269,27 @@
   }
   $$('[data-auth-tab]').forEach((b) => b.addEventListener('click', () => switchAuthTab(b.dataset.authTab)));
 
+  function setBusy(btn, label) {
+    const old = btn.dataset.idleText || btn.textContent;
+    btn.dataset.idleText = old;
+    btn.disabled = true;
+    btn.classList.add('is-loading');
+    btn.setAttribute('aria-busy', 'true');
+    btn.textContent = label;
+  }
+  function clearBusy(btn) {
+    btn.disabled = false;
+    btn.classList.remove('is-loading');
+    btn.removeAttribute('aria-busy');
+    if (btn.dataset.idleText) btn.textContent = btn.dataset.idleText;
+  }
   async function doLogin(e) {
     e.preventDefault(); setAuthError('#loginErr', '');
     const username = $('#loginUsername').value.trim();
     const password = $('#loginPassword').value;
     if (!username || !password) return setAuthError('#loginErr', '请输入用户名和密码');
-    const btn = $('#btnLogin'); btn.disabled = true;
+    const btn = $('#btnLogin'); if (btn.disabled) return;
+    setBusy(btn, '登录中…');
     try {
       const d = await api('/api/auth/login', { method: 'POST', body: { username, password }, noAuthRedirect: true });
       if (!IS_WEB && d.token) { state.token = d.token; store.set('lh_token', d.token); }
@@ -271,7 +297,7 @@
       await enterApp();
       toast('欢迎回来，' + (state.me.nickname || username));
     } catch (err) { setAuthError('#loginErr', err.message || '登录失败'); }
-    finally { btn.disabled = false; }
+    finally { clearBusy(btn); }
   }
   async function doRegister(e) {
     e.preventDefault(); setAuthError('#regErr', '');
@@ -284,7 +310,8 @@
     const issue = passwordIssue(password);
     if (issue) return setAuthError('#regErr', issue);
     if (password !== password2) return setAuthError('#regErr', '两次输入的密码不一样');
-    const btn = $('#btnRegister'); btn.disabled = true;
+    const btn = $('#btnRegister'); if (btn.disabled) return;
+    setBusy(btn, '注册中…');
     try {
       const d = await api('/api/auth/register', { method: 'POST', body: { nickname, username, password }, noAuthRedirect: true });
       if (!IS_WEB && d.token) { state.token = d.token; store.set('lh_token', d.token); }
@@ -292,7 +319,7 @@
       await enterApp();
       toast(d.firstAdmin ? '注册成功，你是第一位管理员' : '欢迎来到昕屿');
     } catch (err) { setAuthError('#regErr', err.message || '注册失败'); }
-    finally { btn.disabled = false; }
+    finally { clearBusy(btn); }
   }
   $('#formLogin').addEventListener('submit', doLogin);
   $('#formRegister').addEventListener('submit', doRegister);
@@ -322,10 +349,12 @@
     connectSSE();
     const saved = store.get('xy_last_room', '');
     const initial = state.rooms.find((r) => r.id === saved) || state.rooms[0];
-    await loadDefaultData();
-    if (initial) await selectRoom(initial.id);
+    // 先把播放器和按钮绑好并自动起歌，不等消息列表请求，进房更快
     initMusicUI();
     try { bindV25Inputs(); bindDock(); } catch (e) { console.warn('v25 init', e); }
+    player.autoplay();
+    loadDefaultData();
+    if (initial) selectRoom(initial.id).catch(() => {});
   }
 
   async function loadDefaultData() {
@@ -1791,7 +1820,31 @@
       }
       updateUI(false);
     }
-    function start() {
+    let autoplayGestureHandler = null;
+    let autoplayHintShown = false;
+    function clearAutoplayGesture() {
+      if (!autoplayGestureHandler) return;
+      for (const ev of ['pointerdown', 'touchstart', 'keydown']) {
+        window.removeEventListener(ev, autoplayGestureHandler, true);
+      }
+      autoplayGestureHandler = null;
+    }
+    function armAutoplayGesture() {
+      if (autoplayGestureHandler) return;
+      autoplayGestureHandler = (e) => {
+        // 第一个动作如果正好是点播放键，交给按钮自己的 click 处理，避免刚起歌又被暂停
+        if (e && e.target && e.target.closest && e.target.closest('#mmPlay,#mpPlay,#musicPlay')) {
+          clearAutoplayGesture();
+          return;
+        }
+        clearAutoplayGesture();
+        if (!playing) start();
+      };
+      for (const ev of ['pointerdown', 'touchstart', 'keydown']) {
+        window.addEventListener(ev, autoplayGestureHandler, { capture: true, passive: true });
+      }
+    }
+    function start(autoplayAttempt = false) {
       if (playing) return;
       const t = cur();
       if (!t) { toast('还没有歌曲，请先点「导入本地音乐」添加', 'warn'); return; }
@@ -1811,11 +1864,18 @@
         timer = setInterval(tick, 180);
         try {
           const p = audioEl.play();
-          if (p && p.catch) p.catch(() => {
+          if (p && p.catch) p.catch((err) => {
             if (playing && cur() === t) {
               playing = false; offset = audioEl.currentTime || offset;
               if (timer) { clearInterval(timer); timer = 0; }
-              updateUI(true); toast(t.kind === 'local' ? '点一下播放键开始播放本地音乐' : '点一下播放键开始播放', 'warn');
+              updateUI(true);
+              if (autoplayAttempt && err && err.name === 'NotAllowedError') {
+                // 浏览器不允许无手势自动出声：等用户第一次轻触/按键马上开播
+                armAutoplayGesture();
+                if (!autoplayHintShown) { autoplayHintShown = true; toast('轻点一下屏幕，音乐马上开始播放'); }
+                return;
+              }
+              toast(t.kind === 'local' ? '点一下播放键开始播放本地音乐' : '点一下播放键开始播放', 'warn');
             }
           });
         } catch { playing = false; if (timer) { clearInterval(timer); timer = 0; } updateUI(true); return; }
@@ -1852,6 +1912,7 @@
       updateUI(true);
     }
     function toggle() { playing ? pause() : start(); }
+    function autoplay() { clearAutoplayGesture(); if (!playing) start(true); }
     function select(i, autoplay = true) {
       if (!TRACKS.length) { toast('还没有歌曲，请先导入本地音乐', 'warn'); return; }
       const was = playing;
@@ -1964,7 +2025,7 @@
       });
     }
     return {
-      toggle, next, prev, select, seekRatio, setVolume, toggleFav, cycleMode,
+      toggle, start, pause, autoplay, next, prev, select, seekRatio, setVolume, toggleFav, cycleMode,
       setFilter, setQuery, addLocalFiles,
       get index() { return idx; }, get playing() { return playing; }, get volume() { return volume; },
       get mode() { return mode; }, get favs() { return favs; },
@@ -1974,6 +2035,7 @@
     };
   })();
 
+  window.xyPauseMusic = () => { try { player.pause(); } catch {} };
   let musicBound = false;
   function initMusicUI() {
     if (musicBound) return; musicBound = true;
