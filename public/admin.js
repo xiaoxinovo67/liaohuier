@@ -1179,6 +1179,7 @@
   }
 
   function fillSettings() {
+    $('#setLobbyBanner').value = state.settings.lobbyBanner || '';
     $('#setAnn').value = state.settings.announcement || '';
     $('#setReg').checked = state.settings.allowRegister !== false;
     $('#setRo').checked = !!state.settings.readOnly;
@@ -1192,6 +1193,7 @@
       const d = await api('/api/admin/settings', {
         method: 'PUT',
         body: {
+          lobbyBanner: $('#setLobbyBanner').value.replace(/\s+/g, ' ').trim(),
           announcement: $('#setAnn').value.trim(),
           allowRegister: $('#setReg').checked,
           readOnly: $('#setRo').checked,

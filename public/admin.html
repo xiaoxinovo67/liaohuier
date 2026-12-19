@@ -339,6 +339,11 @@
           <div class="panel-head"><h3>全站设置</h3><span class="panel-meta">保存后立即推送到所有在线客户端</span></div>
           <form id="settingsForm" novalidate>
             <div class="field">
+              <label for="setLobbyBanner">大厅顶部横幅</label>
+              <textarea class="input textarea" id="setLobbyBanner" maxlength="120" rows="2" placeholder="比如：欢迎来到昕屿，今晚 9 点一起听歌～（留空则隐藏）"></textarea>
+              <span class="hint">只显示在「大厅」最上方，所有用户可见；只有管理员能改。最多 120 字，保存后在线用户立刻同步。</span>
+            </div>
+            <div class="field">
               <label for="setAnn">全站公告</label>
               <textarea class="input textarea" id="setAnn" maxlength="300" rows="4" placeholder="比如：欢迎来到昕屿，友善聊天～（留空则不显示）"></textarea>
               <span class="hint">最多 300 字，会显示在每个客户端聊天区顶部；保存后在线用户立刻看到。</span>

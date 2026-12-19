@@ -30,7 +30,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '2.5.3';
+const VERSION = '2.5.4';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -44,6 +44,7 @@ const MAX_UPLOAD_VIDEO = 10 * 1024 * 1024;
 const MAX_UPLOAD_AUDIO = 2 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = MAX_UPLOAD_VIDEO;
 const MAX_ANNOUNCEMENT = 300;
+const MAX_LOBBY_BANNER = 120;
 const MAX_BOTTLE_TEXT = 300;
 const MAX_BOTTLE_REPLY = 200;
 const MAX_BOTTLES_PER_USER = 20;
@@ -86,6 +87,7 @@ const SEED_ROOMS = [
 
 const DEFAULT_SETTINGS = {
   announcement: '',
+  lobbyBanner: '',
   allowRegister: true,
   readOnly: false,
 };
@@ -132,6 +134,7 @@ function loadDb() {
     const rawSettings = d.settings;
     d.settings = {
       announcement: typeof rawSettings.announcement === 'string' ? rawSettings.announcement.slice(0, MAX_ANNOUNCEMENT) : '',
+      lobbyBanner: typeof rawSettings.lobbyBanner === 'string' ? rawSettings.lobbyBanner.slice(0, MAX_LOBBY_BANNER) : '',
       allowRegister: rawSettings.allowRegister !== false,
       readOnly: !!rawSettings.readOnly,
     };
@@ -710,6 +713,7 @@ function publicUser(u) {
 function publicSettings() {
   return {
     announcement: db.settings.announcement || '',
+    lobbyBanner: db.settings.lobbyBanner || '',
     allowRegister: db.settings.allowRegister !== false,
     readOnly: !!db.settings.readOnly,
   };
@@ -2521,6 +2525,7 @@ async function handleApi(req, res, url) {
       const before = publicSettings();
       const next = {
         announcement: b.announcement != null ? clean(b.announcement, MAX_ANNOUNCEMENT) : before.announcement,
+        lobbyBanner: b.lobbyBanner != null ? oneLine(clean(b.lobbyBanner, MAX_LOBBY_BANNER)) : before.lobbyBanner,
         allowRegister: b.allowRegister != null ? !!b.allowRegister : before.allowRegister,
         readOnly: b.readOnly != null ? !!b.readOnly : before.readOnly,
       };
@@ -2528,6 +2533,7 @@ async function handleApi(req, res, url) {
       db.settings = Object.assign({}, db.settings, next);
       const diffs = [];
       if (next.announcement !== before.announcement) diffs.push('公告：' + (next.announcement ? next.announcement.slice(0, 50) : '（清空）'));
+      if (next.lobbyBanner !== before.lobbyBanner) diffs.push('大厅横幅：' + (next.lobbyBanner ? next.lobbyBanner.slice(0, 50) : '（清空）'));
       if (next.allowRegister !== before.allowRegister) diffs.push('注册：' + (next.allowRegister ? '开启' : '关闭'));
       if (next.readOnly !== before.readOnly) diffs.push('全站只读：' + (next.readOnly ? '开启' : '关闭'));
       if (diffs.length) addAudit(admin, 'settings.update', 'settings', 'global', '全站设置', diffs.join('；'));

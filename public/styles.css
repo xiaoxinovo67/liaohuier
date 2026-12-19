@@ -202,6 +202,20 @@ textarea.input{height:auto;padding:10px 14px;resize:vertical}
 /* ---------- 中间主区 ---------- */
 .main{position:relative}
 .chat-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line-2);flex:none;min-height:66px}
+/* 大厅顶部自定义横幅（仅管理员可编辑） */
+.lobby-banner{display:flex;align-items:center;gap:10px;flex:none;margin:10px 16px 0;padding:9px 10px 9px 12px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(110deg,var(--accent-soft),var(--panel-2));box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 22px -18px rgba(20,78,150,.5);position:relative;overflow:hidden}
+.lobby-banner::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,rgba(255,255,255,.28),transparent 42%);pointer-events:none}
+.lobby-banner.is-empty{background:var(--panel-2);border-style:dashed;box-shadow:none}
+.lobby-banner-mark{width:28px;height:28px;border-radius:9px;background:var(--panel);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;flex:none;box-shadow:0 1px 3px rgba(20,60,110,.1);position:relative;z-index:1}
+.lobby-banner-mark .ico{width:15px;height:15px}
+.lobby-banner-body{display:flex;align-items:center;gap:8px;min-width:0;flex:1;position:relative;z-index:1}
+.lobby-banner-tag{flex:none;padding:2px 7px;border-radius:7px;background:var(--accent);color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.4px;line-height:1.5}
+.lobby-banner-body p{margin:0;font-size:13px;line-height:1.5;color:var(--ink);font-weight:600;word-break:break-word;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lobby-banner.is-empty .lobby-banner-body p{color:var(--ink-3);font-weight:500}
+.lobby-banner-edit{position:relative;z-index:1;flex:none;display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--accent);font-size:12px;font-weight:700;transition:transform .12s,background-color .16s,border-color .16s}
+.lobby-banner-edit .ico{width:14px;height:14px}
+.lobby-banner-edit:hover{background:var(--accent-soft);border-color:transparent}
+.lobby-banner-edit:active{transform:scale(.95)}
 .head-glyph{width:34px;height:34px;border-radius:10px;background:var(--accent-soft);color:var(--accent-2);display:inline-flex;align-items:center;justify-content:center;font-family:var(--font-serif);font-weight:700;font-size:17px;flex:none}
 .room-title{min-width:0;flex:1}
 .room-title h1{font-family:var(--font-serif);font-size:20px;font-weight:600;letter-spacing:1px;margin:0;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -552,6 +566,14 @@ textarea.input{height:auto;padding:10px 14px;resize:vertical}
   .head-actions .icon-btn{width:40px;height:40px;border-radius:12px}
   .head-actions .icon-btn .ico{width:20px;height:20px}
   .head-actions .pill-btn{display:none!important}
+
+  /* 大厅横幅：小屏紧凑，两行内展示 */
+  .lobby-banner{margin:8px 10px 0;padding:7px 8px 7px 9px;gap:8px;border-radius:12px}
+  .lobby-banner-mark{width:26px;height:26px;border-radius:8px}
+  .lobby-banner-body{gap:6px;flex-wrap:wrap;row-gap:2px}
+  .lobby-banner-body p{font-size:12.5px;line-height:1.45;flex:1 1 100%}
+  .lobby-banner-tag{font-size:10px;padding:1px 6px}
+  .lobby-banner-edit{height:32px;padding:0 9px;border-radius:10px}
 
   /* 频道横滑条 */
   .mobile-rooms{

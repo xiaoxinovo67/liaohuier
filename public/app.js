@@ -114,7 +114,7 @@
   const state = {
     token: IS_WEB ? '' : (store.get('lh_token') || ''),
     me: null,
-    settings: { announcement: '', allowRegister: true, readOnly: false },
+    settings: { announcement: '', lobbyBanner: '', allowRegister: true, readOnly: false },
     rooms: [],
     online: [],
     view: 'chat',
@@ -536,6 +536,25 @@
       $('#muteText').textContent = '你已被禁言 ' + until + (muted.reason ? '，原因：' + muted.reason : '');
     }
     $('#siteBanners').hidden = ann.hidden && mute.hidden && ro.hidden;
+    renderLobbyBanner();
+  }
+
+  /* 大厅顶部横幅：只有「大厅」显示，只有管理员能看到编辑入口 */
+  function renderLobbyBanner() {
+    const box = $('#lobbyBanner'); if (!box) return;
+    const isLobby = state.view === 'chat' && state.currentRoomId === 'lobby';
+    const isAdmin = !!(state.me && state.me.role === 'admin');
+    const text = String((state.settings && state.settings.lobbyBanner) || '').trim();
+    box.hidden = !(isLobby && (!!text || isAdmin));
+    box.classList.toggle('is-empty', !text);
+    const textEl = $('#lobbyBannerText');
+    if (textEl) textEl.textContent = text || '还没有大厅横幅，写一句想对大家说的话吧';
+    const editBtn = $('#btnEditLobbyBanner');
+    if (editBtn) {
+      editBtn.hidden = !isAdmin;
+      const label = editBtn.querySelector('span');
+      if (label) label.textContent = text ? '编辑' : '设置横幅';
+    }
   }
 
   function openProfile() {
@@ -732,6 +751,30 @@
     if (b) selectRoom(b.dataset.roomId);
   });
   $('#btnNewRoom').addEventListener('click', () => { $('#roomNameErr').hidden = true; $('#formRoom').reset(); openModal($('#modalRoom'), '#inputRoomName'); });
+  const btnEditBanner = $('#btnEditLobbyBanner');
+  if (btnEditBanner) btnEditBanner.addEventListener('click', () => {
+    if (!(state.me && state.me.role === 'admin')) return;
+    $('#inputLobbyBanner').value = (state.settings && state.settings.lobbyBanner) || '';
+    $('#bannerErr').hidden = true;
+    openModal($('#modalBanner'), '#inputLobbyBanner');
+  });
+  const formBanner = $('#formBanner');
+  if (formBanner) formBanner.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('#bannerErr'); err.hidden = true;
+    const value = $('#inputLobbyBanner').value.replace(/\s+/g, ' ').trim();
+    if (value.length > 120) { err.textContent = '横幅最多 120 个字'; err.hidden = false; return; }
+    const btn = $('#btnBannerSave'); btn.disabled = true;
+    try {
+      const d = await api('/api/admin/settings', { method: 'PUT', body: { lobbyBanner: value } });
+      if (d && d.settings) state.settings = d.settings;
+      applySettings();
+      closeModal($('#modalBanner'));
+      toast(value ? '大厅横幅已更新' : '大厅横幅已隐藏');
+    } catch (err2) {
+      err.textContent = err2.message || '保存失败'; err.hidden = false;
+    } finally { btn.disabled = false; }
+  });
   $('#formRoom').addEventListener('submit', async (e) => {
     e.preventDefault();
     const roomName = $('#inputRoomName').value.trim();
@@ -779,6 +822,7 @@
       glyph.textContent = '#'; name.textContent = room ? room.name : '大厅'; topic.textContent = room ? (room.topic || '随便聊聊，打个招呼') : '随便聊聊，打个招呼';
       search.hidden = false;
     }
+    renderLobbyBanner();
     $$('.side-link').forEach((b) => b.classList.toggle('is-active', b.dataset.view === state.view));
     $$('.mtab').forEach((t) => t.classList.toggle('is-active', t.dataset.mtab === state.view));
     const hnick = $('#headNick');

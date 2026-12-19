@@ -217,6 +217,18 @@
       </div>
     </header>
 
+    <!-- 大厅专属横幅（仅管理员可编辑） -->
+    <div class="lobby-banner" id="lobbyBanner" hidden>
+      <span class="lobby-banner-mark" aria-hidden="true"><svg class="ico"><use href="#i-bell"/></svg></span>
+      <div class="lobby-banner-body">
+        <span class="lobby-banner-tag">大厅横幅</span>
+        <p id="lobbyBannerText"></p>
+      </div>
+      <button class="lobby-banner-edit" id="btnEditLobbyBanner" type="button" hidden>
+        <svg class="ico"><use href="#i-edit"/></svg><span>编辑</span>
+      </button>
+    </div>
+
     <!-- 聊天视图 -->
     <section class="view chat-view" id="chatView">
       <div class="mobile-player" id="mobilePlayer">
@@ -504,6 +516,22 @@
       <button class="btn btn-primary" type="button" id="btnUserAction">加好友</button>
     </div>
   </div>
+</div>
+
+<!-- 编辑大厅横幅 -->
+<div class="modal" id="modalBanner" hidden role="dialog" aria-modal="true" aria-labelledby="bannerModalTitle">
+  <div class="modal-scrim" data-close></div>
+  <form class="modal-card" id="formBanner" novalidate>
+    <button class="icon-btn modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div class="modal-head"><h2 id="bannerModalTitle">编辑大厅横幅</h2><p>只显示在「大厅」顶部，所有人都能看到；只有管理员可以修改。</p></div>
+    <div class="field">
+      <label for="inputLobbyBanner">想对大家说的话</label>
+      <textarea class="input banner-input" id="inputLobbyBanner" maxlength="120" rows="3" placeholder="比如：欢迎来到昕屿，今晚 9 点一起听歌～"></textarea>
+      <span class="hint">最多 120 字，保存后在线用户立刻同步；留空保存就隐藏横幅。</span>
+      <span class="form-err" id="bannerErr" hidden></span>
+    </div>
+    <div class="modal-actions"><button class="btn btn-ghost" type="button" data-close>取消</button><button class="btn btn-primary" type="submit" id="btnBannerSave">保存横幅</button></div>
+  </form>
 </div>
 
 <!-- 新建房间 -->
