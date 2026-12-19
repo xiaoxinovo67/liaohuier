@@ -8,6 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#05070c">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://liaohuier-production.up.railway.app http://127.0.0.1:* http://localhost:*; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>聊会儿 · 聊天室</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
@@ -125,7 +126,7 @@
       </div>
       <div class="field">
         <label for="regPassword">密码</label>
-        <input class="input" id="regPassword" name="password" type="password" maxlength="128" autocomplete="new-password" placeholder="至少 6 位">
+        <input class="input" id="regPassword" name="password" type="password" maxlength="128" autocomplete="new-password" placeholder="至少 8 位，含字母和数字">
       </div>
       <div class="field">
         <label for="regPassword2">确认密码</label>
@@ -307,7 +308,7 @@
       </div>
       <div class="field">
         <label for="inputNewPwd">新密码</label>
-        <input class="input" id="inputNewPwd" type="password" maxlength="128" autocomplete="new-password" placeholder="至少 6 位">
+        <input class="input" id="inputNewPwd" type="password" maxlength="128" autocomplete="new-password" placeholder="至少 8 位，含字母和数字">
       </div>
       <span class="err" id="pwdErr" hidden></span>
       <div class="modal-actions profile-actions">
