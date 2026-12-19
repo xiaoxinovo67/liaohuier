@@ -1,0 +1,24 @@
+name: Apply v2.5.5 LiquidGlass tab bar bundle
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v255.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify bundle
+        run: |
+          curl -fsSL "https://aka.doubaocdn.com/s/XdG6Xlf0Ac" -o /tmp/site.tgz
+          echo "3b8cae34202563fc58add89707965a775906c8af22e3147977639b2dd7c8c0fc  /tmp/site.tgz" | sha256sum -c -
+          tar -xzf /tmp/site.tgz -C .
+      - name: Commit synced source
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add server.js package.json public/index.html public/app.js public/styles.css public/glass.css public/liquid-dock.js public/liquid-dock.css
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v2.5.5 (LiquidGlass-Vue WebGL tab bar)" && git push; fi
