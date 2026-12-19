@@ -12,6 +12,9 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const SVG_NS = 'http://www.w3.org/2000/svg';
+  // 管理后台网页端只用 HttpOnly Cookie 会话，JS 里不保存 token（防 XSS 偷管理员登录态）
+  const IS_WEB = /^https?:$/.test(location.protocol);
+  if (IS_WEB) { try { localStorage.removeItem('lh_token'); localStorage.removeItem('lh_admin_token'); } catch {} }
 
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -20,7 +23,7 @@
   };
 
   const state = {
-    token: store.get('lh_admin_token') || '',
+    token: IS_WEB ? '' : (store.get('lh_admin_token') || ''),
     me: null,
     view: 'overview',
     userFilter: 'all',
@@ -112,7 +115,8 @@
   async function api(path, opts = {}) {
     const headers = {};
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-    if (state.token) headers.Authorization = 'Bearer ' + state.token;
+    if (IS_WEB) headers['X-Requested-With'] = 'liaohuier-web';
+    else if (state.token) headers.Authorization = 'Bearer ' + state.token;
     let res;
     try {
       res = await fetch(path, {
@@ -120,6 +124,7 @@
         headers: Object.keys(headers).length ? headers : undefined,
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
         cache: 'no-store',
+        credentials: IS_WEB ? 'same-origin' : 'omit',
       });
     } catch {
       setHealth(false);
@@ -134,7 +139,29 @@
       const err = new Error((data && data.msg) || ('请求失败（' + res.status + '）'));
       err.code = data && data.code;
       err.status = res.status;
-      if (!opts.noAuthRedirect && (res.status === 401 || err.code === 'UNAUTH' || err.code === 'FORBIDDEN')) {
+      // 敏感操作需要管理员再次输入密码：提示确认后自动重试原操作
+      if (err.code === 'REAUTH_REQUIRED' && !opts._reauthTried) {
+        if (!IS_WEB) throw err;
+        const pw = window.prompt('此操作涉及管理员权限，请输入当前管理员密码确认身份：');
+        if (!pw) throw err;
+        const vr = await fetch('/api/auth/verify-password', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'liaohuier-web' },
+          body: JSON.stringify({ password: pw }),
+        });
+        let vd = null;
+        try { vd = await vr.json(); } catch {}
+        if (!vr.ok || !vd || vd.ok === false) {
+          const msg = (vd && vd.msg) || '管理员身份确认失败';
+          toast(msg, true);
+          const ve = new Error(msg);
+          ve.code = vd && vd.code;
+          throw ve;
+        }
+        return api(path, { ...opts, _reauthTried: true });
+      }
+      if (err.code !== 'REAUTH_REQUIRED' && err.code !== 'CSRF' && !opts.noAuthRedirect && (res.status === 401 || err.code === 'UNAUTH' || err.code === 'FORBIDDEN')) {
         showLogin(err.code === 'FORBIDDEN' ? '这个账号不是管理员，请换管理员账号登录' : (err.message || '登录已过期，请重新登录'));
       }
       throw err;
@@ -160,6 +187,7 @@
       state.me = null;
       store.del('lh_admin_token');
     }
+    if (IS_WEB) { try { localStorage.removeItem('lh_admin_token'); localStorage.removeItem('lh_token'); } catch {} }
     $('#admPass').value = '';
     setAuthError(message || '');
     const last = store.get('lh_admin_last_user') || '';
@@ -198,12 +226,16 @@
     try {
       const d = await api('/api/auth/login', { method: 'POST', body: { username, password }, noAuthRedirect: true });
       if (!d.user || d.user.role !== 'admin') {
-        fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + d.token } }).catch(() => {});
+        try { await api('/api/auth/logout', { method: 'POST', body: {}, noAuthRedirect: true }); } catch {}
         setAuthError('这个账号不是管理员，请使用管理员账号登录');
         return;
       }
-      state.token = d.token;
-      store.set('lh_admin_token', d.token);
+      if (IS_WEB) {
+        state.token = '';
+      } else {
+        state.token = d.token || '';
+        if (state.token) store.set('lh_admin_token', state.token);
+      }
       store.set('lh_admin_last_user', d.user.username);
       $('#admPass').value = '';
       enterShell(d.user);
@@ -1038,13 +1070,14 @@
 
   /* ================= 启动 ================= */
   async function boot() {
-    if (!state.token) {
+    if (!IS_WEB && !state.token) {
       showLogin();
       return;
     }
     try {
-      const d = await api('/api/auth/me');
+      const d = await api('/api/auth/me', { noAuthRedirect: true });
       if (!d.user || d.user.role !== 'admin') {
+        if (d.user) { try { await api('/api/auth/logout', { method: 'POST', body: {}, noAuthRedirect: true }); } catch {} }
         showLogin('这个账号不是管理员，请使用管理员账号登录');
         return;
       }
@@ -1054,13 +1087,18 @@
         showLogin('暂时连不上服务器，请检查网络后重试', true);
         return;
       }
-      if ($('#adminAuth').hidden) showLogin(err && err.message ? err.message : '登录已失效，请重新登录');
+      if (err && (err.status === 401 || err.code === 'UNAUTH')) {
+        showLogin();
+        return;
+      }
+      showLogin(err && err.message ? err.message : '登录已失效，请重新登录');
     }
   }
 
   // 每 30 秒静默刷新一次在线/统计角标（切到后台不跑）
   setInterval(() => {
-    if (document.hidden || !state.token || $('#modal').hidden === false) return;
+    const authed = IS_WEB ? !!state.me : !!state.token;
+    if (document.hidden || !authed || $('#modal').hidden === false) return;
     refreshMeta();
   }, 30000);
 
