@@ -1,0 +1,24 @@
+name: Apply v2.5.1 release bundle
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v251.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify bundle
+        run: |
+          curl -fsSL "https://aka.doubaocdn.com/s/JRELlMHSWq" -o /tmp/site.tgz
+          echo "c59e5c43e11c55da857d29a33015bdaea27b6a9bf0a1b44cc371718f735bd08a  /tmp/site.tgz" | sha256sum -c -
+          tar -xzf /tmp/site.tgz -C .
+      - name: Commit synced source
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add -A
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: sync xinyu v2.5.1 (builtin songs, 50% default volume, avatars, user profiles, friends)" && git push; fi
