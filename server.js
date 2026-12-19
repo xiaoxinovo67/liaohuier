@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 /* ============================================================
-   聊会儿 · 服务端（零依赖 Node，Node 18+）
+   聊会儿 · 服务端 v2（零依赖 Node，Node 18+）
    ------------------------------------------------------------
-   · 静态文件：public/  →  /  、  /love 都打开聊天室页面
-   · REST API：/api/bootstrap /api/rooms /api/messages ...
-   · 实时推送：GET /api/events（SSE，Server-Sent Events）
-   · 数据存储：data/db.json（每次写入先写临时文件再改名，防写坏）
-   · 环境变量：PORT（默认 3000）、DATA_DIR（默认 ./data）
+   · 账号系统：注册 / 登录 / token 会话（scrypt 密码哈希）
+   · 聊天室：房间、消息、在线状态、SSE 实时推送、输入中
+   · 管理后台：/admin 页面 + /api/admin/* 接口
+       - 用户：封号 / 解封 / 禁言 / 解禁 / 设管理员 / 踢下线 / 重置密码 / 删除
+       - 内容：全站消息检索、删除任意消息、清空房间
+       - 房间：新建 / 改名改话题 / 删除
+       - 设置：公告、关闭注册、全站只读（维护模式）
+       - 日志：管理员操作审计
+   · 数据存储：data/db.json（临时文件 + rename，防写坏）
+   · 环境变量：PORT（默认 3000）、HOST、DATA_DIR
    ============================================================ */
 'use strict';
 
@@ -22,12 +27,16 @@ const PUBLIC_DIR = path.join(ROOT, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
-const MAX_BODY = 64 * 1024;          // 单次请求最大 64KB
-const MAX_TEXT = 2000;               // 单条消息最多 2000 字
-const MAX_NAME = 16;                 // 昵称最多 16 字
-const MAX_ROOM_NAME = 20;            // 房间名最多 20 字
-const MAX_TOPIC = 40;                // 话题最多 40 字
-const MAX_MSGS_PER_ROOM = 5000;      // 每个房间最多留 5000 条
+const VERSION = '2.0.0';
+const MAX_BODY = 64 * 1024;
+const MAX_TEXT = 2000;
+const MAX_NAME = 16;
+const MAX_ROOM_NAME = 20;
+const MAX_TOPIC = 40;
+const MAX_MSGS_PER_ROOM = 5000;
+const MAX_ANNOUNCEMENT = 300;
+const SESSION_TTL = 30 * 24 * 60 * 60 * 1000; // 登录状态保持 30 天
+const USERNAME_RE = /^[A-Za-z0-9_\u4e00-\u9fa5]{2,20}$/;
 
 /* ---------------- 数据 ---------------- */
 const SEED_ROOMS = [
@@ -37,56 +46,83 @@ const SEED_ROOMS = [
   { id: 'chill', name: '摸鱼', topic: '上班 / 上课摸鱼专用' },
 ];
 
+const DEFAULT_SETTINGS = {
+  announcement: '',
+  allowRegister: true,
+  readOnly: false,
+};
+
+function makeFreshDb() {
+  const now = Date.now();
+  return {
+    version: 2,
+    rooms: SEED_ROOMS.map((r, i) => ({ ...r, createdAt: now + i })),
+    messages: [],
+    nextSeq: 1,
+    users: [],
+    sessions: {},
+    audit: [],
+    settings: { ...DEFAULT_SETTINGS },
+  };
+}
+
 function loadDb() {
   try {
     const raw = fs.readFileSync(DB_FILE, 'utf8');
-    const db = JSON.parse(raw);
-    if (!Array.isArray(db.rooms) || !Array.isArray(db.messages)) throw new Error('bad shape');
-    return db;
+    const d = JSON.parse(raw);
+    if (!d || !Array.isArray(d.rooms) || !Array.isArray(d.messages)) throw new Error('bad shape');
+    if (!Array.isArray(d.users)) d.users = [];
+    if (!d.sessions || typeof d.sessions !== 'object' || Array.isArray(d.sessions)) d.sessions = {};
+    if (!Array.isArray(d.audit)) d.audit = [];
+    if (!d.settings || typeof d.settings !== 'object' || Array.isArray(d.settings)) d.settings = {};
+    d.settings = Object.assign({}, DEFAULT_SETTINGS, d.settings);
+    if (!Number.isFinite(d.nextSeq) || d.nextSeq < 1) d.nextSeq = d.messages.reduce((m, x) => Math.max(m, Number(x.seq) || 0), 0) + 1;
+    d.version = 2;
+    return d;
   } catch (e) {
     if (e && e.code !== 'ENOENT') console.warn('[db] 读取失败，使用初始数据：', e.message);
-    const now = Date.now();
-    return {
-      rooms: SEED_ROOMS.map((r, i) => ({ ...r, createdAt: now + i })),
-      messages: [],
-      nextSeq: 1,
-    };
+    return makeFreshDb();
   }
 }
 
 const db = loadDb();
 
 let saveTimer = 0;
+function writeDbFile() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = DB_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db));
+  fs.renameSync(tmp, DB_FILE);
+}
 function saveDb() {
   if (saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = 0;
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      const tmp = DB_FILE + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(db));
-      fs.renameSync(tmp, DB_FILE);
-    } catch (e) {
-      console.error('[db] 保存失败：', e.message);
-    }
+    try { writeDbFile(); } catch (e) { console.error('[db] 保存失败：', e.message); }
   }, 80);
 }
 function saveDbNow() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmp = DB_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(db));
-    fs.renameSync(tmp, DB_FILE);
-  } catch (e) {
-    console.error('[db] 保存失败：', e.message);
-  }
+  try { writeDbFile(); } catch (e) { console.error('[db] 保存失败：', e.message); }
 }
 
 /* ---------------- 小工具 ---------------- */
-const rid = (prefix) => prefix + '_' + crypto.randomBytes(5).toString('hex');
+const rid = (prefix) => prefix + '_' + crypto.randomBytes(6).toString('hex');
 const clean = (s, max) => String(s == null ? '' : s).replace(/\r\n/g, '\n').trim().slice(0, max);
 const oneLine = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+const pad2 = (n) => String(n).padStart(2, '0');
+
+function fmtCST(ts) {
+  const d = new Date(ts + 8 * 3600 * 1000);
+  return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()) + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
+}
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+  'Access-Control-Max-Age': '86400',
+};
 
 function sendJson(res, code, obj) {
   const body = Buffer.from(JSON.stringify(obj), 'utf8');
@@ -97,6 +133,7 @@ function sendJson(res, code, obj) {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'SAMEORIGIN',
     'Referrer-Policy': 'no-referrer',
+    ...CORS_HEADERS,
   });
   res.end(body);
 }
@@ -112,11 +149,19 @@ function readBody(req) {
     });
     req.on('end', () => {
       if (!chunks.length) return resolve({});
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
-      catch { reject(Object.assign(new Error('JSON 格式不对'), { code: 400 })); }
+      try {
+        const obj = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        resolve(obj && typeof obj === 'object' ? obj : {});
+      } catch { reject(Object.assign(new Error('JSON 格式不对'), { code: 400 })); }
     });
     req.on('error', reject);
   });
+}
+
+function clientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  const ip = (Array.isArray(fwd) ? fwd[0] : fwd || '').split(',')[0].trim() || (req.socket && req.socket.remoteAddress) || '';
+  return ip.slice(0, 64);
 }
 
 const roomById = (id) => db.rooms.find((r) => r.id === id) || null;
@@ -132,37 +177,237 @@ function roomPublic(room) {
   const last = roomLastMessage(room.id);
   return {
     id: room.id, name: room.name, topic: room.topic, createdAt: room.createdAt,
-    last: last ? { name: last.name, text: last.text.slice(0, 80), ts: last.ts } : null,
+    last: last ? { userId: last.userId || '', name: last.name, text: last.text.slice(0, 80), ts: last.ts } : null,
   };
 }
 
+/* ---------------- 密码 / 会话 ---------------- */
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(String(password), salt, 48);
+  return 's1$' + salt.toString('hex') + '$' + hash.toString('hex');
+}
+
+function verifyPassword(password, stored) {
+  const parts = String(stored || '').split('$');
+  if (parts.length !== 3 || parts[0] !== 's1') return false;
+  try {
+    const salt = Buffer.from(parts[1], 'hex');
+    const expected = Buffer.from(parts[2], 'hex');
+    const got = crypto.scryptSync(String(password), salt, expected.length);
+    return got.length === expected.length && crypto.timingSafeEqual(got, expected);
+  } catch { return false; }
+}
+
+const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+
+function createSession(userId, req) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const key = sha256(token);
+  const now = Date.now();
+  db.sessions[key] = {
+    userId,
+    createdAt: now,
+    expiresAt: now + SESSION_TTL,
+    ip: clientIp(req),
+    ua: clean(req.headers['user-agent'] || '', 160),
+  };
+  // 顺手清理过期会话
+  for (const [k, s] of Object.entries(db.sessions)) {
+    if (!s || !s.expiresAt || s.expiresAt <= now) delete db.sessions[k];
+  }
+  return { token, key };
+}
+
+function bearerToken(req) {
+  const h = String(req.headers.authorization || '');
+  const m = h.match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : '';
+}
+
+function revokeUserSessions(userId, exceptKey) {
+  for (const [k, s] of Object.entries(db.sessions)) {
+    if (s && s.userId === userId && k !== exceptKey) delete db.sessions[k];
+  }
+}
+
+/* ---------------- 封禁 / 禁言 ---------------- */
+function expireModeration(u, now = Date.now()) {
+  let changed = false;
+  if (u.ban && u.ban.until && u.ban.until <= now) { u.ban = null; changed = true; }
+  if (u.mute && u.mute.until && u.mute.until <= now) { u.mute = null; changed = true; }
+  return changed;
+}
+
+function banText(ban) {
+  if (!ban) return '';
+  return ban.until ? ('至 ' + fmtCST(ban.until) + '（北京时间）') : '永久';
+}
+
+function muteText(mute) {
+  if (!mute) return '';
+  return mute.until ? ('至 ' + fmtCST(mute.until) + '（北京时间）') : '永久';
+}
+
+function publicUser(u) {
+  expireModeration(u);
+  return {
+    id: u.id,
+    username: u.username,
+    nickname: u.nickname,
+    role: u.role || 'user',
+    createdAt: u.createdAt || 0,
+    lastLoginAt: u.lastLoginAt || 0,
+    lastSeenAt: u.lastSeenAt || 0,
+    lastIp: u.lastIp || '',
+    ban: u.ban ? { until: u.ban.until || 0, reason: u.ban.reason || '', at: u.ban.at || 0 } : null,
+    mute: u.mute ? { until: u.mute.until || 0, reason: u.mute.reason || '', at: u.mute.at || 0 } : null,
+  };
+}
+
+function publicSettings() {
+  return {
+    announcement: db.settings.announcement || '',
+    allowRegister: db.settings.allowRegister !== false,
+    readOnly: !!db.settings.readOnly,
+  };
+}
+
+/** 校验请求携带的登录态；失败返回 { error }，成功返回 { user, tokenKey, session } */
+function authOf(req, url, opts = {}) {
+  let token = bearerToken(req);
+  if (!token && opts.allowQuery) token = String(url.searchParams.get('token') || '').trim();
+  if (!token) return { error: [401, { ok: false, code: 'UNAUTH', msg: '请先登录' }] };
+
+  const key = sha256(token);
+  const sess = db.sessions[key];
+  const now = Date.now();
+  if (!sess || !sess.expiresAt || sess.expiresAt <= now) {
+    if (sess) { delete db.sessions[key]; saveDb(); }
+    return { error: [401, { ok: false, code: 'UNAUTH', msg: '登录已过期，请重新登录' }] };
+  }
+  const user = db.users.find((u) => u.id === sess.userId);
+  if (!user) {
+    delete db.sessions[key]; saveDb();
+    return { error: [401, { ok: false, code: 'UNAUTH', msg: '账号不存在，请重新登录' }] };
+  }
+  if (expireModeration(user, now)) saveDb();
+
+  if (user.ban) {
+    return {
+      error: [403, {
+        ok: false, code: 'BANNED',
+        msg: '账号已被封禁：' + banText(user.ban) + (user.ban.reason ? '，原因：' + user.ban.reason : ''),
+        ban: user.ban,
+      }],
+    };
+  }
+
+  if (!user.lastSeenAt || now - user.lastSeenAt > 60000) {
+    user.lastSeenAt = now;
+    saveDb();
+  }
+  return { user, tokenKey: key, session: sess };
+}
+
+function requireAuth(req, res, url, opts = {}) {
+  const a = authOf(req, url, opts);
+  if (a.error) { sendJson(res, a.error[0], a.error[1]); return null; }
+  return a;
+}
+
+function requireAdmin(req, res, url, opts = {}) {
+  const a = requireAuth(req, res, url, opts);
+  if (!a) return null;
+  if ((a.user.role || 'user') !== 'admin') {
+    sendJson(res, 403, { ok: false, code: 'FORBIDDEN', msg: '需要管理员权限' });
+    return null;
+  }
+  return a;
+}
+
 /* ---------------- 在线状态 / SSE ---------------- */
-/** clientId -> { name, conns:Set<res>, typingRoom, typingTimer } */
+/** userId -> { conns: Set<{res, tokenKey}>, typingRoom, typingTimer } */
 const clients = new Map();
 
-function getClient(clientId, name) {
-  let c = clients.get(clientId);
-  if (!c) { c = { name: '', conns: new Set(), typingRoom: null, typingTimer: 0 }; clients.set(clientId, c); }
-  if (name && !c.name) c.name = name;
+function clientOf(userId) {
+  let c = clients.get(userId);
+  if (!c) { c = { conns: new Set(), typingRoom: null, typingTimer: 0 }; clients.set(userId, c); }
   return c;
 }
 
 function onlineList() {
   const out = [];
-  for (const [clientId, c] of clients) {
-    if (!c.name || c.conns.size === 0) continue;
-    out.push({ clientId, name: c.name });
+  for (const [userId, c] of clients) {
+    if (!c.conns.size) continue;
+    const u = db.users.find((x) => x.id === userId);
+    if (!u || u.ban) continue;
+    out.push({ id: u.id, name: u.nickname || u.username, role: u.role || 'user' });
   }
   return out;
 }
 
+function sseFrame(event, data) {
+  return 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n';
+}
+
 function broadcast(event, data) {
-  const frame = 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n';
+  const frame = sseFrame(event, data);
   for (const c of clients.values()) {
-    for (const res of c.conns) {
-      try { res.write(frame); } catch {}
+    for (const conn of c.conns) {
+      try { conn.res.write(frame); } catch {}
     }
   }
+}
+
+function sendToUser(userId, event, data) {
+  const c = clients.get(userId);
+  if (!c) return;
+  const frame = sseFrame(event, data);
+  for (const conn of c.conns) {
+    try { conn.res.write(frame); } catch {}
+  }
+}
+
+function closeConns(predicate, event, data) {
+  const frame = event ? sseFrame(event, data) : '';
+  let touched = false;
+  for (const [userId, c] of clients) {
+    for (const conn of [...c.conns]) {
+      if (!predicate(userId, conn)) continue;
+      touched = true;
+      try { if (frame) conn.res.write(frame); } catch {}
+      try { conn.res.end(); } catch {}
+      c.conns.delete(conn);
+    }
+    if (!c.conns.size) {
+      if (c.typingTimer) { clearTimeout(c.typingTimer); c.typingTimer = 0; }
+      clients.delete(userId);
+    }
+  }
+  if (touched) broadcastPresence();
+}
+
+function closeUserConns(userId, event, data) {
+  closeConns((uid) => uid === userId, event, data);
+}
+
+function closeSessionConns(tokenKey, event, data) {
+  closeConns((uid, conn) => conn.tokenKey === tokenKey, event, data);
+}
+
+function kickOnlineUser(userId, event, data) {
+  const c = clients.get(userId);
+  if (c) {
+    if (c.typingRoom) {
+      const roomId = c.typingRoom;
+      c.typingRoom = null;
+      if (c.typingTimer) { clearTimeout(c.typingTimer); c.typingTimer = 0; }
+      broadcast('typing', { roomId, userId, name: '', typing: false });
+    }
+  }
+  broadcastPresence();
+  closeUserConns(userId, event, data);
 }
 
 function broadcastPresence() {
@@ -172,29 +417,113 @@ function broadcastPresence() {
 // 心跳：每 20 秒发一行注释，防代理把空闲连接掐掉
 const keepAlive = setInterval(() => {
   for (const c of clients.values()) {
-    for (const res of c.conns) {
-      try { res.write(': ping\n\n'); } catch {}
+    for (const conn of c.conns) {
+      try { conn.res.write(': ping\n\n'); } catch {}
     }
   }
 }, 20000);
 if (keepAlive.unref) keepAlive.unref();
 
-/* ---------------- 限流（防手滑刷屏，不是正经防攻击） ---------------- */
-const buckets = new Map(); // clientId -> [ts,...]
-function hitLimit(clientId) {
+/* ---------------- 限流 ---------------- */
+const buckets = new Map(); // userId -> [ts,...]  消息刷屏限流
+function hitLimit(userId) {
   const now = Date.now();
-  const arr = (buckets.get(clientId) || []).filter((t) => now - t < 5000);
+  const arr = (buckets.get(userId) || []).filter((t) => now - t < 5000);
   arr.push(now);
-  buckets.set(clientId, arr);
-  return arr.length > 10; // 5 秒内最多 10 条
+  buckets.set(userId, arr);
+  return arr.length > 10;
 }
+
+const authBuckets = new Map(); // ip -> [ts,...]  登录/注册尝试限流
+function hitAuthLimit(ip) {
+  const now = Date.now();
+  const arr = (authBuckets.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000);
+  arr.push(now);
+  authBuckets.set(ip, arr);
+  return arr.length > 60;
+}
+
 setInterval(() => {
   const now = Date.now();
   for (const [k, arr] of buckets) {
     const keep = arr.filter((t) => now - t < 10000);
     if (keep.length) buckets.set(k, keep); else buckets.delete(k);
   }
-}, 30000).unref?.();
+  for (const [k, arr] of authBuckets) {
+    const keep = arr.filter((t) => now - t < 10 * 60 * 1000);
+    if (keep.length) authBuckets.set(k, keep); else authBuckets.delete(k);
+  }
+}, 60000).unref?.();
+
+/* ---------------- 审计日志 ---------------- */
+function addAudit(actor, action, targetType, targetId, targetName, detail) {
+  db.audit.push({
+    id: rid('a'),
+    ts: Date.now(),
+    actorId: actor ? actor.id : '',
+    actorName: actor ? (actor.nickname || actor.username) : '',
+    actorUsername: actor ? actor.username : '',
+    action,
+    targetType: targetType || '',
+    targetId: targetId || '',
+    targetName: targetName || '',
+    detail: clean(detail || '', 300),
+  });
+  if (db.audit.length > 2000) db.audit.splice(0, db.audit.length - 2000);
+}
+
+/* ---------------- 账号辅助 ---------------- */
+function findUserByUsername(username) {
+  const low = String(username || '').toLowerCase();
+  return db.users.find((u) => String(u.username || '').toLowerCase() === low) || null;
+}
+
+function findUserById(id) {
+  return db.users.find((u) => u.id === id) || null;
+}
+
+function validateUsername(raw) {
+  const username = clean(raw, 24);
+  if (!USERNAME_RE.test(username)) return { error: '用户名需为 2–20 位中文、字母、数字或下划线' };
+  return { username };
+}
+
+function validatePassword(raw) {
+  const password = typeof raw === 'string' ? raw : '';
+  if (password.length < 6) return { error: '密码至少 6 位' };
+  if (password.length > 128) return { error: '密码太长了（最多 128 位）' };
+  return { password };
+}
+
+function makeUser({ username, nickname, password, role }) {
+  const now = Date.now();
+  return {
+    id: rid('u'),
+    username,
+    nickname: oneLine(nickname || username).slice(0, MAX_NAME) || username,
+    passHash: hashPassword(password),
+    role: role === 'admin' ? 'admin' : 'user',
+    createdAt: now,
+    lastLoginAt: 0,
+    lastSeenAt: 0,
+    lastIp: '',
+    ban: null,
+    mute: null,
+  };
+}
+
+// 可选：用环境变量在空库启动时直接创建管理员
+(function bootstrapAdminFromEnv() {
+  if (db.users.length > 0) return;
+  const username = clean(process.env.ADMIN_USERNAME || '', 24);
+  const password = typeof process.env.ADMIN_PASSWORD === 'string' ? process.env.ADMIN_PASSWORD : '';
+  if (!username || !password) return;
+  if (!USERNAME_RE.test(username) || password.length < 6) return;
+  const u = makeUser({ username, nickname: '管理员', password, role: 'admin' });
+  db.users.push(u);
+  saveDbNow();
+  console.log('[init] 已根据环境变量创建管理员：' + username);
+})();
 
 /* ---------------- 静态文件 ---------------- */
 const MIME = {
@@ -233,9 +562,16 @@ function sendFile(req, res, filePath) {
 }
 
 function serveStatic(req, res, pathname) {
-  // / 和 /love （以及 /love/）都打开聊天室
-  if (pathname === '/' || pathname === '/love' || pathname === '/love/') {
+  // / 和 /love 都打开聊天室页面（/love/ 重定向到 /love，保证相对资源路径正确）
+  if (pathname === '/love/') {
+    res.writeHead(302, { Location: '/love' });
+    return res.end();
+  }
+  if (pathname === '/' || pathname === '/love') {
     return sendFile(req, res, path.join(PUBLIC_DIR, 'index.html'));
+  }
+  if (pathname === '/admin' || pathname === '/admin/' || pathname === '/admin.html') {
+    return sendFile(req, res, path.join(PUBLIC_DIR, 'admin.html'));
   }
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return sendJson(res, 400, { ok: false, msg: 'bad path' }); }
@@ -244,66 +580,200 @@ function serveStatic(req, res, pathname) {
   sendFile(req, res, filePath);
 }
 
-/* ---------------- API ---------------- */
+/* ---------------- 管理端数据视图 ---------------- */
+function adminUserView(u) {
+  const pu = publicUser(u);
+  pu.online = isUserOnline(u.id);
+  pu.messageCount = db.messages.reduce((n, m) => n + (m.userId === u.id ? 1 : 0), 0);
+  return pu;
+}
+
+function isUserOnline(userId) {
+  const c = clients.get(userId);
+  return !!(c && c.conns.size > 0);
+}
+
+function parseDurationMinutes(b) {
+  if (b.permanent === true) return 0;
+  const raw = b.minutes != null ? b.minutes : (b.days != null ? Number(b.days) * 1440 : NaN);
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return NaN;
+  if (n === 0) return 0; // 永久
+  if (n > 10 * 365 * 1440) return 10 * 365 * 1440;
+  return Math.max(1, Math.round(n));
+}
+
+function reasonText(raw, fallback) {
+  return oneLine(clean(raw, 120)) || fallback;
+}
+
+/* ---------------- API 路由 ---------------- */
 async function handleApi(req, res, url) {
   const p = url.pathname;
   const m = req.method;
 
-  if (m === 'GET' && p === '/api/health') {
-    return sendJson(res, 200, { ok: true, rooms: db.rooms.length, messages: db.messages.length, online: onlineList().length, at: Date.now() });
+  if (m === 'OPTIONS') {
+    res.writeHead(204, CORS_HEADERS);
+    return res.end();
   }
 
-  // 启动数据：房间列表 + 在线成员
+  /* ================= 公共 ================= */
+  if (m === 'GET' && p === '/api/health') {
+    return sendJson(res, 200, {
+      ok: true, version: VERSION,
+      users: db.users.length,
+      rooms: db.rooms.length,
+      messages: db.messages.length,
+      online: onlineList().length,
+      at: Date.now(),
+    });
+  }
+
+  /* ================= 账号 ================= */
+  if (m === 'POST' && p === '/api/auth/register') {
+    const ip = clientIp(req);
+    if (hitAuthLimit(ip)) return sendJson(res, 429, { ok: false, msg: '操作太频繁了，过几分钟再试' });
+    if (db.settings.allowRegister === false && db.users.length > 0) {
+      return sendJson(res, 403, { ok: false, code: 'REGISTER_CLOSED', msg: '管理员暂时关闭了新用户注册' });
+    }
+    const b = await readBody(req);
+    const uv = validateUsername(b.username);
+    if (uv.error) return sendJson(res, 400, { ok: false, msg: uv.error });
+    if (findUserByUsername(uv.username)) return sendJson(res, 409, { ok: false, msg: '这个用户名已经被注册了' });
+    const pv = validatePassword(b.password);
+    if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
+    const nickname = oneLine(clean(b.nickname || b.username, MAX_NAME)).slice(0, MAX_NAME);
+    if (!nickname) return sendJson(res, 400, { ok: false, msg: '昵称不能为空' });
+
+    const firstAdmin = db.users.length === 0;
+    const user = makeUser({ username: uv.username, nickname, password: pv.password, role: firstAdmin ? 'admin' : 'user' });
+    user.lastLoginAt = Date.now();
+    user.lastSeenAt = user.lastLoginAt;
+    user.lastIp = ip;
+    db.users.push(user);
+    const { token } = createSession(user.id, req);
+    saveDbNow();
+    return sendJson(res, 200, { ok: true, token, user: publicUser(user), firstAdmin, settings: publicSettings() });
+  }
+
+  if (m === 'POST' && p === '/api/auth/login') {
+    const ip = clientIp(req);
+    if (hitAuthLimit(ip)) return sendJson(res, 429, { ok: false, msg: '操作太频繁了，过几分钟再试' });
+    const b = await readBody(req);
+    const username = clean(b.username, 24);
+    const password = typeof b.password === 'string' ? b.password : '';
+    if (!username || !password) return sendJson(res, 400, { ok: false, msg: '请输入用户名和密码' });
+    const user = findUserByUsername(username);
+    if (!user || !verifyPassword(password, user.passHash)) {
+      return sendJson(res, 401, { ok: false, code: 'BAD_CREDENTIALS', msg: '用户名或密码不对' });
+    }
+    expireModeration(user);
+    if (user.ban) {
+      return sendJson(res, 403, {
+        ok: false, code: 'BANNED',
+        msg: '账号已被封禁：' + banText(user.ban) + (user.ban.reason ? '，原因：' + user.ban.reason : ''),
+        ban: user.ban,
+      });
+    }
+    const now = Date.now();
+    user.lastLoginAt = now;
+    user.lastSeenAt = now;
+    user.lastIp = ip;
+    const { token } = createSession(user.id, req);
+    saveDbNow();
+    return sendJson(res, 200, { ok: true, token, user: publicUser(user), settings: publicSettings() });
+  }
+
+  if (m === 'POST' && p === '/api/auth/logout') {
+    const a = authOf(req, url);
+    if (a.error) return sendJson(res, 200, { ok: true }); // 已失效也算退出成功
+    delete db.sessions[a.tokenKey];
+    saveDb();
+    closeSessionConns(a.tokenKey);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (m === 'GET' && p === '/api/auth/me') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    return sendJson(res, 200, { ok: true, user: publicUser(a.user), settings: publicSettings() });
+  }
+
+  if ((m === 'POST' || m === 'PATCH') && (p === '/api/auth/profile' || p === '/api/me')) {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const b = await readBody(req);
+    const nickname = oneLine(clean(b.nickname != null ? b.nickname : b.name, MAX_NAME)).slice(0, MAX_NAME);
+    if (!nickname) return sendJson(res, 400, { ok: false, msg: '昵称不能为空' });
+    a.user.nickname = nickname;
+    saveDb();
+    broadcastPresence();
+    sendToUser(a.user.id, 'me:update', { user: publicUser(a.user), settings: publicSettings() });
+    return sendJson(res, 200, { ok: true, user: publicUser(a.user) });
+  }
+
+  if (m === 'POST' && p === '/api/auth/password') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const b = await readBody(req);
+    if (!verifyPassword(String(b.oldPassword || ''), a.user.passHash)) {
+      return sendJson(res, 403, { ok: false, msg: '原密码不对' });
+    }
+    const pv = validatePassword(b.newPassword);
+    if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
+    a.user.passHash = hashPassword(pv.password);
+    revokeUserSessions(a.user.id, a.tokenKey);
+    saveDbNow();
+    closeConns((uid, conn) => uid === a.user.id && conn.tokenKey !== a.tokenKey, 'kicked', { reason: '密码已修改，请重新登录' });
+    return sendJson(res, 200, { ok: true });
+  }
+
+  /* ================= 聊天数据 ================= */
   if (m === 'GET' && p === '/api/bootstrap') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
     return sendJson(res, 200, {
       ok: true,
       rooms: db.rooms.map(roomPublic),
       online: onlineList(),
+      user: publicUser(a.user),
+      settings: publicSettings(),
       serverTime: Date.now(),
     });
   }
 
-  // 改昵称 / 进入时登记名字
-  if (m === 'POST' && p === '/api/me') {
-    const b = await readBody(req);
-    const clientId = clean(b.clientId, 64);
-    const name = clean(b.name, MAX_NAME);
-    if (!clientId) return sendJson(res, 400, { ok: false, msg: '缺少 clientId' });
-    if (!name) return sendJson(res, 400, { ok: false, msg: '昵称不能为空' });
-    const c = getClient(clientId);
-    c.name = name; // 昵称只存在内存在线表里（重启后由客户端 localStorage 自动重新登记）
-    broadcastPresence();
-    return sendJson(res, 200, { ok: true, name });
-  }
-
-  // SSE 实时事件流
+  // SSE 实时事件流（EventSource 不能带 header，所以 token 可以放查询参数）
   if (m === 'GET' && p === '/api/events') {
-    const clientId = clean(url.searchParams.get('clientId'), 64);
-    const name = clean(url.searchParams.get('name'), MAX_NAME);
-    if (!clientId) return sendJson(res, 400, { ok: false, msg: '缺少 clientId' });
+    const a = authOf(req, url, { allowQuery: true });
+    if (a.error) return sendJson(res, a.error[0], a.error[1]);
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no', // 告诉 Nginx 别缓冲 SSE
+      'X-Accel-Buffering': 'no',
+      ...CORS_HEADERS,
     });
     res.write('retry: 2000\n\n');
 
-    const c = getClient(clientId, name);
-    c.conns.add(res);
+    const c = clientOf(a.user.id);
+    const conn = { res, tokenKey: a.tokenKey };
+    c.conns.add(conn);
+    res.write(sseFrame('me:update', { user: publicUser(a.user), settings: publicSettings() }));
     broadcastPresence();
 
     const cleanup = () => {
-      c.conns.delete(res);
-      if (c.conns.size === 0) {
-        if (c.typingRoom) {
-          const roomId = c.typingRoom;
-          c.typingRoom = null;
-          if (c.typingTimer) { clearTimeout(c.typingTimer); c.typingTimer = 0; }
-          broadcast('typing', { roomId, clientId, name: c.name, typing: false });
+      const cc = clients.get(a.user.id);
+      if (!cc) return;
+      cc.conns.delete(conn);
+      if (cc.conns.size === 0) {
+        if (cc.typingRoom) {
+          const roomId = cc.typingRoom;
+          cc.typingRoom = null;
+          if (cc.typingTimer) { clearTimeout(cc.typingTimer); cc.typingTimer = 0; }
+          broadcast('typing', { roomId, userId: a.user.id, name: a.user.nickname, typing: false });
         }
-        clients.delete(clientId);
+        clients.delete(a.user.id);
       }
       broadcastPresence();
     };
@@ -311,32 +781,39 @@ async function handleApi(req, res, url) {
     return;
   }
 
-  // 房间列表（bootstrap 之外的刷新入口）
   if (m === 'GET' && p === '/api/rooms') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
     return sendJson(res, 200, { ok: true, rooms: db.rooms.map(roomPublic) });
   }
 
-  // 新建房间
   if (m === 'POST' && p === '/api/rooms') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    if (db.settings.readOnly && a.user.role !== 'admin') {
+      return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能新建房间' });
+    }
+    if (a.user.mute) {
+      return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能新建房间', mute: a.user.mute });
+    }
     const b = await readBody(req);
-    const clientId = clean(b.clientId, 64);
     const name = clean(b.roomName, MAX_ROOM_NAME);
     const topic = clean(b.topic, MAX_TOPIC);
     if (!name) return sendJson(res, 400, { ok: false, msg: '请输入房间名称' });
     if (db.rooms.some((r) => r.name === name)) return sendJson(res, 409, { ok: false, msg: '已经有同名房间了，换一个吧' });
     if (db.rooms.length >= 60) return sendJson(res, 400, { ok: false, msg: '房间太多了，先删几个吧' });
-    const room = { id: rid('r'), name, topic, createdAt: Date.now() };
+    const room = { id: rid('r'), name, topic, createdAt: Date.now(), createdBy: a.user.id };
     db.rooms.push(room);
     saveDb();
     const pub = roomPublic(room);
     broadcast('room', { room: pub });
-    void clientId;
     return sendJson(res, 200, { ok: true, room: pub });
   }
 
-  // /api/rooms/:id/messages
   let mm = p.match(/^\/api\/rooms\/([A-Za-z0-9_\-]+)\/messages$/);
   if (mm) {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
     const room = roomById(mm[1]);
     if (!room) return sendJson(res, 404, { ok: false, msg: '房间不存在' });
 
@@ -348,15 +825,21 @@ async function handleApi(req, res, url) {
     }
 
     if (m === 'POST') {
+      if (db.settings.readOnly && a.user.role !== 'admin') {
+        return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能发言' });
+      }
+      if (a.user.mute) {
+        return sendJson(res, 403, {
+          ok: false, code: 'MUTED',
+          msg: '你已被禁言：' + muteText(a.user.mute) + (a.user.mute.reason ? '，原因：' + a.user.mute.reason : ''),
+          mute: a.user.mute,
+        });
+      }
       const b = await readBody(req);
-      const clientId = clean(b.clientId, 64);
-      const name = clean(b.name, MAX_NAME);
       const text = clean(b.text, MAX_TEXT + 1);
-      if (!clientId) return sendJson(res, 400, { ok: false, msg: '缺少 clientId' });
-      if (!name) return sendJson(res, 400, { ok: false, msg: '请先起个名字' });
       if (!text) return sendJson(res, 400, { ok: false, msg: '消息不能为空' });
       if (text.length > MAX_TEXT) return sendJson(res, 400, { ok: false, msg: `消息太长啦（最多 ${MAX_TEXT} 字）` });
-      if (hitLimit(clientId)) return sendJson(res, 429, { ok: false, msg: '发得太快啦，歇两秒再发' });
+      if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '发得太快啦，歇两秒再发' });
 
       let replyTo = null;
       if (b.replyToId) {
@@ -368,15 +851,15 @@ async function handleApi(req, res, url) {
         id: rid('m'),
         roomId: room.id,
         seq: db.nextSeq++,
-        clientId,
-        name,
+        userId: a.user.id,
+        username: a.user.username,
+        name: a.user.nickname,
         text,
         ts: Date.now(),
         replyTo,
       };
       db.messages.push(msg);
 
-      // 超量裁剪：只裁剪本房间最旧的
       const roomMsgs = db.messages.filter((x) => x.roomId === room.id);
       if (roomMsgs.length > MAX_MSGS_PER_ROOM) {
         const drop = new Set(roomMsgs.slice(0, roomMsgs.length - MAX_MSGS_PER_ROOM).map((x) => x.id));
@@ -384,12 +867,11 @@ async function handleApi(req, res, url) {
       }
       saveDb();
 
-      // 发消息 = 停止输入
-      const c = clients.get(clientId);
+      const c = clients.get(a.user.id);
       if (c && c.typingRoom) {
         c.typingRoom = null;
         if (c.typingTimer) { clearTimeout(c.typingTimer); c.typingTimer = 0; }
-        broadcast('typing', { roomId: room.id, clientId, name, typing: false });
+        broadcast('typing', { roomId: room.id, userId: a.user.id, name: a.user.nickname, typing: false });
       }
 
       broadcast('message', { roomId: room.id, message: msg });
@@ -397,45 +879,347 @@ async function handleApi(req, res, url) {
     }
   }
 
-  // 删除消息（只能删自己的）
+  // 删除消息（自己的，或管理员）
   let md = p.match(/^\/api\/messages\/([A-Za-z0-9_\-]+)$/);
   if (md && m === 'DELETE') {
-    const clientId = clean(url.searchParams.get('clientId'), 64);
+    const a = requireAuth(req, res, url);
+    if (!a) return;
     const idx = db.messages.findIndex((x) => x.id === md[1]);
     if (idx < 0) return sendJson(res, 404, { ok: false, msg: '消息不存在' });
     const msg = db.messages[idx];
-    if (!clientId || msg.clientId !== clientId) return sendJson(res, 403, { ok: false, msg: '只能删除自己的消息' });
+    const isAdmin = a.user.role === 'admin';
+    if (msg.userId !== a.user.id && !isAdmin) return sendJson(res, 403, { ok: false, msg: '只能删除自己的消息' });
     db.messages.splice(idx, 1);
     saveDb();
+    if (isAdmin && msg.userId !== a.user.id) {
+      addAudit(a.user, 'message.delete', 'message', msg.id, msg.name, '删除消息：' + msg.text.slice(0, 80));
+      saveDb();
+    }
     broadcast('message:delete', { roomId: msg.roomId, id: msg.id });
     return sendJson(res, 200, { ok: true });
   }
 
-  // 正在输入
   if (m === 'POST' && p === '/api/typing') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    if (db.settings.readOnly && a.user.role !== 'admin') return sendJson(res, 200, { ok: true });
+    if (a.user.mute) return sendJson(res, 200, { ok: true });
     const b = await readBody(req);
-    const clientId = clean(b.clientId, 64);
     const roomId = clean(b.roomId, 64);
-    if (!clientId) return sendJson(res, 400, { ok: false, msg: '缺少 clientId' });
-    const c = getClient(clientId);
-    if (b.name) c.name = clean(b.name, MAX_NAME);
+    const c = clientOf(a.user.id);
     if (c.typingTimer) { clearTimeout(c.typingTimer); c.typingTimer = 0; }
     if (b.typing && roomId && roomById(roomId)) {
       c.typingRoom = roomId;
-      broadcast('typing', { roomId, clientId, name: c.name, typing: true });
+      broadcast('typing', { roomId, userId: a.user.id, name: a.user.nickname, typing: true });
       c.typingTimer = setTimeout(() => {
         c.typingTimer = 0;
         if (c.typingRoom === roomId) {
           c.typingRoom = null;
-          broadcast('typing', { roomId, clientId, name: c.name, typing: false });
+          broadcast('typing', { roomId, userId: a.user.id, name: a.user.nickname, typing: false });
         }
       }, 6000);
     } else {
       const prev = c.typingRoom;
       c.typingRoom = null;
-      if (prev) broadcast('typing', { roomId: prev, clientId, name: c.name, typing: false });
+      if (prev) broadcast('typing', { roomId: prev, userId: a.user.id, name: a.user.nickname, typing: false });
     }
     return sendJson(res, 200, { ok: true });
+  }
+
+  /* ================= 管理后台 API ================= */
+  if (p.startsWith('/api/admin/')) {
+    const a = requireAdmin(req, res, url);
+    if (!a) return;
+    const admin = a.user;
+
+    if (m === 'GET' && p === '/api/admin/overview') {
+      const now = Date.now();
+      const dayStart = new Date().setHours(0, 0, 0, 0);
+      const users = db.users.map((u) => { expireModeration(u, now); return u; });
+      return sendJson(res, 200, {
+        ok: true,
+        stats: {
+          users: users.length,
+          admins: users.filter((u) => u.role === 'admin').length,
+          online: onlineList().length,
+          banned: users.filter((u) => !!u.ban).length,
+          muted: users.filter((u) => !!u.mute).length,
+          rooms: db.rooms.length,
+          messages: db.messages.length,
+          messagesToday: db.messages.filter((x) => x.ts >= dayStart).length,
+          newUsersToday: users.filter((u) => (u.createdAt || 0) >= dayStart).length,
+        },
+        recentUsers: [...users].sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0)).slice(0, 6).map(adminUserView),
+        recentAudit: db.audit.slice(-8).reverse(),
+        online: onlineList(),
+        settings: publicSettings(),
+        rooms: db.rooms.map(roomPublic),
+      });
+    }
+
+    /* ---- 用户管理 ---- */
+    if (m === 'GET' && p === '/api/admin/users') {
+      const q = oneLine(url.searchParams.get('q') || '').toLowerCase();
+      const filter = String(url.searchParams.get('filter') || 'all');
+      const limit = Math.min(500, Math.max(1, parseInt(url.searchParams.get('limit') || '200', 10) || 200));
+      let list = [...db.users].sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
+      list.forEach((u) => expireModeration(u));
+      if (q) list = list.filter((u) => [u.username, u.nickname, u.id].some((v) => String(v || '').toLowerCase().includes(q)));
+      if (filter === 'banned') list = list.filter((u) => !!u.ban);
+      else if (filter === 'muted') list = list.filter((u) => !!u.mute);
+      else if (filter === 'admin') list = list.filter((u) => u.role === 'admin');
+      else if (filter === 'online') list = list.filter((u) => isUserOnline(u.id));
+      const total = list.length;
+      list = list.slice(0, limit);
+      return sendJson(res, 200, { ok: true, total, users: list.map(adminUserView) });
+    }
+
+    if (m === 'POST' && p === '/api/admin/users') {
+      const b = await readBody(req);
+      const uv = validateUsername(b.username);
+      if (uv.error) return sendJson(res, 400, { ok: false, msg: uv.error });
+      if (findUserByUsername(uv.username)) return sendJson(res, 409, { ok: false, msg: '这个用户名已经存在' });
+      const pv = validatePassword(b.password);
+      if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
+      const nickname = oneLine(clean(b.nickname || uv.username, MAX_NAME)).slice(0, MAX_NAME) || uv.username;
+      const user = makeUser({ username: uv.username, nickname, password: pv.password, role: b.role === 'admin' ? 'admin' : 'user' });
+      db.users.push(user);
+      addAudit(admin, 'user.create', 'user', user.id, user.nickname, '新建账号 @' + user.username + '（' + (user.role === 'admin' ? '管理员' : '普通用户') + '）');
+      saveDbNow();
+      return sendJson(res, 200, { ok: true, user: adminUserView(user) });
+    }
+
+    let um = p.match(/^\/api\/admin\/users\/([A-Za-z0-9_\-]+)(?:\/(ban|unban|mute|unmute|role|kick|reset-password))?$/);
+    if (um) {
+      const target = findUserById(um[1]);
+      if (!target) return sendJson(res, 404, { ok: false, msg: '用户不存在' });
+      const action = um[2] || '';
+
+      if (m === 'DELETE' && !action) {
+        if (target.id === admin.id) return sendJson(res, 400, { ok: false, msg: '不能删除当前登录的管理员自己' });
+        if (target.role === 'admin') return sendJson(res, 400, { ok: false, msg: '请先取消该用户的管理员身份' });
+        db.users = db.users.filter((u) => u.id !== target.id);
+        revokeUserSessions(target.id);
+        addAudit(admin, 'user.delete', 'user', target.id, target.nickname, '删除账号 @' + target.username + '（聊天记录保留）');
+        saveDbNow();
+        kickOnlineUser(target.id, 'kicked', { reason: '账号已被管理员删除' });
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (m === 'POST' && action === 'ban') {
+        if (target.id === admin.id) return sendJson(res, 400, { ok: false, msg: '不能封禁自己' });
+        if (target.role === 'admin') return sendJson(res, 400, { ok: false, msg: '不能封禁管理员，请先取消其管理员身份' });
+        const b = await readBody(req);
+        const minutes = parseDurationMinutes(b);
+        if (!Number.isFinite(minutes)) return sendJson(res, 400, { ok: false, msg: '封禁时长不正确' });
+        const until = minutes === 0 ? 0 : Date.now() + minutes * 60000;
+        const reason = reasonText(b.reason, '违反社区规范');
+        target.ban = { until, reason, by: admin.id, at: Date.now() };
+        revokeUserSessions(target.id);
+        addAudit(admin, 'user.ban', 'user', target.id, target.nickname, '封禁 ' + banText(target.ban) + '，原因：' + reason);
+        saveDbNow();
+        kickOnlineUser(target.id, 'banned', { ban: target.ban, msg: '账号已被封禁：' + banText(target.ban) + '，原因：' + reason });
+        return sendJson(res, 200, { ok: true, user: adminUserView(target) });
+      }
+
+      if (m === 'POST' && action === 'unban') {
+        target.ban = null;
+        addAudit(admin, 'user.unban', 'user', target.id, target.nickname, '解除封禁');
+        saveDbNow();
+        return sendJson(res, 200, { ok: true, user: adminUserView(target) });
+      }
+
+      if (m === 'POST' && action === 'mute') {
+        if (target.id === admin.id) return sendJson(res, 400, { ok: false, msg: '不能禁言自己' });
+        if (target.role === 'admin') return sendJson(res, 400, { ok: false, msg: '不能禁言管理员，请先取消其管理员身份' });
+        const b = await readBody(req);
+        const minutes = parseDurationMinutes(b);
+        if (!Number.isFinite(minutes)) return sendJson(res, 400, { ok: false, msg: '禁言时长不正确' });
+        const until = minutes === 0 ? 0 : Date.now() + minutes * 60000;
+        const reason = reasonText(b.reason, '违反社区规范');
+        target.mute = { until, reason, by: admin.id, at: Date.now() };
+        addAudit(admin, 'user.mute', 'user', target.id, target.nickname, '禁言 ' + muteText(target.mute) + '，原因：' + reason);
+        saveDbNow();
+        sendToUser(target.id, 'me:update', { user: publicUser(target), settings: publicSettings() });
+        sendToUser(target.id, 'toast', { text: '你已被禁言：' + muteText(target.mute) });
+        return sendJson(res, 200, { ok: true, user: adminUserView(target) });
+      }
+
+      if (m === 'POST' && action === 'unmute') {
+        target.mute = null;
+        addAudit(admin, 'user.unmute', 'user', target.id, target.nickname, '解除禁言');
+        saveDbNow();
+        sendToUser(target.id, 'me:update', { user: publicUser(target), settings: publicSettings() });
+        sendToUser(target.id, 'toast', { text: '管理员已解除你的禁言' });
+        return sendJson(res, 200, { ok: true, user: adminUserView(target) });
+      }
+
+      if (m === 'POST' && action === 'role') {
+        const b = await readBody(req);
+        const role = b.role === 'admin' ? 'admin' : 'user';
+        if (target.id === admin.id) return sendJson(res, 400, { ok: false, msg: '不能修改自己的管理员身份' });
+        if (target.role === 'admin' && role === 'user' && db.users.filter((u) => u.role === 'admin').length <= 1) {
+          return sendJson(res, 400, { ok: false, msg: '至少要保留一个管理员' });
+        }
+        if (target.role !== role) {
+          target.role = role;
+          addAudit(admin, 'user.role', 'user', target.id, target.nickname, role === 'admin' ? '设为管理员' : '取消管理员身份');
+          saveDbNow();
+          sendToUser(target.id, 'me:update', { user: publicUser(target), settings: publicSettings() });
+        }
+        return sendJson(res, 200, { ok: true, user: adminUserView(target) });
+      }
+
+      if (m === 'POST' && action === 'kick') {
+        if (target.id === admin.id) return sendJson(res, 400, { ok: false, msg: '不能把自己踢下线' });
+        revokeUserSessions(target.id);
+        addAudit(admin, 'user.kick', 'user', target.id, target.nickname, '强制下线（清空登录状态）');
+        saveDbNow();
+        kickOnlineUser(target.id, 'kicked', { reason: '管理员已将你强制下线，请重新登录' });
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (m === 'POST' && action === 'reset-password') {
+        const b = await readBody(req);
+        const pv = validatePassword(b.newPassword);
+        if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
+        target.passHash = hashPassword(pv.password);
+        revokeUserSessions(target.id);
+        addAudit(admin, 'user.reset_password', 'user', target.id, target.nickname, '重置密码并强制下线');
+        saveDbNow();
+        kickOnlineUser(target.id, 'kicked', { reason: '密码已被管理员重置，请用新密码重新登录' });
+        return sendJson(res, 200, { ok: true });
+      }
+    }
+
+    /* ---- 消息管理 ---- */
+    if (m === 'GET' && p === '/api/admin/messages') {
+      const q = oneLine(url.searchParams.get('q') || '').toLowerCase();
+      const roomId = clean(url.searchParams.get('roomId') || '', 64);
+      const userId = clean(url.searchParams.get('userId') || '', 64);
+      const limit = Math.min(500, Math.max(1, parseInt(url.searchParams.get('limit') || '200', 10) || 200));
+      let list = [...db.messages].sort((x, y) => (y.ts || 0) - (x.ts || 0));
+      if (roomId) list = list.filter((x) => x.roomId === roomId);
+      if (userId) list = list.filter((x) => x.userId === userId);
+      if (q) list = list.filter((x) => [x.text, x.name, x.username, x.userId].some((v) => String(v || '').toLowerCase().includes(q)));
+      const total = list.length;
+      const roomMap = new Map(db.rooms.map((r) => [r.id, r.name]));
+      list = list.slice(0, limit).map((x) => ({ ...x, roomName: roomMap.get(x.roomId) || '已删除房间' }));
+      return sendJson(res, 200, { ok: true, total, messages: list });
+    }
+
+    let adm = p.match(/^\/api\/admin\/messages\/([A-Za-z0-9_\-]+)$/);
+    if (adm && m === 'DELETE') {
+      const idx = db.messages.findIndex((x) => x.id === adm[1]);
+      if (idx < 0) return sendJson(res, 404, { ok: false, msg: '消息不存在' });
+      const msg = db.messages[idx];
+      db.messages.splice(idx, 1);
+      addAudit(admin, 'message.delete', 'message', msg.id, msg.name, '在「' + ((roomById(msg.roomId) || {}).name || '未知房间') + '」删除消息：' + msg.text.slice(0, 80));
+      saveDbNow();
+      broadcast('message:delete', { roomId: msg.roomId, id: msg.id });
+      return sendJson(res, 200, { ok: true });
+    }
+
+    /* ---- 房间管理 ---- */
+    if (m === 'GET' && p === '/api/admin/rooms') {
+      const rooms = db.rooms.map((r) => {
+        const count = db.messages.reduce((n, x) => n + (x.roomId === r.id ? 1 : 0), 0);
+        return { ...roomPublic(r), messageCount: count };
+      });
+      return sendJson(res, 200, { ok: true, rooms });
+    }
+
+    if (m === 'POST' && p === '/api/admin/rooms') {
+      const b = await readBody(req);
+      const name = clean(b.roomName != null ? b.roomName : b.name, MAX_ROOM_NAME);
+      const topic = clean(b.topic, MAX_TOPIC);
+      if (!name) return sendJson(res, 400, { ok: false, msg: '请输入房间名称' });
+      if (db.rooms.some((r) => r.name === name)) return sendJson(res, 409, { ok: false, msg: '已经有同名房间了' });
+      if (db.rooms.length >= 60) return sendJson(res, 400, { ok: false, msg: '房间数量已达上限（60）' });
+      const room = { id: rid('r'), name, topic, createdAt: Date.now(), createdBy: admin.id };
+      db.rooms.push(room);
+      addAudit(admin, 'room.create', 'room', room.id, room.name, '新建房间「' + room.name + '」');
+      saveDbNow();
+      const pub = roomPublic(room);
+      broadcast('room', { room: pub });
+      return sendJson(res, 200, { ok: true, room: pub });
+    }
+
+    let rm = p.match(/^\/api\/admin\/rooms\/([A-Za-z0-9_\-]+)(?:\/(purge))?$/);
+    if (rm) {
+      const room = roomById(rm[1]);
+      if (!room) return sendJson(res, 404, { ok: false, msg: '房间不存在' });
+      const sub = rm[2] || '';
+
+      if (m === 'POST' && sub === 'purge') {
+        const before = db.messages.length;
+        db.messages = db.messages.filter((x) => x.roomId !== room.id);
+        const removed = before - db.messages.length;
+        addAudit(admin, 'room.purge', 'room', room.id, room.name, '清空房间「' + room.name + '」的 ' + removed + ' 条消息');
+        saveDbNow();
+        broadcast('room:purged', { roomId: room.id, room: roomPublic(room) });
+        return sendJson(res, 200, { ok: true, removed });
+      }
+
+      if (m === 'PATCH' && !sub) {
+        const b = await readBody(req);
+        const name = clean(b.roomName != null ? b.roomName : b.name, MAX_ROOM_NAME);
+        const topic = clean(b.topic, MAX_TOPIC);
+        if (!name) return sendJson(res, 400, { ok: false, msg: '房间名称不能为空' });
+        if (db.rooms.some((r) => r.id !== room.id && r.name === name)) return sendJson(res, 409, { ok: false, msg: '已经有同名房间了' });
+        room.name = name;
+        room.topic = topic;
+        addAudit(admin, 'room.update', 'room', room.id, room.name, '修改房间为「' + room.name + '」' + (topic ? '，话题：' + topic : ''));
+        saveDbNow();
+        const pub = roomPublic(room);
+        broadcast('room:update', { room: pub });
+        return sendJson(res, 200, { ok: true, room: pub });
+      }
+
+      if (m === 'DELETE' && !sub) {
+        if (db.rooms.length <= 1) return sendJson(res, 400, { ok: false, msg: '至少要保留一个房间' });
+        db.rooms = db.rooms.filter((r) => r.id !== room.id);
+        db.messages = db.messages.filter((x) => x.roomId !== room.id);
+        addAudit(admin, 'room.delete', 'room', room.id, room.name, '删除房间「' + room.name + '」及其全部消息');
+        saveDbNow();
+        broadcast('room:delete', { roomId: room.id });
+        return sendJson(res, 200, { ok: true });
+      }
+    }
+
+    /* ---- 全站设置 ---- */
+    if (m === 'GET' && p === '/api/admin/settings') {
+      return sendJson(res, 200, { ok: true, settings: publicSettings() });
+    }
+
+    if ((m === 'PUT' || m === 'POST') && p === '/api/admin/settings') {
+      const b = await readBody(req);
+      const before = publicSettings();
+      const next = {
+        announcement: b.announcement != null ? clean(b.announcement, MAX_ANNOUNCEMENT) : before.announcement,
+        allowRegister: b.allowRegister != null ? !!b.allowRegister : before.allowRegister,
+        readOnly: b.readOnly != null ? !!b.readOnly : before.readOnly,
+      };
+      if (next.allowRegister === false && db.users.length === 0) next.allowRegister = true;
+      db.settings = Object.assign({}, db.settings, next);
+      const diffs = [];
+      if (next.announcement !== before.announcement) diffs.push('公告：' + (next.announcement ? next.announcement.slice(0, 50) : '（清空）'));
+      if (next.allowRegister !== before.allowRegister) diffs.push('注册：' + (next.allowRegister ? '开启' : '关闭'));
+      if (next.readOnly !== before.readOnly) diffs.push('全站只读：' + (next.readOnly ? '开启' : '关闭'));
+      if (diffs.length) addAudit(admin, 'settings.update', 'settings', 'global', '全站设置', diffs.join('；'));
+      saveDbNow();
+      const settings = publicSettings();
+      broadcast('settings', { settings });
+      return sendJson(res, 200, { ok: true, settings });
+    }
+
+    /* ---- 操作日志 ---- */
+    if (m === 'GET' && p === '/api/admin/audit') {
+      const limit = Math.min(500, Math.max(1, parseInt(url.searchParams.get('limit') || '200', 10) || 200));
+      return sendJson(res, 200, { ok: true, total: db.audit.length, logs: db.audit.slice(-limit).reverse() });
+    }
+
+    return sendJson(res, 404, { ok: false, msg: 'not found' });
   }
 
   return sendJson(res, 404, { ok: false, msg: 'not found' });
@@ -463,7 +1247,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`聊会儿已启动： http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  （同时支持 /love 路径）`);
+  console.log(`聊会儿 v${VERSION} 已启动： http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  （同时支持 /love ，管理后台 /admin）`);
   console.log(`数据文件：${DB_FILE}`);
 });
 
