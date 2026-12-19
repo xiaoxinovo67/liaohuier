@@ -1,0 +1,15 @@
+{
+  "name": "liaohuier-chat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "聊会儿 · 液态玻璃风格公网聊天室（零依赖 Node 后端 + SSE 实时推送）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "share": "bash scripts/share.sh"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}

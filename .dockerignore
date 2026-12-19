@@ -1,0 +1,10 @@
+# 这些都不需要进镜像
+design/
+data/
+tools/
+node_modules/
+.git/
+.gitignore
+*.md
+*.log
+.DS_Store

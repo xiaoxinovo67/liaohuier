@@ -1,0 +1,7 @@
+# 真实聊天记录（每个人打开都会看到，不要提交到 GitHub）
+data/
+# 公网隧道工具下载到这里
+tools/
+node_modules/
+*.log
+.DS_Store

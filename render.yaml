@@ -1,0 +1,16 @@
+# Render 免费部署蓝图 —— 在 Render 网页里选 "New → Blueprint" 指向这个仓库即可
+# 免费档：不用绑卡；15 分钟没人访问会自动休眠，下次打开等约 1 分钟；
+#         免费档没有持久磁盘 → 容器重启后聊天记录会清空
+services:
+  - type: web
+    name: liaohuier
+    runtime: node
+    plan: free
+    buildCommand: "echo no-build-needed"
+    startCommand: "node server.js"
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: DATA_DIR
+        value: /tmp/liaohuier-data
+    healthCheckPath: /api/health
