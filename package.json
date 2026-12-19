@@ -1,8 +1,8 @@
 {
   "name": "liaohuier-chat",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "聊会儿 · 液态玻璃风格公网聊天室（零依赖 Node 后端 + SSE 实时推送）",
+  "description": "聊会儿 · 账号制液态玻璃聊天室（零依赖 Node 后端 + 登录 + 后台管理 + SSE 实时推送）",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
