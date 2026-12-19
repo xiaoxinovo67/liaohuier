@@ -14,7 +14,7 @@
      DELETE /api/messages/:id                删自己的消息
      POST /api/rooms                         新建房间
      POST /api/typing                        正在输入
-     GET  /api/events?token=（SSE）          实时事件
+     GET  /api/events（SSE，token 只放 Authorization 头）  实时事件
    ============================================================ */
 (() => {
   'use strict';
@@ -27,6 +27,12 @@
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (s) => String(s);
   const oneLine = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  // 和服务端保持一致的密码规则：至少 8 位，同时有字母和数字
+  function passwordIssue(p) {
+    if (!p || p.length < 8) return '密码至少 8 位';
+    if (!/[A-Za-z]/.test(p) || !/[0-9]/.test(p)) return '密码要同时包含字母和数字';
+    return '';
+  }
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const store = {
@@ -342,7 +348,8 @@
     const password2 = $('#regPassword2').value;
     if (!nickname) { setAuthError('#regErr', '请填写昵称'); return; }
     if (!/^[A-Za-z0-9_\u4e00-\u9fa5]{2,20}$/.test(username)) { setAuthError('#regErr', '用户名需为 2–20 位中文、字母、数字或下划线'); return; }
-    if (password.length < 6) { setAuthError('#regErr', '密码至少 6 位'); return; }
+    const pwdErr = passwordIssue(password);
+    if (pwdErr) { setAuthError('#regErr', pwdErr); return; }
     if (password !== password2) { setAuthError('#regErr', '两次输入的密码不一样'); return; }
     const btn = $('#btnRegister');
     if (btn.disabled) return;
@@ -489,8 +496,14 @@
     const newPassword = $('#inputNewPwd').value;
     const errEl = $('#pwdErr');
     errEl.hidden = true;
-    if (!oldPassword || newPassword.length < 6) {
-      errEl.textContent = '请输入原密码，新密码至少 6 位。';
+    if (!oldPassword) {
+      errEl.textContent = '请输入原密码。';
+      errEl.hidden = false;
+      return;
+    }
+    const pwdIssue = passwordIssue(newPassword);
+    if (pwdIssue) {
+      errEl.textContent = '新' + pwdIssue + '。';
       errEl.hidden = false;
       return;
     }
@@ -1004,11 +1017,104 @@
   /* ================= SSE 实时事件 ================= */
   let lastAuthCheck = 0;
 
+  // 用 fetch 流式读取 SSE：可以把 token 放在 Authorization 请求头里，不会出现在网址和访问日志中
+  function openEventStream(url, token) {
+    let closed = false;
+    let controller = null;
+    let retryTimer = 0;
+    const listeners = new Map();
+    const stream = {
+      onopen: null,
+      onerror: null,
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(fn);
+      },
+      close() {
+        closed = true;
+        if (retryTimer) { clearTimeout(retryTimer); retryTimer = 0; }
+        if (controller) { try { controller.abort(); } catch {} controller = null; }
+      },
+    };
+
+    function emit(type, data) {
+      const list = listeners.get(type);
+      if (!list) return;
+      const ev = { type, data };
+      for (const fn of [...list]) { try { fn(ev); } catch {} }
+    }
+
+    function handleFrame(raw) {
+      let type = 'message';
+      const data = [];
+      for (const line of raw.split('\n')) {
+        if (!line || line.startsWith(':')) continue;
+        const c = line.indexOf(':');
+        const field = c < 0 ? line : line.slice(0, c);
+        let val = c < 0 ? '' : line.slice(c + 1);
+        if (val.startsWith(' ')) val = val.slice(1);
+        if (field === 'event') type = val;
+        else if (field === 'data') data.push(val);
+      }
+      if (data.length) emit(type, data.join('\n'));
+    }
+
+    function scheduleRetry() {
+      if (closed || retryTimer) return;
+      retryTimer = setTimeout(() => { retryTimer = 0; connect(); }, 2000);
+    }
+
+    async function connect() {
+      if (closed || !token) return;
+      controller = new AbortController();
+      try {
+        const res = await fetch(url, {
+          headers: { Authorization: 'Bearer ' + token, Accept: 'text/event-stream' },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (closed) return;
+        if (!res.ok || !res.body) {
+          if (stream.onerror) stream.onerror({ status: res.status });
+          scheduleRetry();
+          return;
+        }
+        if (stream.onopen) stream.onopen();
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done || closed) break;
+          buf += decoder.decode(value, { stream: true });
+          if (buf.length > 256 * 1024) buf = '';
+          let idx;
+          while ((idx = buf.indexOf('\n\n')) >= 0) {
+            const raw = buf.slice(0, idx);
+            buf = buf.slice(idx + 2);
+            handleFrame(raw);
+            if (closed) break;
+          }
+        }
+        if (!closed) {
+          if (stream.onerror) stream.onerror({});
+          scheduleRetry();
+        }
+      } catch (err) {
+        if (closed) return;
+        if (stream.onerror) stream.onerror(err);
+        scheduleRetry();
+      }
+    }
+
+    connect();
+    return stream;
+  }
+
   function connectSSE() {
-    if (state.es) { try { state.es.close(); } catch {} }
+    if (state.es) { try { state.es.close(); } catch {} state.es = null; }
     if (!state.token) return;
-    const url = apiUrl('/api/events?token=' + encodeURIComponent(state.token));
-    const es = new EventSource(url);
+    const es = openEventStream(apiUrl('/api/events'), state.token);
     state.es = es;
 
     es.onopen = () => {
