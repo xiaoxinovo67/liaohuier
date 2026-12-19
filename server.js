@@ -28,7 +28,7 @@ const PUBLIC_DIR = path.join(ROOT, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -36,10 +36,20 @@ const MAX_ROOM_NAME = 20;
 const MAX_TOPIC = 40;
 const MAX_MSGS_PER_ROOM = 5000;
 const MAX_ANNOUNCEMENT = 300;
-const SESSION_TTL = 30 * 24 * 60 * 60 * 1000; // 登录状态保持 30 天
+const SESSION_TTL = 30 * 24 * 60 * 60 * 1000; // 普通用户登录状态最多保持 30 天
+const USER_IDLE_MS = 14 * 24 * 60 * 60 * 1000; // 普通用户 14 天不用自动过期
+const ADMIN_SESSION_TTL = 7 * 24 * 60 * 60 * 1000; // 管理员登录状态最多 7 天
+const ADMIN_IDLE_MS = Math.max(1000, Number(process.env.ADMIN_IDLE_MS) || 2 * 60 * 60 * 1000); // 管理员 2 小时不操作自动过期
+const ADMIN_SUDO_MS = Math.max(1000, Number(process.env.ADMIN_SUDO_MS) || 10 * 60 * 1000); // 敏感操作需 10 分钟内输过密码
 const MAX_SESSIONS_PER_USER = 10;            // 每个账号最多同时保留 10 个登录态
+const MAX_ADMIN_SESSIONS = 5;                // 管理员账号最多同时保留 5 个登录态
 const MAX_SSE_PER_USER = 5;                  // 每个账号最多 5 条实时连接
 const USERNAME_RE = /^[A-Za-z0-9_\u4e00-\u9fa5]{2,20}$/;
+const IS_PROD = process.env.NODE_ENV === 'production' || !!process.env.RAILWAY_PUBLIC_DOMAIN || process.env.RAILWAY_ENVIRONMENT;
+const COOKIE_SECURE = IS_PROD && process.env.LH_INSECURE_COOKIE !== '1';
+const SID_COOKIE = COOKIE_SECURE ? '__Host-lh_sid' : 'lh_sid';
+const ADMIN_SETUP_KEY = String(process.env.ADMIN_SETUP_KEY || '').trim();
+const DB_VERSION = 3;
 
 /* ---- 限流 / 防爆破参数（OWASP：认证接口单独限流 + 账号失败锁定） ---- */
 const TEST_UNLIMITED = process.env.LH_TEST_UNLIMITED === '1'; // 仅本地自动化测试使用，生产不要设置
@@ -70,7 +80,7 @@ const DEFAULT_SETTINGS = {
 function makeFreshDb() {
   const now = Date.now();
   return {
-    version: 2,
+    version: DB_VERSION,
     rooms: SEED_ROOMS.map((r, i) => ({ ...r, createdAt: now + i })),
     messages: [],
     nextSeq: 1,
@@ -100,7 +110,9 @@ function loadDb() {
       readOnly: !!rawSettings.readOnly,
     };
     if (!Number.isFinite(d.nextSeq) || d.nextSeq < 1) d.nextSeq = d.messages.reduce((m, x) => Math.max(m, Number(x.seq) || 0), 0) + 1;
-    d.version = 2;
+    // v2.2 会话升级：旧版本 token 全部作废，强制重新登录获取新的安全会话
+    if (d.version !== DB_VERSION) d.sessions = {};
+    d.version = DB_VERSION;
     return d;
   } catch (e) {
     if (e && e.code !== 'ENOENT') console.warn('[db] 读取失败，使用初始数据：', e.message);
@@ -162,8 +174,12 @@ const COMMON_SEC_HEADERS = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'Permissions-Policy': 'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
   'X-Permitted-Cross-Domain-Policies': 'none',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'X-XSS-Protection': '0',
 };
-const HTML_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+const API_CSP = "default-src 'none'; frame-ancestors 'none'";
+const HTML_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; manifest-src 'self'";
 const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:";
 
 const ALLOWED_ORIGINS = new Set();
@@ -191,11 +207,81 @@ function corsHeadersFor(req) {
   if (!origin || !originAllowed(origin)) return { Vary: 'Origin' };
   return {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With',
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
     'Access-Control-Max-Age': '600',
+    ...(origin !== 'null' && origin !== 'file://' ? { 'Access-Control-Allow-Credentials': 'true' } : {}),
     Vary: 'Origin',
   };
+}
+
+/* ---- Web 会话 Cookie / CSRF 防护 ----
+   · 浏览器（网页端）登录只用 HttpOnly Cookie 保存会话，JS 读不到 token，XSS 也偷不走
+   · Cookie 带 Secure + SameSite=Strict；写请求还要求自定义头 X-Requested-With（跨站表单无法伪造）
+   · 安卓 APK（file:// 页面）继续用 Authorization: Bearer，不受 Cookie 规则影响
+*/
+function parseCookies(req) {
+  const raw = String(req.headers.cookie || '');
+  if (!raw || raw.length > 8192) return {};
+  const out = Object.create(null);
+  let n = 0;
+  for (const part of raw.split(';')) {
+    if (++n > 40) break;
+    const i = part.indexOf('=');
+    if (i < 1) continue;
+    const k = part.slice(0, i).trim();
+    let v = part.slice(i + 1).trim();
+    if (v.startsWith('"') && v.endsWith('"')) v = v.slice(1, -1);
+    try { v = decodeURIComponent(v); } catch {}
+    if (k && v.length <= 512) out[k] = v;
+  }
+  return out;
+}
+
+function webOriginAllowed(req) {
+  const origin = String(req.headers.origin || '');
+  return !!origin && origin !== 'null' && origin !== 'file://' && originAllowed(origin);
+}
+
+function cookieAuthAllowed(req) {
+  const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (site) return site === 'same-origin';
+  const origin = String(req.headers.origin || '');
+  if (origin) return webOriginAllowed(req);
+  return true;
+}
+
+function isWebClient(req) {
+  if (webOriginAllowed(req)) return true;
+  const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  return site === 'same-origin' && !/^(null|file:)$/i.test(String(req.headers.origin || '').trim());
+}
+
+function setSessionCookie(res, token, ttlMs) {
+  if (!token) return;
+  const parts = [
+    SID_COOKIE + '=' + token,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Strict',
+    'Max-Age=' + Math.max(0, Math.floor(ttlMs / 1000)),
+  ];
+  if (COOKIE_SECURE) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(res) {
+  const parts = [SID_COOKIE + '=', 'Path=/', 'HttpOnly', 'SameSite=Strict', 'Max-Age=0'];
+  if (COOKIE_SECURE) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function respondSession(res, body, token, ttlMs, req) {
+  if (isWebClient(req)) {
+    setSessionCookie(res, token, ttlMs);
+    return sendJson(res, 200, { ...body, cookieAuth: true });
+  }
+  return sendJson(res, 200, { ...body, token });
 }
 
 function sendJson(res, code, obj) {
@@ -204,6 +290,7 @@ function sendJson(res, code, obj) {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': body.length,
     'Cache-Control': 'no-store',
+    'Content-Security-Policy': API_CSP,
     ...COMMON_SEC_HEADERS,
     ...(res._cors || { Vary: 'Origin' }),
   });
@@ -307,42 +394,60 @@ function roomPublic(room) {
   };
 }
 
+// 普通聊天接口不暴露账号用户名 username，只保留展示用昵称与消息归属 userId（后台接口仍可审计）
+function publicMessage(m) {
+  return {
+    id: m.id, roomId: m.roomId, seq: m.seq, userId: m.userId,
+    name: m.name, text: m.text, ts: m.ts, replyTo: m.replyTo || null,
+  };
+}
+
 /* ---------------- 密码 / 会话 ---------------- */
+// s2：scrypt N=32768, r=8, p=1（比旧版 s1 抗 GPU 暴力破解更强）；s1 仍可验证，登录成功后自动升级
+const SCRYPT_S2 = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 function hashPassword(password) {
   const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(String(password), salt, 48);
-  return 's1$' + salt.toString('hex') + '$' + hash.toString('hex');
+  const hash = crypto.scryptSync(String(password), salt, 48, SCRYPT_S2);
+  return 's2$' + salt.toString('hex') + '$' + hash.toString('hex');
 }
 
 function verifyPassword(password, stored) {
   const parts = String(stored || '').split('$');
-  if (parts.length !== 3 || parts[0] !== 's1') return false;
+  if (parts.length !== 3) return false;
+  const ver = parts[0];
+  if (ver !== 's2' && ver !== 's1') return false;
   try {
     const salt = Buffer.from(parts[1], 'hex');
     const expected = Buffer.from(parts[2], 'hex');
-    const got = crypto.scryptSync(String(password), salt, expected.length);
+    if (!salt.length || expected.length < 16) return false;
+    const got = crypto.scryptSync(String(password), salt, expected.length, ver === 's2' ? SCRYPT_S2 : undefined);
     return got.length === expected.length && crypto.timingSafeEqual(got, expected);
   } catch { return false; }
 }
+
+const needsPasswordRehash = (stored) => !String(stored || '').startsWith('s2$');
 
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
 // 用户名不存在时也跑一次 scrypt，让响应时间和「密码错误」一样，防止靠时间猜账号是否存在
 const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
 
-function createSession(userId, req) {
+function createSession(userId, req, role) {
   const token = crypto.randomBytes(32).toString('hex');
   const key = sha256(token);
   const now = Date.now();
+  const isAdmin = role === 'admin';
+  const ttl = isAdmin ? ADMIN_SESSION_TTL : SESSION_TTL;
   // 顺手清理过期会话
   for (const [k, s] of Object.entries(db.sessions)) {
     if (!s || !s.expiresAt || s.expiresAt <= now) delete db.sessions[k];
   }
-  // 每个账号最多保留 MAX_SESSIONS_PER_USER 个登录态，超出就踢掉最早的那个
+  // 每个账号最多保留 N 个登录态，超出就踢掉最早的那个（管理员保留更少）
   const mine = Object.entries(db.sessions)
     .filter(([, s]) => s && s.userId === userId)
     .sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
-  while (mine.length >= MAX_SESSIONS_PER_USER) {
+  const maxSessions = isAdmin ? MAX_ADMIN_SESSIONS : MAX_SESSIONS_PER_USER;
+  while (mine.length >= maxSessions) {
     const [oldKey] = mine.shift();
     delete db.sessions[oldKey];
     closeSessionConns(oldKey);
@@ -350,23 +455,30 @@ function createSession(userId, req) {
   db.sessions[key] = {
     userId,
     createdAt: now,
-    expiresAt: now + SESSION_TTL,
+    lastUsedAt: now,
+    expiresAt: now + ttl,
+    sudoUntil: isAdmin ? now + ADMIN_SUDO_MS : 0,
     ip: clientIp(req),
     ua: clean(req.headers['user-agent'] || '', 160),
   };
-  return { token, key };
+  return { token, key, ttl };
 }
 
 function bearerToken(req) {
   const h = String(req.headers.authorization || '');
-  const m = h.match(/^Bearer\s+(.+)$/i);
-  return m ? m[1].trim() : '';
+  const m = h.match(/^Bearer\s+([A-Fa-f0-9]{64})$/);
+  return m ? m[1] : '';
 }
 
-function revokeUserSessions(userId, exceptKey) {
+function revokeUserSessions(userId, exceptKey, event, data) {
+  let removed = false;
   for (const [k, s] of Object.entries(db.sessions)) {
-    if (s && s.userId === userId && k !== exceptKey) delete db.sessions[k];
+    if (!s || s.userId !== userId || k === exceptKey) continue;
+    delete db.sessions[k];
+    removed = true;
+    if (event) closeSessionConns(k, event, data);
   }
+  return removed;
 }
 
 /* ---------------- 封禁 / 禁言 ---------------- */
@@ -397,7 +509,6 @@ function publicUser(u) {
     createdAt: u.createdAt || 0,
     lastLoginAt: u.lastLoginAt || 0,
     lastSeenAt: u.lastSeenAt || 0,
-    lastIp: u.lastIp || '',
     ban: u.ban ? { until: u.ban.until || 0, reason: u.ban.reason || '', at: u.ban.at || 0 } : null,
     mute: u.mute ? { until: u.mute.until || 0, reason: u.mute.reason || '', at: u.mute.at || 0 } : null,
   };
@@ -413,9 +524,23 @@ function publicSettings() {
 
 /** 校验请求携带的登录态；失败返回 { error }，成功返回 { user, tokenKey, session } */
 function authOf(req, url, opts = {}) {
-  // 登录 token 只允许放 Authorization 请求头，不再接受 URL 查询参数（避免出现在访问日志里）
-  const token = bearerToken(req);
+  // Bearer：安卓 APK / API 客户端；Cookie：网页端（HttpOnly，JS 读不到）
+  const bearer = bearerToken(req);
+  let token = '';
+  let via = '';
+  if (bearer) { token = bearer; via = 'bearer'; }
+  else {
+    const cookieTok = parseCookies(req)[SID_COOKIE];
+    if (cookieTok && cookieAuthAllowed(req)) { token = cookieTok; via = 'cookie'; }
+  }
   if (!token) return { error: [401, { ok: false, code: 'UNAUTH', msg: '请先登录' }] };
+
+  // Cookie 写请求必须带网页端自定义头，配合 SameSite=Strict 双重防 CSRF
+  if (via === 'cookie' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    if (String(req.headers['x-requested-with'] || '').toLowerCase() !== 'liaohuier-web') {
+      return { error: [403, { ok: false, code: 'CSRF', msg: '请求来源校验失败，请刷新页面后再试' }] };
+    }
+  }
 
   const key = sha256(token);
   const sess = db.sessions[key];
@@ -428,6 +553,19 @@ function authOf(req, url, opts = {}) {
   if (!user) {
     delete db.sessions[key]; saveDb();
     return { error: [401, { ok: false, code: 'UNAUTH', msg: '账号不存在，请重新登录' }] };
+  }
+  const isAdmin = (user.role || 'user') === 'admin';
+  // 管理员会话更短：7 天绝对过期 + 2 小时无操作过期；普通用户 30 天 + 14 天无操作
+  const lastUsed = sess.lastUsedAt || sess.createdAt || 0;
+  if (isAdmin) {
+    const created = sess.createdAt || 0;
+    if (now - created > ADMIN_SESSION_TTL || now - lastUsed > ADMIN_IDLE_MS) {
+      delete db.sessions[key]; saveDb();
+      return { error: [401, { ok: false, code: 'UNAUTH', msg: '管理员登录已过期，请重新登录' }] };
+    }
+  } else if (now - lastUsed > USER_IDLE_MS) {
+    delete db.sessions[key]; saveDb();
+    return { error: [401, { ok: false, code: 'UNAUTH', msg: '长时间未操作，请重新登录' }] };
   }
   if (expireModeration(user, now)) saveDb();
 
@@ -445,7 +583,11 @@ function authOf(req, url, opts = {}) {
     user.lastSeenAt = now;
     saveDb();
   }
-  return { user, tokenKey: key, session: sess };
+  if (!sess.lastUsedAt || now - sess.lastUsedAt > 60000) {
+    sess.lastUsedAt = now;
+    saveDb();
+  }
+  return { user, tokenKey: key, session: sess, via };
 }
 
 function requireAuth(req, res, url, opts = {}) {
@@ -462,6 +604,14 @@ function requireAdmin(req, res, url, opts = {}) {
     return null;
   }
   return a;
+}
+
+/** 敏感后台操作（改角色 / 删号 / 重置密码 / 新建管理员）需要管理员近期输入过密码 */
+function requireAdminSudo(a, res) {
+  const until = a.session && a.session.sudoUntil ? a.session.sudoUntil : 0;
+  if (until > Date.now()) return true;
+  sendJson(res, 403, { ok: false, code: 'REAUTH_REQUIRED', msg: '此操作需要重新输入管理员密码确认身份' });
+  return false;
 }
 
 /* ---------------- 在线状态 / SSE ---------------- */
@@ -676,12 +826,17 @@ const COMMON_PASSWORDS = new Set([
   'admin123', 'admin1234', 'iloveyou', '11111111', '00000000', '88888888',
   'woaini1314', 'qwer1234', '1qaz2wsx', 'asd12345', 'zxcv1234', 'root1234',
 ]);
-function validatePassword(raw) {
+function validatePassword(raw, context = {}) {
   const password = typeof raw === 'string' ? raw : '';
   if (password.length < 8) return { error: '密码至少 8 位' };
   if (password.length > 128) return { error: '密码太长了（最多 128 位）' };
   if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) return { error: '密码要同时包含字母和数字' };
   if (COMMON_PASSWORDS.has(password.toLowerCase())) return { error: '这个密码太常见了，换一个难猜一点的' };
+  const low = password.toLowerCase();
+  for (const v of [context.username, context.nickname]) {
+    const s = String(v || '').trim().toLowerCase();
+    if (s.length >= 2 && low.includes(s)) return { error: '密码里不要包含用户名或昵称' };
+  }
   return { password };
 }
 
@@ -700,6 +855,18 @@ function makeUser({ username, nickname, password, role }) {
     ban: null,
     mute: null,
   };
+}
+
+/** 空库时谁可以成为第一个管理员：本地开发默认允许；生产必须显式 ALLOW_FIRST_ADMIN=1 或提供 ADMIN_SETUP_KEY */
+function firstAdminAllowed(req) {
+  if (process.env.ALLOW_FIRST_ADMIN === '1') return true;
+  if (ADMIN_SETUP_KEY) {
+    const got = String(req.headers['x-admin-setup-key'] || '');
+    const a = Buffer.from(got);
+    const b = Buffer.from(ADMIN_SETUP_KEY);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  }
+  return !IS_PROD;
 }
 
 // 可选：用环境变量在空库启动时直接创建管理员
@@ -787,6 +954,7 @@ function serveStatic(req, res, pathname) {
 /* ---------------- 管理端数据视图 ---------------- */
 function adminUserView(u) {
   const pu = publicUser(u);
+  pu.lastIp = u.lastIp || '';
   pu.online = isUserOnline(u.id);
   pu.messageCount = db.messages.reduce((n, m) => n + (m.userId === u.id ? 1 : 0), 0);
   return pu;
@@ -843,6 +1011,10 @@ async function handleApi(req, res, url) {
   /* ================= 账号 ================= */
   if (m === 'POST' && p === '/api/auth/register') {
     if (hitRegisterLimit(ip)) { req.resume(); return sendJson(res, 429, { ok: false, msg: '注册太频繁了，请过一会儿再试' }); }
+    if (db.users.length === 0 && !firstAdminAllowed(req)) {
+      req.resume();
+      return sendJson(res, 403, { ok: false, code: 'SETUP_REQUIRED', msg: '系统尚未初始化管理员，请先通过服务器环境变量完成管理员初始化' });
+    }
     if (db.settings.allowRegister === false && db.users.length > 0) {
       req.resume();
       return sendJson(res, 403, { ok: false, code: 'REGISTER_CLOSED', msg: '管理员暂时关闭了新用户注册' });
@@ -851,10 +1023,10 @@ async function handleApi(req, res, url) {
     const uv = validateUsername(b.username);
     if (uv.error) return sendJson(res, 400, { ok: false, msg: uv.error });
     if (findUserByUsername(uv.username)) return sendJson(res, 409, { ok: false, msg: '这个用户名已经被注册了' });
-    const pv = validatePassword(b.password);
-    if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
     const nickname = oneLine(clean(b.nickname || b.username, MAX_NAME)).slice(0, MAX_NAME);
     if (!nickname) return sendJson(res, 400, { ok: false, msg: '昵称不能为空' });
+    const pv = validatePassword(b.password, { username: uv.username, nickname });
+    if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
 
     const firstAdmin = db.users.length === 0;
     const user = makeUser({ username: uv.username, nickname, password: pv.password, role: firstAdmin ? 'admin' : 'user' });
@@ -862,9 +1034,10 @@ async function handleApi(req, res, url) {
     user.lastSeenAt = user.lastLoginAt;
     user.lastIp = ip;
     db.users.push(user);
-    const { token } = createSession(user.id, req);
+    if (firstAdmin) addAudit(user, 'admin.bootstrap', 'user', user.id, user.nickname, '初始化第一位管理员');
+    const sess = createSession(user.id, req, user.role);
     saveDbNow();
-    return sendJson(res, 200, { ok: true, token, user: publicUser(user), firstAdmin, settings: publicSettings() });
+    return respondSession(res, { ok: true, user: publicUser(user), firstAdmin, settings: publicSettings() }, sess.token, sess.ttl, req);
   }
 
   if (m === 'POST' && p === '/api/auth/login') {
@@ -882,12 +1055,16 @@ async function handleApi(req, res, url) {
     }
     const user = findUserByUsername(username);
     // 账号不存在也做一次同成本的哈希校验，避免通过响应快慢判断用户名是否存在
-    const passOk = user ? verifyPassword(password, user.passHash) : (verifyPassword(password, DUMMY_HASH), false);
+    let passOk = false;
+    if (user && password.length <= 128) passOk = verifyPassword(password, user.passHash);
+    else verifyPassword(password.slice(0, 128), DUMMY_HASH);
     if (!user || !passOk) {
       recordLoginFail(userKey);
       return sendJson(res, 401, { ok: false, code: 'BAD_CREDENTIALS', msg: '用户名或密码不对' });
     }
     clearLoginFail(userKey);
+    // 旧版 s1 哈希登录成功后自动升级为更强的 s2
+    if (needsPasswordRehash(user.passHash)) user.passHash = hashPassword(password);
     expireModeration(user);
     if (user.ban) {
       return sendJson(res, 403, {
@@ -900,20 +1077,24 @@ async function handleApi(req, res, url) {
     user.lastLoginAt = now;
     user.lastSeenAt = now;
     user.lastIp = ip;
-    const { token } = createSession(user.id, req);
+    const sess = createSession(user.id, req, user.role);
     if (user.role === 'admin') {
       addAudit(user, 'admin.login', 'user', user.id, user.nickname, '管理员登录后台（IP ' + ip + '）');
     }
     saveDbNow();
-    return sendJson(res, 200, { ok: true, token, user: publicUser(user), settings: publicSettings() });
+    return respondSession(res, { ok: true, user: publicUser(user), settings: publicSettings() }, sess.token, sess.ttl, req);
   }
 
   if (m === 'POST' && p === '/api/auth/logout') {
     const a = authOf(req, url);
-    if (a.error) return sendJson(res, 200, { ok: true }); // 已失效也算退出成功
+    if (a.error) {
+      if (parseCookies(req)[SID_COOKIE] || isWebClient(req)) clearSessionCookie(res);
+      return sendJson(res, 200, { ok: true }); // 已失效也算退出成功
+    }
     delete db.sessions[a.tokenKey];
     saveDb();
     closeSessionConns(a.tokenKey);
+    if (a.via === 'cookie' || parseCookies(req)[SID_COOKIE] || isWebClient(req)) clearSessionCookie(res);
     return sendJson(res, 200, { ok: true });
   }
 
@@ -939,18 +1120,46 @@ async function handleApi(req, res, url) {
   if (m === 'POST' && p === '/api/auth/password') {
     const a = requireAuth(req, res, url);
     if (!a) return;
+    const failKey = 'pwd:' + a.user.id;
+    if (loginLocked(failKey)) return sendJson(res, 429, { ok: false, msg: '原密码错误次数太多，请 15 分钟后再试' });
     const b = await readBody(req);
-    if (!verifyPassword(String(b.oldPassword || ''), a.user.passHash)) {
-      return sendJson(res, 403, { ok: false, msg: '原密码不对' });
+    const oldPassword = typeof b.oldPassword === 'string' ? b.oldPassword : '';
+    if (oldPassword.length > 128 || !verifyPassword(oldPassword, a.user.passHash)) {
+      recordLoginFail(failKey);
+      return sendJson(res, 403, { ok: false, code: 'BAD_OLD_PASSWORD', msg: '原密码不对' });
     }
-    const pv = validatePassword(b.newPassword);
+    clearLoginFail(failKey);
+    const pv = validatePassword(b.newPassword, { username: a.user.username, nickname: a.user.nickname });
     if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
     if (verifyPassword(pv.password, a.user.passHash)) return sendJson(res, 400, { ok: false, msg: '新密码不能和原密码一样' });
     a.user.passHash = hashPassword(pv.password);
-    revokeUserSessions(a.user.id, a.tokenKey);
+    // 改密后所有旧会话立即失效，并为当前设备签发全新 token（防会话固定/旧 token 重放）
+    revokeUserSessions(a.user.id, a.tokenKey, 'kicked', { reason: '密码已修改，请重新登录' });
+    delete db.sessions[a.tokenKey];
+    closeSessionConns(a.tokenKey);
+    const sess = createSession(a.user.id, req, a.user.role);
+    addAudit(a.user, 'user.password_change', 'user', a.user.id, a.user.nickname, '用户修改密码，全部旧会话已失效');
     saveDbNow();
-    closeConns((uid, conn) => uid === a.user.id && conn.tokenKey !== a.tokenKey, 'kicked', { reason: '密码已修改，请重新登录' });
-    return sendJson(res, 200, { ok: true });
+    return respondSession(res, { ok: true }, sess.token, sess.ttl, req);
+  }
+
+  // 管理员敏感操作前的二次身份确认：必须重新输入当前密码
+  if (m === 'POST' && p === '/api/auth/verify-password') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    if ((a.user.role || 'user') !== 'admin') return sendJson(res, 403, { ok: false, code: 'FORBIDDEN', msg: '需要管理员权限' });
+    const failKey = 'sudo:' + a.user.id;
+    if (loginLocked(failKey)) return sendJson(res, 429, { ok: false, msg: '密码错误次数太多，请 15 分钟后再试' });
+    const b = await readBody(req);
+    const pw = typeof b.password === 'string' ? b.password : '';
+    if (pw.length > 128 || !verifyPassword(pw, a.user.passHash)) {
+      recordLoginFail(failKey);
+      return sendJson(res, 403, { ok: false, code: 'BAD_PASSWORD', msg: '管理员密码不对' });
+    }
+    clearLoginFail(failKey);
+    a.session.sudoUntil = Date.now() + ADMIN_SUDO_MS;
+    saveDbNow();
+    return sendJson(res, 200, { ok: true, sudoUntil: a.session.sudoUntil });
   }
 
   /* ================= 聊天数据 ================= */
@@ -1050,7 +1259,7 @@ async function handleApi(req, res, url) {
     if (m === 'GET') {
       const limit = Math.min(500, Math.max(1, parseInt(url.searchParams.get('limit') || '300', 10) || 300));
       const all = db.messages.filter((x) => x.roomId === room.id);
-      const list = all.slice(-limit);
+      const list = all.slice(-limit).map(publicMessage);
       return sendJson(res, 200, { ok: true, room: roomPublic(room), messages: list, total: all.length });
     }
 
@@ -1104,8 +1313,8 @@ async function handleApi(req, res, url) {
         broadcast('typing', { roomId: room.id, userId: a.user.id, name: a.user.nickname, typing: false });
       }
 
-      broadcast('message', { roomId: room.id, message: msg });
-      return sendJson(res, 200, { ok: true, message: msg });
+      broadcast('message', { roomId: room.id, message: publicMessage(msg) });
+      return sendJson(res, 200, { ok: true, message: publicMessage(msg) });
     }
   }
 
@@ -1209,9 +1418,10 @@ async function handleApi(req, res, url) {
       const uv = validateUsername(b.username);
       if (uv.error) return sendJson(res, 400, { ok: false, msg: uv.error });
       if (findUserByUsername(uv.username)) return sendJson(res, 409, { ok: false, msg: '这个用户名已经存在' });
-      const pv = validatePassword(b.password);
-      if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
       const nickname = oneLine(clean(b.nickname || uv.username, MAX_NAME)).slice(0, MAX_NAME) || uv.username;
+      const pv = validatePassword(b.password, { username: uv.username, nickname });
+      if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
+      if (b.role === 'admin' && !requireAdminSudo(a, res)) return;
       const user = makeUser({ username: uv.username, nickname, password: pv.password, role: b.role === 'admin' ? 'admin' : 'user' });
       db.users.push(user);
       addAudit(admin, 'user.create', 'user', user.id, user.nickname, '新建账号 @' + user.username + '（' + (user.role === 'admin' ? '管理员' : '普通用户') + '）');
@@ -1227,6 +1437,7 @@ async function handleApi(req, res, url) {
 
       if (m === 'DELETE' && !action) {
         if (target.id === admin.id) return sendJson(res, 400, { ok: false, msg: '不能删除当前登录的管理员自己' });
+        if (!requireAdminSudo(a, res)) return;
         if (target.role === 'admin') return sendJson(res, 400, { ok: false, msg: '请先取消该用户的管理员身份' });
         db.users = db.users.filter((u) => u.id !== target.id);
         revokeUserSessions(target.id);
@@ -1287,21 +1498,25 @@ async function handleApi(req, res, url) {
       if (m === 'POST' && action === 'role') {
         const b = await readBody(req);
         const role = b.role === 'admin' ? 'admin' : 'user';
+        if (!requireAdminSudo(a, res)) return;
         if (target.id === admin.id) return sendJson(res, 400, { ok: false, msg: '不能修改自己的管理员身份' });
         if (target.role === 'admin' && role === 'user' && db.users.filter((u) => u.role === 'admin').length <= 1) {
           return sendJson(res, 400, { ok: false, msg: '至少要保留一个管理员' });
         }
         if (target.role !== role) {
           target.role = role;
+          // 管理员身份一变更，对方的全部旧会话立即作废，必须重新登录
+          revokeUserSessions(target.id, null, 'kicked', { reason: '账号权限已变更，请重新登录' });
           addAudit(admin, 'user.role', 'user', target.id, target.nickname, role === 'admin' ? '设为管理员' : '取消管理员身份');
           saveDbNow();
-          sendToUser(target.id, 'me:update', { user: publicUser(target), settings: publicSettings() });
+          kickOnlineUser(target.id, 'kicked', { reason: '账号权限已变更，请重新登录' });
         }
         return sendJson(res, 200, { ok: true, user: adminUserView(target) });
       }
 
       if (m === 'POST' && action === 'kick') {
         if (target.id === admin.id) return sendJson(res, 400, { ok: false, msg: '不能把自己踢下线' });
+        if (target.role === 'admin' && !requireAdminSudo(a, res)) return;
         revokeUserSessions(target.id);
         addAudit(admin, 'user.kick', 'user', target.id, target.nickname, '强制下线（清空登录状态）');
         saveDbNow();
@@ -1311,7 +1526,8 @@ async function handleApi(req, res, url) {
 
       if (m === 'POST' && action === 'reset-password') {
         const b = await readBody(req);
-        const pv = validatePassword(b.newPassword);
+        if (!requireAdminSudo(a, res)) return;
+        const pv = validatePassword(b.newPassword, { username: target.username, nickname: target.nickname });
         if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
         target.passHash = hashPassword(pv.password);
         revokeUserSessions(target.id);
