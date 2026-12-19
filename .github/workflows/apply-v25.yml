@@ -1,0 +1,24 @@
+name: Apply v2.5.0 release bundle
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v25.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify bundle
+        run: |
+          curl -fsSL "https://aka.doubaocdn.com/s/0bDVqixrFX" -o /tmp/site.tgz
+          echo "6a08fdccad647bdabd327bb93524c28866eb94428343bcde99cebb3bf3406bea  /tmp/site.tgz" | sha256sum -c -
+          tar -xzf /tmp/site.tgz -C .
+      - name: Commit synced source
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add -A
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: sync xinyu v2.5.0 source (glass UI, media messages, 48h retention)" && git push; fi
