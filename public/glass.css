@@ -774,3 +774,47 @@ html.nav-classic .liquid-dock-mount { display: none !important; }
 @media (min-width:861px) {
   .nav-style-sec { display: none !important; }
 }
+
+/* ================= v2.5.7 性能优化：手机端关闭实时背景模糊 ================= */
+/* 实时 backdrop-filter 是滚动/输入掉帧的最大来源：手机端统一关掉密集模糊，
+   改用高不透明度的蓝白渐变玻璃 + 白色描边/高光保留原视觉，桌面端不变。 */
+@media (max-width:860px){
+  *{ backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+
+  /* 聊天顶栏：去掉透明露出壁纸的模糊层，改为实色蓝白渐变 */
+  .chat-head{background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(244,250,255,.86))!important; border-bottom:1px solid rgba(255,255,255,.75)!important}
+  [data-theme="peach"] .chat-head{background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(255,243,247,.86))!important}
+  .head-actions .icon-btn{background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,.72))!important}
+
+  /* 消息气泡：提高白底不透明度，保证壁纸上文字清晰 */
+  .msg.other .bubble, .voice-bubble, .photo-bubble{background:rgba(255,255,255,.92)!important}
+  .msg.self .bubble{background:linear-gradient(180deg,#3AA0FF,#0A7BF0)!important}
+  [data-theme="peach"] .msg.self .bubble{background:linear-gradient(180deg,#FF93B8,#E75A90)!important}
+  .msg-act{background:rgba(255,255,255,.84)!important}
+  .retention-note span{background:rgba(255,255,255,.76)!important}
+
+  /* 音乐条 / 底部导航：保持淡蓝白玻璃感，不靠实时模糊 */
+  .mobile-player{background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(247,251,255,.84))!important}
+  .mobile-tabs.dock{background:linear-gradient(180deg,rgba(255,255,255,.93),rgba(244,250,255,.85))!important; backdrop-filter:none!important; -webkit-backdrop-filter:none!important; box-shadow:0 14px 30px -14px rgba(16,54,104,.4),0 3px 10px -5px rgba(16,54,104,.16),inset 0 1px 0 #fff,inset 0 -1px 0 rgba(255,255,255,.4)!important}
+  .dock-lens{background:linear-gradient(180deg,rgba(255,255,255,.84),rgba(255,255,255,.5))!important}
+  .dock::after, .dock-glare::before, .lens-blob, .lens-sheen{filter:none!important}
+
+  /* 弹窗 / 侧栏 / 抽屉：实色玻璃底 */
+  .panel{background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(247,251,255,.82))!important}
+  .modal-card{background:linear-gradient(180deg,#fff,#F7FBFF)!important}
+  .modal-scrim{background:rgba(16,42,78,.44)!important}
+  .scrim{background:rgba(16,42,78,.44)!important}
+  .app.side-open .sidebar{background:linear-gradient(180deg,#fff,#F2F9FF)!important}
+  .app.members-open .rightbar{background:linear-gradient(180deg,#fff,#F2F9FF)!important}
+  .toast{background:rgba(255,255,255,.97)!important}
+  .btn-ghost{background:rgba(255,255,255,.78)!important}
+  .field-v4{background:rgba(255,255,255,.94)!important}
+  .emoji-pop, .attach-panel{background:rgba(250,253,255,.97)!important}
+  .auth-stage{background:rgba(255,255,255,.88)!important}
+  .bottle-hero,.bottle-col,.friends-head,.friend-col{background:linear-gradient(180deg,rgba(255,255,255,.82),rgba(255,255,255,.64))!important}
+  .jump-new{background:rgba(255,255,255,.94)!important}
+  .viewer-cap{background:rgba(12,40,80,.68)!important}
+
+  /* 关闭额外的光晕滤镜，减少合成开销 */
+  .btn-ghost, .icon-btn, .round-key, .talk-btn, .field-v4 { box-shadow:0 6px 16px -12px rgba(20,60,110,.4),inset 0 1px 0 rgba(255,255,255,.9) }
+}

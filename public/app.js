@@ -117,6 +117,14 @@
   function loadLiquidDock() {
     if (liquidDockLoaded || liquidDockLoading) return;
     liquidDockLoading = true;
+    // 性能优化：90KB 的液态玻璃组件样式只在开启开关时才加载，默认经典导航首屏不解析
+    if (!document.querySelector('link[data-liquid-dock-css]')) {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = 'liquid-dock.css';
+      l.dataset.liquidDockCss = '1';
+      document.head.appendChild(l);
+    }
     const s = document.createElement('script');
     s.src = 'liquid-dock.js';
     s.async = true;
@@ -1311,7 +1319,12 @@
     openModal($('#modalSearch'), '#inputSearch');
   }
   $('#btnSearch').addEventListener('click', openSearch);
-  $('#inputSearch').addEventListener('input', (e) => renderSearch(e.target.value));
+  let searchRenderRaf = 0;
+  $('#inputSearch').addEventListener('input', (e) => {
+    const q = e.target.value;
+    if (searchRenderRaf) cancelAnimationFrame(searchRenderRaf);
+    searchRenderRaf = requestAnimationFrame(() => { searchRenderRaf = 0; renderSearch(q); });
+  });
   function renderSearch(q) {
     const box = $('#searchResults'); const query = String(q || '').trim().toLowerCase();
     const frag = document.createDocumentFragment();
