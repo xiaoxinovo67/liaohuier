@@ -711,3 +711,66 @@ input[type="search"]:active,
   .confirm-head { gap: 11px; }
   .confirm-ico { width: 40px; height: 40px; border-radius: 14px; }
 }
+
+/* ================= 底部导航样式开关（液态玻璃 / 经典胶囊） ================= */
+.nav-switch-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 13px;
+  border-radius: 18px;
+  background: rgba(255,255,255,.5);
+  border: 1px solid rgba(255,255,255,.8);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color .16s var(--ease), background-color .16s var(--ease);
+}
+.nav-switch-card:hover { border-color: var(--accent); }
+.nav-switch-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.nav-switch-copy b { font-size: 12.5px; font-weight: 700; color: var(--top-ink); }
+.nav-switch-copy em { font-style: normal; font-size: 10.5px; line-height: 1.5; color: var(--sub-ink); }
+.nav-switch { position: relative; flex: none; width: 46px; height: 27px; display: block; }
+.nav-switch input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+  opacity: 0; cursor: pointer; z-index: 2;
+}
+.nav-switch i {
+  position: absolute; inset: 0; border-radius: 999px;
+  background: rgba(255,255,255,.72);
+  border: 1px solid rgba(120,155,195,.35);
+  box-shadow: inset 0 1px 3px rgba(20,55,100,.12);
+  transition: background-color .2s var(--ease), border-color .2s var(--ease), box-shadow .2s var(--ease);
+}
+.nav-switch i::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 21px; height: 21px; border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 8px -2px rgba(20,55,100,.4), inset 0 1px 0 #fff;
+  transition: transform .22s var(--ease), background-color .2s var(--ease);
+}
+.nav-switch input:checked + i {
+  background: linear-gradient(180deg, #35A0FF, #087DF0);
+  border-color: rgba(10,132,255,.65);
+  box-shadow: 0 6px 14px -8px rgba(10,132,255,.75), inset 0 1px 0 rgba(255,255,255,.32);
+}
+.nav-switch input:checked + i::after { transform: translateX(19px); }
+[data-theme="peach"] .nav-switch input:checked + i {
+  background: linear-gradient(180deg, #FF8CB2, #EC5B92);
+  border-color: rgba(236,91,146,.65);
+  box-shadow: 0 6px 14px -8px rgba(230,80,135,.75), inset 0 1px 0 rgba(255,255,255,.32);
+}
+.nav-switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+html.nav-classic .liquid-dock-mount { display: none !important; }
+@media (max-width:860px) {
+  html.nav-classic .liquid-dock-ready .mobile-tabs.dock { display: flex !important; }
+  html.nav-classic .liquid-dock-ready .liquid-dock-mount { display: none !important; }
+}
+@media (max-width:430px) {
+  .nav-switch-card { padding: 11px 12px; }
+  .nav-switch-copy em { font-size: 10px; }
+}
+@media (min-width:861px) {
+  .nav-style-sec { display: none !important; }
+}

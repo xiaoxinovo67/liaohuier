@@ -109,6 +109,59 @@
   $$('[data-theme-set]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.themeSet)));
   applyTheme(store.get(THEME_KEY, 'mist'));
 
+  /* ================= 底部导航：液态玻璃开关（本地保存，默认经典导航） ================= */
+  const GLASS_KEY = 'xy_nav_glass';
+  let liquidDockLoading = false;
+  let liquidDockLoaded = false;
+  function glassNavEnabled() { return store.get(GLASS_KEY, '0') === '1'; }
+  function loadLiquidDock() {
+    if (liquidDockLoaded || liquidDockLoading) return;
+    liquidDockLoading = true;
+    const s = document.createElement('script');
+    s.src = 'liquid-dock.js';
+    s.async = true;
+    s.dataset.liquidDock = '1';
+    s.addEventListener('load', () => {
+      liquidDockLoaded = true;
+      liquidDockLoading = false;
+      const on = glassNavEnabled();
+      document.documentElement.classList.toggle('liquid-dock-ready', on);
+      if (on) window.dispatchEvent(new Event('resize'));
+    });
+    s.addEventListener('error', () => {
+      liquidDockLoading = false;
+      store.set(GLASS_KEY, '0');
+      document.documentElement.classList.add('nav-classic');
+      document.documentElement.classList.remove('liquid-dock-ready');
+      const tg = $('#glassNavToggle');
+      if (tg) tg.checked = false;
+      toast('液态玻璃导航加载失败，已切回经典导航', 'warn');
+    });
+    document.head.appendChild(s);
+  }
+  function applyGlassNav(enabled, silent = false) {
+    const on = !!enabled;
+    store.set(GLASS_KEY, on ? '1' : '0');
+    document.documentElement.classList.toggle('nav-classic', !on);
+    const toggle = $('#glassNavToggle');
+    if (toggle) toggle.checked = on;
+    if (on) {
+      loadLiquidDock();
+      if (liquidDockLoaded) {
+        document.documentElement.classList.add('liquid-dock-ready');
+        window.dispatchEvent(new Event('resize'));
+      }
+    } else {
+      document.documentElement.classList.remove('liquid-dock-ready');
+    }
+    if (!silent) toast(on ? '已开启液态玻璃导航' : '已切换为经典胶囊导航');
+  }
+  {
+    const glassToggle = $('#glassNavToggle');
+    if (glassToggle) glassToggle.addEventListener('change', () => applyGlassNav(glassToggle.checked));
+    applyGlassNav(glassNavEnabled(), true);
+  }
+
   /* ================= 状态 ================= */
   let currentProfile = null;
   const state = {
