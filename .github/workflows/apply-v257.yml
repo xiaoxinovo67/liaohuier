@@ -13,7 +13,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download and verify bundle
         run: |
-          curl -fsSL "https://aka.doubaocdn.com/s/McZe4zJepA" -o /tmp/site.tgz
+          for i in 1 2 3 4 5; do
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/McZe4zJepA" -o /tmp/site.tgz && break
+            echo "curl attempt $i failed, retrying..."
+            sleep 3
+          done
+          test -s /tmp/site.tgz
           echo "b43257f78e1df58bdadae51a98da1e79675c65293f138575ecfe10cd2f75e8bc  /tmp/site.tgz" | sha256sum -c -
           tar -xzf /tmp/site.tgz -C .
       - name: Commit synced source
