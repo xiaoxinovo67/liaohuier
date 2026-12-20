@@ -40,7 +40,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '2.6.0';
+const VERSION = '2.6.1';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -238,7 +238,7 @@ const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' d
 
 const ALLOWED_ORIGINS = new Set();
 (function initAllowedOrigins() {
-  ALLOWED_ORIGINS.add('https://liaohuier-production.up.railway.app');
+  ALLOWED_ORIGINS.add('https://xinyu.up.railway.app');
   const dom = String(process.env.RAILWAY_PUBLIC_DOMAIN || '').trim();
   if (dom) ALLOWED_ORIGINS.add('https://' + dom.replace(/^https?:\/\//, '').replace(/\/+$/, ''));
   for (const o of String(process.env.PUBLIC_ORIGINS || '').split(',')) {
