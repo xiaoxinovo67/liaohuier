@@ -1,0 +1,44 @@
+name: Add temporary migration backup route
+on:
+  push:
+    paths:
+      - '.github/workflows/migrate-backup-add.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch server.js
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('server.js')
+          s=p.read_text()
+          if 'MIGRATE_BACKUP_TEMP_START' not in s:
+              s=s.replace("const zlib = require('node:zlib');", "const zlib = require('node:zlib');\nconst { spawn: spawnBackupTar } = require('node:child_process');", 1)
+              marker="  /* ================= 账号 ================= */"
+              block = """  /* MIGRATE_BACKUP_TEMP_START */
+  if (m === 'GET' && p === '/api/__xinyu_migrate_c95d/backup.tar.gz') {
+    if (String(req.headers['x-migrate-key'] || '') !== 'c95d5435c06fd927cce74c0e0fa741daad2721e963dc7739') return sendJson(res, 404, { ok: false, msg: 'not found' });
+    res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Disposition': 'attachment; filename=\"xinyu-data.tar.gz\"', 'Cache-Control': 'no-store' });
+    const tar = spawnBackupTar('tar', ['-czf', '-', '-C', DATA_DIR, '.']);
+    tar.stdout.pipe(res);
+    tar.stderr.on('data', (d) => console.error('[backup]', String(d).slice(0, 500)));
+    tar.on('error', () => { try { res.destroy(); } catch {} });
+    return;
+  }
+  /* MIGRATE_BACKUP_TEMP_END */
+"""
+              s=s.replace(marker, block+marker, 1)
+              p.write_text(s)
+          PY
+          git diff -- server.js
+      - name: Commit and push
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add server.js
+          if git diff --cached --quiet; then echo "already patched"; else git commit -m "chore(temp): one-time data backup export route" && git push; fi
