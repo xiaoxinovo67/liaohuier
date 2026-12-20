@@ -18,6 +18,54 @@ const META = {
   draw: { name: '你画我猜', min: 2, max: 8, desc: '2–8 人实时画板 · 轮流作画' },
 };
 
+const RULE_DEFS = {
+  gomoku: [
+    { key: 'boardSize', label: '棋盘大小', default: 15, options: [
+      { value: 13, label: '13×13 快棋' }, { value: 15, label: '15×15 标准' }, { value: 19, label: '19×19 大棋盘' },
+    ] },
+  ],
+  doudizhu: [
+    { key: 'bidMax', label: '叫分上限', default: 3, options: [
+      { value: 1, label: '1 分封顶' }, { value: 2, label: '2 分封顶' }, { value: 3, label: '3 分封顶' },
+    ] },
+  ],
+  undercover: [
+    { key: 'rounds', label: '最多轮数', default: 4, options: [
+      { value: 3, label: '3 轮' }, { value: 4, label: '4 轮' }, { value: 5, label: '5 轮' }, { value: 6, label: '6 轮' },
+    ] },
+    { key: 'undercoverCount', label: '卧底人数', default: 0, options: [
+      { value: 0, label: '自动' }, { value: 1, label: '1 个' }, { value: 2, label: '2 个' },
+    ] },
+  ],
+  draw: [
+    { key: 'rounds', label: '作画轮数', default: 0, options: [
+      { value: 0, label: '自动' }, { value: 2, label: '2 轮' }, { value: 3, label: '3 轮' }, { value: 4, label: '4 轮' }, { value: 5, label: '5 轮' },
+    ] },
+    { key: 'roundSeconds', label: '每轮时间', default: 60, options: [
+      { value: 45, label: '45 秒' }, { value: 60, label: '60 秒' }, { value: 90, label: '90 秒' },
+    ] },
+  ],
+};
+
+function normalizeRules(game, raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  for (const def of (RULE_DEFS[game] || [])) {
+    const pick = def.options.find((o) => String(o.value) === String(src[def.key]));
+    out[def.key] = pick ? Number(pick.value) : def.default;
+  }
+  return out;
+}
+
+function ruleTextFor(game, rules) {
+  const defs = RULE_DEFS[game] || [];
+  const r = normalizeRules(game, rules);
+  return defs.map((def) => {
+    const opt = def.options.find((o) => Number(o.value) === Number(r[def.key]));
+    return def.label + '：' + (opt ? opt.label : r[def.key]);
+  }).join(' · ');
+}
+
 const UNDERCOVER_WORDS = [
   ['豆浆', '牛奶'], ['可乐', '雪碧'], ['火锅', '烧烤'], ['猫', '狗'], ['苹果', '梨'],
   ['西瓜', '冬瓜'], ['咖啡', '奶茶'], ['蛋糕', '面包'], ['面条', '米粉'], ['雪人', '雪糕'],
@@ -113,10 +161,12 @@ function comboBeats(a, b) {
 }
 
 module.exports = function initGames(opts) {
-  const { DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS } = opts;
+  const { DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS, sendToUser, areFriends, findUser } = opts;
   const rooms = new Map();
   const roomSse = new Map(); // roomId -> Set<{res,userId}>
   const actionHits = new Map();
+  const inviteHits = new Map();
+  const pendingInvites = new Map();
   const file = path.join(DATA_DIR, 'games.json');
   let saveTimer = 0;
 
@@ -142,7 +192,7 @@ module.exports = function initGames(opts) {
         if (!r || !r.id || !META[r.game] || r.status === 'finished') continue;
         if (Date.now() - Number(r.updatedAt || 0) > 12 * 3600 * 1000) continue;
         r.players = Array.isArray(r.players) ? r.players : [];
-        r.players.forEach((p) => { p.online = false; });
+        r.players.forEach((p) => { p.online = false; p.voiceOn = false; });
         if (!r.players.length) continue;
         rooms.set(r.id, r);
       }
@@ -162,7 +212,7 @@ module.exports = function initGames(opts) {
   function seatPlayers(room) { room.players.forEach((p, i) => { p.seat = i; }); }
 
   function publicPlayers(room) {
-    return room.players.map((p) => ({ id: p.id, nickname: p.nickname, seat: p.seat, online: !!p.online, left: !!p.left, score: p.score || 0 }));
+    return room.players.map((p) => ({ id: p.id, nickname: p.nickname, seat: p.seat, online: !!p.online, left: !!p.left, score: p.score || 0, voiceOn: !!p.voiceOn }));
   }
   function roleName(room, seat) {
     if (room.game !== 'doudizhu') return '';
@@ -177,6 +227,7 @@ module.exports = function initGames(opts) {
       id: room.id, game: room.game, gameName: META[room.game].name, hostId: room.hostId,
       status: room.status, players: publicPlayers(room), myId: userId, mySeat: me ? me.seat : -1,
       minPlayers: META[room.game].min, maxPlayers: META[room.game].max,
+      rules: normalizeRules(room.game, room.rules), rulesText: ruleTextFor(room.game, room.rules),
     };
     if (!me) return { ...base, left: true };
     const d = room.data || {};
@@ -187,6 +238,7 @@ module.exports = function initGames(opts) {
       const reveal = d.phase === 'finished';
       return {
         ...base, phase: d.phase, turn: d.turn, landlord: d.landlord, bids: d.bids || [null, null, null],
+        bidMax: (base.rules && base.rules.bidMax) || 3,
         highestBid: d.highestBid || 0, highestBidder: d.highestBidder >= 0 ? d.highestBidder : null,
         hand: (d.hands && d.hands[me.seat]) || [], counts: (d.hands || []).map((h) => h.length),
         bottom: d.landlord >= 0 ? (d.bottom || []) : null,
@@ -209,7 +261,7 @@ module.exports = function initGames(opts) {
       const isDrawer = me.seat === d.drawerSeat;
       const revealWord = isDrawer || d.phase === 'roundEnd' || d.phase === 'finished';
       return {
-        ...base, phase: d.phase, round: d.round || 1, totalRounds: d.totalRounds || 2, drawerSeat: d.drawerSeat,
+        ...base, phase: d.phase, round: d.round || 1, totalRounds: d.totalRounds || 2, roundSeconds: d.roundSeconds || 60, drawerSeat: d.drawerSeat,
         word: revealWord ? (d.word || '') : null,
         wordLength: d.word ? Array.from(d.word).length : 0,
         wordMask: d.word ? Array.from(d.word).map(() => '＿').join(' ') : '',
@@ -241,7 +293,7 @@ module.exports = function initGames(opts) {
     roomSse.delete(id);
   }
   function roomSummary(room) {
-    return { id: room.id, game: room.game, gameName: META[room.game].name, status: room.status, playerCount: room.players.length, maxPlayers: META[room.game].max, hostName: playerName(room, room.players.find((p) => p.id === room.hostId)?.seat ?? 0) };
+    return { id: room.id, game: room.game, gameName: META[room.game].name, status: room.status, playerCount: room.players.length, maxPlayers: META[room.game].max, hostName: playerName(room, room.players.find((p) => p.id === room.hostId)?.seat ?? 0), rules: normalizeRules(room.game, room.rules), rulesText: ruleTextFor(room.game, room.rules) };
   }
   function leaveOtherRooms(userId, exceptId) {
     for (const room of [...rooms.values()]) {
@@ -260,7 +312,7 @@ module.exports = function initGames(opts) {
     if (idx < 0) return false;
     if (room.status === 'playing') {
       const p = room.players[idx];
-      p.left = true; p.online = false;
+      p.left = true; p.online = false; p.voiceOn = false;
       if (room.game === 'gomoku') {
         const other = room.players.find((x) => x.seat !== p.seat && !x.left);
         room.data.winner = other ? other.seat : p.seat;
@@ -291,15 +343,19 @@ module.exports = function initGames(opts) {
 
   /* ---------- 初始化各游戏 ---------- */
   function initGameData(room) {
+    const rules = normalizeRules(room.game, room.rules);
     if (room.game === 'gomoku') {
-      room.data = { board: Array(225).fill(0), turn: 0, winner: null, winLine: [], moves: 0, readyNext: [] };
+      const size = rules.boardSize || 15;
+      room.data = { size, board: Array(size * size).fill(0), turn: 0, winner: null, winLine: [], moves: 0, readyNext: [] };
     } else if (room.game === 'doudizhu') {
       room.data = newDoudizhuData();
     } else if (room.game === 'undercover') {
       room.data = newUndercoverData(room);
     } else if (room.game === 'draw') {
       room.players.forEach((p) => { p.score = 0; });
-      room.data = { phase: 'playing', round: 1, totalRounds: Math.min(Math.max(2, room.players.length), 4), drawerSeat: 0, word: '', strokes: [], guessed: [], logs: [], deadline: 0, roundWinner: null, lastWord: '', strokeSeq: 0, message: '' };
+      const totalRounds = rules.rounds > 0 ? Math.min(rules.rounds, 8) : Math.min(Math.max(2, room.players.length), 4);
+      const roundSeconds = rules.roundSeconds || 60;
+      room.data = { phase: 'playing', round: 1, totalRounds, roundSeconds, drawerSeat: 0, word: '', strokes: [], guessed: [], logs: [], deadline: 0, roundWinner: null, lastWord: '', strokeSeq: 0, message: '' };
       startDrawRound(room);
     }
   }
@@ -316,17 +372,21 @@ module.exports = function initGames(opts) {
   }
   function newUndercoverData(room) {
     const n = room.players.length;
+    const rules = normalizeRules('undercover', room.rules);
     const pair = UNDERCOVER_WORDS[crypto.randomInt(UNDERCOVER_WORDS.length)];
     const swap = crypto.randomInt(2) === 1;
     const civilianWord = swap ? pair[1] : pair[0];
     const undercoverWord = swap ? pair[0] : pair[1];
     const order = shuffle(Array.from({ length: n }, (_, i) => i));
-    const uCount = n >= 7 ? 2 : 1;
+    const autoCount = n >= 7 ? 2 : 1;
+    const wanted = rules.undercoverCount > 0 ? rules.undercoverCount : autoCount;
+    const maxUndercover = Math.max(1, Math.floor((n - 1) / 2));
+    const uCount = Math.max(1, Math.min(wanted, maxUndercover));
     const undercoverSeats = order.slice(0, uCount);
     const roles = Array.from({ length: n }, (_, i) => undercoverSeats.includes(i) ? 'undercover' : 'civilian');
     const words = roles.map((r) => r === 'undercover' ? undercoverWord : civilianWord);
     return {
-      phase: 'speak', round: 1, maxRounds: 4, alive: Array.from({ length: n }, () => true), roles, words,
+      phase: 'speak', round: 1, maxRounds: rules.rounds || 4, alive: Array.from({ length: n }, () => true), roles, words,
       clueOrder: Array.from({ length: n }, (_, i) => i), speakerIdx: 0, clues: [], votes: {}, lastResult: null,
       winner: null, undercoverSeats, deadline: Date.now() + 60000, message: '',
     };
@@ -337,7 +397,7 @@ module.exports = function initGames(opts) {
     let pool = DRAW_WORDS.filter((w) => w !== d.lastWord);
     d.word = pool[crypto.randomInt(pool.length)];
     d.logs = [{ system: true, text: '本轮由 ' + playerName(room, d.drawerSeat) + ' 作画，其他人来猜！' }];
-    d.deadline = Date.now() + 60000;
+    d.deadline = Date.now() + (d.roundSeconds || 60) * 1000;
     room.status = 'playing';
   }
   function endDrawRound(room, allGuessed) {
@@ -361,13 +421,14 @@ module.exports = function initGames(opts) {
   }
 
   /* ---------- 五子棋 ---------- */
-  function gomokuWin(board, r, c, p) {
+  function gomokuWin(board, r, c, p, size) {
+    size = size || 15;
     const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
     for (const [dr, dc] of dirs) {
       const cells = [{ r, c }];
       for (const sign of [1, -1]) {
         let rr = r + dr * sign, cc = c + dc * sign;
-        while (rr >= 0 && rr < 15 && cc >= 0 && cc < 15 && board[rr * 15 + cc] === p) { cells.push({ r: rr, c: cc }); rr += dr * sign; cc += dc * sign; }
+        while (rr >= 0 && rr < size && cc >= 0 && cc < size && board[rr * size + cc] === p) { cells.push({ r: rr, c: cc }); rr += dr * sign; cc += dc * sign; }
       }
       if (cells.length >= 5) { cells.sort((a, b) => a.r - b.r || a.c - b.c); return cells; }
     }
@@ -375,20 +436,21 @@ module.exports = function initGames(opts) {
   }
   function gomokuAction(room, player, b) {
     const d = room.data;
+    const size = d.size || 15;
     if (b.action === 'move') {
       if (room.status !== 'playing') throw gameError('这一局已经结束');
       if (player.seat !== d.turn) throw gameError('还没轮到你');
       const x = Number(b.x), y = Number(b.y);
-      if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x > 14 || y < 0 || y > 14) throw gameError('落子位置不对');
-      const idx = y * 15 + x;
+      if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x > size - 1 || y < 0 || y > size - 1) throw gameError('落子位置不对');
+      const idx = y * size + x;
       if (d.board[idx]) throw gameError('这里已经有棋子了');
       const piece = player.seat + 1;
       d.board[idx] = piece; d.moves += 1;
-      const line = gomokuWin(d.board, y, x, piece);
+      const line = gomokuWin(d.board, y, x, piece, size);
       if (line.length >= 5) {
         d.winner = player.seat; d.winLine = line.map((q) => ({ ...q, p: piece }));
         room.status = 'finished'; player.score = (player.score || 0) + 1;
-      } else if (d.moves >= 225) {
+      } else if (d.moves >= size * size) {
         d.winner = 'draw'; room.status = 'finished';
       } else {
         d.turn = 1 - d.turn;
@@ -409,7 +471,8 @@ module.exports = function initGames(opts) {
       if (!list.includes(player.id)) list.push(player.id);
       const active = room.players.filter((p) => !p.left);
       if (active.length >= 2 && active.every((p) => list.includes(p.id))) {
-        d.board = Array(225).fill(0); d.turn = 0; d.winner = null; d.winLine = []; d.moves = 0; d.readyNext = [];
+        const size = d.size || 15;
+        d.board = Array(size * size).fill(0); d.turn = 0; d.winner = null; d.winLine = []; d.moves = 0; d.readyNext = [];
         room.status = 'playing';
       }
       return { room: true };
@@ -444,12 +507,13 @@ module.exports = function initGames(opts) {
     if (b.action === 'bid') {
       if (d.phase !== 'bid') throw gameError('现在不是叫地主阶段');
       if (player.seat !== d.turn) throw gameError('还没轮到你叫分');
+      const bidMax = (room.rules && Number(room.rules.bidMax)) || 3;
       const bid = Number(b.bid);
-      if (![0, 1, 2, 3].includes(bid)) throw gameError('叫分只能是 0–3');
+      if (!Number.isInteger(bid) || bid < 0 || bid > bidMax) throw gameError('叫分只能是 0–' + bidMax);
       if (bid > 0 && bid <= (d.highestBid || 0)) throw gameError('叫分必须比当前更高');
       d.bids[player.seat] = bid;
       if (bid > (d.highestBid || 0)) { d.highestBid = bid; d.highestBidder = player.seat; }
-      if (bid === 3) { finishBid(room); return { room: true }; }
+      if (bid === bidMax) { finishBid(room); return { room: true }; }
       d.bidCount = (d.bidCount || 0) + 1;
       if (d.bidCount >= 3) {
         if (d.highestBidder >= 0) finishBid(room);
@@ -655,7 +719,7 @@ module.exports = function initGames(opts) {
   }, 20000);
   if (pingTimer.unref) pingTimer.unref();
 
-  function gameMeta() { return Object.entries(META).map(([id, m]) => ({ id, ...m })); }
+  function gameMeta() { return Object.entries(META).map(([id, m]) => ({ id, ...m, rules: RULE_DEFS[id] || [] })); }
 
   function rateLimit(userId) {
     const now = Date.now();
@@ -675,6 +739,29 @@ module.exports = function initGames(opts) {
       return sendJson(res, 200, { ok: true, games: gameMeta() }), true;
     }
 
+    if (m === 'GET' && p === '/api/games/invites') {
+      const a = requireAuth(req, res, url);
+      if (!a) return true;
+      const now = Date.now();
+      const list = (pendingInvites.get(a.user.id) || []).filter((inv) => {
+        const r = rooms.get(inv.roomId);
+        return inv.expiresAt > now && r && r.status === 'waiting';
+      });
+      if (list.length) pendingInvites.set(a.user.id, list); else pendingInvites.delete(a.user.id);
+      sendJson(res, 200, { ok: true, invites: list });
+      return true;
+    }
+
+    let gim = /^\/api\/games\/invites\/([A-Za-z0-9]+)\/dismiss$/.exec(p);
+    if (gim && m === 'POST') {
+      const a = requireAuth(req, res, url);
+      if (!a) return true;
+      const list = (pendingInvites.get(a.user.id) || []).filter((x) => x.id !== gim[1]);
+      if (list.length) pendingInvites.set(a.user.id, list); else pendingInvites.delete(a.user.id);
+      sendJson(res, 200, { ok: true });
+      return true;
+    }
+
     if (p === '/api/games/rooms') {
       const a = requireAuth(req, res, url);
       if (!a) return true;
@@ -692,9 +779,10 @@ module.exports = function initGames(opts) {
         const u = okUser(a.user);
         const room = {
           id, game, hostId: a.user.id, status: 'waiting', players: [],
+          rules: normalizeRules(game, b.rules),
           createdAt: Date.now(), updatedAt: Date.now(), data: {},
         };
-        room.players.push({ id: u.id, nickname: u.name, seat: 0, online: true, left: false, score: 0 });
+        room.players.push({ id: u.id, nickname: u.name, seat: 0, online: true, left: false, score: 0, voiceOn: false });
         rooms.set(id, room);
         saveSoon();
         sendJson(res, 200, { ok: true, room: stateFor(room, a.user.id) });
@@ -702,7 +790,7 @@ module.exports = function initGames(opts) {
       }
     }
 
-    const match = /^\/api\/games\/rooms\/([A-Za-z0-9]{4,10})(?:\/(events|join|leave|start|action))?$/.exec(p);
+    const match = /^\/api\/games\/rooms\/([A-Za-z0-9]{4,10})(?:\/(events|join|leave|start|action|invite|voice|signal))?$/.exec(p);
     if (!match) { sendJson(res, 404, { ok: false, msg: '接口不存在' }); return true; }
     const id = match[1], sub = match[2] || '';
 
@@ -730,6 +818,12 @@ module.exports = function initGames(opts) {
         if (!s) return;
         s.delete(conn);
         if (!s.size) roomSse.delete(id);
+        const stillHere = s && Array.from(s).some((c) => c.userId === a.user.id);
+        const cur = rooms.get(id);
+        if (cur && !stillHere) {
+          const pl = findPlayer(cur, a.user.id);
+          if (pl && pl.voiceOn) { pl.voiceOn = false; broadcastState(cur); }
+        }
       };
       req.on('close', cleanup);
       return true;
@@ -756,11 +850,70 @@ module.exports = function initGames(opts) {
       else {
         const used = new Set(room.players.map((x) => x.seat));
         let seat = 0; while (used.has(seat)) seat++;
-        room.players.push({ id: u.id, nickname: u.name, seat, online: true, left: false, score: 0 });
+        room.players.push({ id: u.id, nickname: u.name, seat, online: true, left: false, score: 0, voiceOn: false });
         seatPlayers(room);
       }
       room.updatedAt = Date.now(); saveSoon(); broadcastState(room);
       sendJson(res, 200, { ok: true, room: stateFor(room, a.user.id) });
+      return true;
+    }
+    if (m === 'POST' && sub === 'invite') {
+      if (!player || player.left) { sendJson(res, 403, { ok: false, msg: '你不在房间里' }); return true; }
+      if (room.status !== 'waiting') { sendJson(res, 400, { ok: false, msg: '游戏已经开始了，等下一局再邀请好友吧' }); return true; }
+      const b = await readBody(req);
+      const targetId = String(b.userId || '').slice(0, 64);
+      if (!targetId) { sendJson(res, 400, { ok: false, msg: '请选择要邀请的好友' }); return true; }
+      if (targetId === a.user.id) { sendJson(res, 400, { ok: false, msg: '不能邀请自己' }); return true; }
+      const target = typeof findUser === 'function' ? findUser(targetId) : null;
+      if (!target || target.ban) { sendJson(res, 404, { ok: false, msg: '对方账号不存在或不可用' }); return true; }
+      if (typeof areFriends !== 'function' || !areFriends(a.user.id, targetId)) { sendJson(res, 403, { ok: false, msg: '只能邀请好友组队哦' }); return true; }
+      const already = findPlayer(room, targetId);
+      if (already && !already.left) { sendJson(res, 400, { ok: false, msg: '对方已经在房间里了' }); return true; }
+      const activeCount = room.players.filter((x) => !x.left).length;
+      if (activeCount >= META[room.game].max) { sendJson(res, 400, { ok: false, msg: '房间人数已满，先让一位玩家离开吧' }); return true; }
+      const now = Date.now();
+      const hits = (inviteHits.get(a.user.id) || []).filter((t) => now - t < 10000);
+      if (hits.length >= 8) { sendJson(res, 429, { ok: false, msg: '邀请发得太快啦，歇一会儿再试' }); return true; }
+      hits.push(now); inviteHits.set(a.user.id, hits);
+      const fromName = okUser(a.user).name;
+      const invite = {
+        id: 'gi' + now.toString(36) + crypto.randomBytes(2).toString('hex'),
+        roomId: room.id, game: room.game, gameName: META[room.game].name,
+        fromId: a.user.id, fromName, ts: now, expiresAt: now + 120000,
+        rulesText: ruleTextFor(room.game, room.rules),
+        playerCount: activeCount, maxPlayers: META[room.game].max,
+      };
+      const list = (pendingInvites.get(targetId) || []).filter((x) => x.expiresAt > now && x.roomId !== room.id);
+      list.push(invite);
+      pendingInvites.set(targetId, list.slice(-20));
+      if (typeof sendToUser === 'function') sendToUser(targetId, 'game:invite', { invite });
+      sendJson(res, 200, { ok: true, invite, msg: '已邀请 ' + (target.nickname || target.username) + ' 加入房间' });
+      return true;
+    }
+    if (m === 'POST' && sub === 'voice') {
+      if (!player || player.left) { sendJson(res, 403, { ok: false, msg: '你不在房间里' }); return true; }
+      const b = await readBody(req);
+      player.voiceOn = !!b.on;
+      room.updatedAt = Date.now(); saveSoon();
+      broadcastState(room);
+      sendJson(res, 200, { ok: true, room: stateFor(room, a.user.id) });
+      return true;
+    }
+    if (m === 'POST' && sub === 'signal') {
+      if (!player || player.left) { sendJson(res, 403, { ok: false, msg: '你不在房间里' }); return true; }
+      const b = await readBody(req);
+      const toId = String(b.to || '').slice(0, 64);
+      const target = findPlayer(room, toId);
+      if (!target || target.left) { sendJson(res, 404, { ok: false, msg: '对方不在房间里' }); return true; }
+      if (toId === a.user.id) { sendJson(res, 400, { ok: false, msg: '不能发给自己' }); return true; }
+      const data = b.data;
+      let encoded = '';
+      try { encoded = JSON.stringify(data || null); } catch { encoded = ''; }
+      if (!data || typeof data !== 'object' || !encoded || encoded.length > 32000) {
+        sendJson(res, 400, { ok: false, msg: '语音信令格式不对' }); return true;
+      }
+      broadcastEvent(room, 'game:signal', { from: a.user.id, to: toId, data });
+      sendJson(res, 200, { ok: true });
       return true;
     }
     if (m === 'POST' && sub === 'leave') {

@@ -23,6 +23,9 @@ const net = require('node:net');
 const zlib = require('node:zlib');
 const initGames = require('./games');
 const initVoice = require('./voice');
+const initListen = require('./listen');
+const initPoints = require('./points');
+const initDress = require('./dress');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -42,7 +45,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '2.8.0';
+const VERSION = '3.0.0';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -61,6 +64,10 @@ const MAX_BOTTLE_TEXT = 300;
 const MAX_BOTTLE_REPLY = 200;
 const MAX_BOTTLES_PER_USER = 20;
 const MAX_BOTTLE_REPLIES = 60;
+const MAX_DM_TEXT = 1000;
+const MAX_DMS = 6000;
+const BOTTLE_MOODS = ['日常', '开心', '难过', '失眠', '想聊天', '求祝福'];
+const BOTTLE_TTL_DAYS = [1, 3, 7, 0];
 const MAX_FRIEND_REQUESTS = 20;
 const SESSION_TTL = 180 * 24 * 60 * 60 * 1000; // 普通用户登录状态最多保持 180 天
 const USER_IDLE_MS = 90 * 24 * 60 * 60 * 1000; // 普通用户 90 天不用自动过期
@@ -117,6 +124,7 @@ function makeFreshDb() {
     sessions: {},
     audit: [],
     bottles: [],
+    dms: [],
     friendRequests: [],
     friendships: [],
     settings: { ...DEFAULT_SETTINGS },
@@ -135,6 +143,8 @@ function loadDb() {
     if (!Array.isArray(d.messages)) d.messages = [];
     if (!Array.isArray(d.audit)) d.audit = [];
     if (!Array.isArray(d.bottles)) d.bottles = [];
+    if (!Array.isArray(d.dms)) d.dms = [];
+    d.dms = d.dms.filter((m) => m && typeof m === 'object' && m.id && m.fromId && m.toId);
     if (!Array.isArray(d.friendRequests)) d.friendRequests = [];
     if (!Array.isArray(d.friendships)) d.friendships = [];
     if (!d.aiReview || typeof d.aiReview !== 'object' || Array.isArray(d.aiReview)) d.aiReview = {};
@@ -598,19 +608,34 @@ function friendUserView(u, viewerId) {
   };
 }
 
+function bottleExpired(b, now) {
+  return !!(b && b.expireAt && b.expireAt <= (now || Date.now()));
+}
+
 function publicBottle(b, viewerId) {
   const replies = (Array.isArray(b.replies) ? b.replies : []).slice(-30).map((r) => ({
     id: r.id, userId: r.userId, name: r.name, text: r.text, ts: r.ts, mine: r.userId === viewerId,
   }));
+  const likedBy = Array.isArray(b.likedBy) ? b.likedBy : [];
   return {
     id: b.id,
     text: b.text,
     ts: b.ts,
+    mood: BOTTLE_MOODS.includes(b.mood) ? b.mood : '日常',
+    ttlDays: Number.isFinite(b.ttlDays) ? b.ttlDays : 0,
+    expireAt: b.expireAt || 0,
+    expired: bottleExpired(b),
+    likedCount: likedBy.length,
+    liked: likedBy.includes(viewerId),
     mine: b.userId === viewerId,
     author: { id: b.userId, name: b.name },
     replies,
     replyCount: Array.isArray(b.replies) ? b.replies.length : 0,
   };
+}
+
+function publicDm(m, viewerId) {
+  return { id: m.id, fromId: m.fromId, toId: m.toId, text: m.text, ts: m.ts, fromMe: m.fromId === viewerId, read: !!m.readAt };
 }
 
 /* ---------------- 密码 / 会话 ---------------- */
@@ -828,6 +853,11 @@ function publicUser(u) {
     lastSeenAt: u.lastSeenAt || 0,
     ban: u.ban ? { until: u.ban.until || 0, reason: u.ban.reason || '', at: u.ban.at || 0 } : null,
     mute: u.mute ? { until: u.mute.until || 0, reason: u.mute.reason || '', at: u.mute.at || 0 } : null,
+    points: Math.max(0, Math.floor(Number(u.points) || 0)),
+    title: typeof u.title === 'string' ? u.title : '',
+    theme: ['mist', 'peach', 'ocean', 'lavender'].includes(u.theme) ? u.theme : 'mist',
+    frame: ['none', 'glow', 'star', 'wave'].includes(u.frame) ? u.frame : 'none',
+    bubble: ['classic', 'cloud', 'note'].includes(u.bubble) ? u.bubble : 'classic',
   };
 }
 
@@ -962,7 +992,7 @@ function onlineList() {
     if (!c.conns.size) continue;
     const u = db.users.find((x) => x.id === userId);
     if (!u || u.ban) continue;
-    out.push({ id: u.id, name: u.nickname || u.username, avatar: u.avatar || '' });
+    out.push({ id: u.id, name: u.nickname || u.username, avatar: u.avatar || '', title: typeof u.title === 'string' ? u.title : '', frame: ['none', 'glow', 'star', 'wave'].includes(u.frame) ? u.frame : 'none' });
   }
   return out;
 }
@@ -1719,8 +1749,11 @@ function aiFindingPublic(f) {
 }
 
 /* ---------------- API 路由 ---------------- */
-const games = initGames({ DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS });
+const games = initGames({ DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS, sendToUser, areFriends, findUser: findUserById });
 const voice = initVoice({ DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS });
+const listen = initListen({ DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS });
+const pointsApi = initPoints({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sendToUser });
+const dressApi = initDress({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sendToUser });
 
 async function handleApi(req, res, url) {
   const p = url.pathname;
@@ -1758,6 +1791,21 @@ async function handleApi(req, res, url) {
   /* ================= 语音厅 ================= */
   if (p.startsWith('/api/voice')) {
     return voice.handleApi(req, res, url);
+  }
+
+  /* ================= 一起听 ================= */
+  if (p.startsWith('/api/listen')) {
+    return listen.handleApi(req, res, url);
+  }
+
+  /* ================= 签到 / 任务 / 积分商城 ================= */
+  if (p.startsWith('/api/points/')) {
+    return pointsApi.handleApi(req, res, url);
+  }
+
+  /* ================= 主题与装扮 ================= */
+  if (p.startsWith('/api/dress/')) {
+    return dressApi.handleApi(req, res, url);
   }
 
   /* ================= AI 审查员只读接口（个人 Agent 定时拉取） ================= */
@@ -2225,6 +2273,7 @@ async function handleApi(req, res, url) {
       }
 
       broadcast('message', { roomId: room.id, message: publicMessage(msg) });
+      try { pointsApi.recordTask(a.user.id, 'chat', 1); } catch {}
       return sendJson(res, 200, { ok: true, message: publicMessage(msg) });
     }
   }
@@ -2289,8 +2338,13 @@ async function handleApi(req, res, url) {
     const a = requireAuth(req, res, url);
     if (!a) return;
     const exclude = clean(url.searchParams.get('exclude') || '', 40);
+    const mood = clean(url.searchParams.get('mood') || '', 10);
+    const moodFilter = BOTTLE_MOODS.includes(mood) ? mood : '';
+    const now = Date.now();
     let pool = db.bottles.filter((b) => {
       if (b.userId === a.user.id) return false;
+      if (bottleExpired(b, now)) return false;
+      if (moodFilter && (BOTTLE_MOODS.includes(b.mood) ? b.mood : '日常') !== moodFilter) return false;
       const author = findUserById(b.userId);
       return !author || !author.ban;
     });
@@ -2300,7 +2354,28 @@ async function handleApi(req, res, url) {
     }
     if (!pool.length) return sendJson(res, 200, { ok: true, bottle: null });
     const b = pool[crypto.randomInt(pool.length)];
+    try { pointsApi.recordTask(a.user.id, 'bottle', 1); } catch {}
     return sendJson(res, 200, { ok: true, bottle: publicBottle(b, a.user.id) });
+  }
+
+  if (m === 'GET' && p === '/api/bottles/plaza') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const mood = clean(url.searchParams.get('mood') || '', 10);
+    const moodFilter = BOTTLE_MOODS.includes(mood) ? mood : '';
+    const limit = Math.max(1, Math.min(60, Number(url.searchParams.get('limit')) || 30));
+    const now = Date.now();
+    const list = db.bottles
+      .filter((b) => {
+        if (bottleExpired(b, now)) return false;
+        if (moodFilter && (BOTTLE_MOODS.includes(b.mood) ? b.mood : '日常') !== moodFilter) return false;
+        const author = findUserById(b.userId);
+        return !author || !author.ban;
+      })
+      .sort((x, y) => (y.ts || 0) - (x.ts || 0))
+      .slice(0, limit)
+      .map((b) => publicBottle(b, a.user.id));
+    return sendJson(res, 200, { ok: true, bottles: list });
   }
 
   if (m === 'POST' && p === '/api/bottles') {
@@ -2313,9 +2388,12 @@ async function handleApi(req, res, url) {
     const text = clean(b.text, MAX_BOTTLE_TEXT + 1);
     if (!text) return sendJson(res, 400, { ok: false, msg: '漂流瓶里总得写点什么' });
     if (text.length > MAX_BOTTLE_TEXT) return sendJson(res, 400, { ok: false, msg: `漂流瓶最多 ${MAX_BOTTLE_TEXT} 字` });
-    const mineCount = db.bottles.filter((x) => x.userId === a.user.id).length;
+    const mood = BOTTLE_MOODS.includes(b.mood) ? b.mood : '日常';
+    const ttlDays = BOTTLE_TTL_DAYS.includes(Number(b.ttlDays)) ? Number(b.ttlDays) : 3;
+    const mineCount = db.bottles.filter((x) => x.userId === a.user.id && !bottleExpired(x)).length;
     if (mineCount >= MAX_BOTTLES_PER_USER) return sendJson(res, 400, { ok: false, msg: `最多同时保留 ${MAX_BOTTLES_PER_USER} 个漂流瓶，先删掉旧的吧` });
-    const bottle = { id: rid('b'), userId: a.user.id, name: a.user.nickname || a.user.username, text, ts: Date.now(), replies: [] };
+    const nowTs = Date.now();
+    const bottle = { id: rid('b'), userId: a.user.id, name: a.user.nickname || a.user.username, text, ts: nowTs, mood, ttlDays, expireAt: ttlDays > 0 ? nowTs + ttlDays * 86400000 : 0, likedBy: [], replies: [] };
     db.bottles.push(bottle);
     if (db.bottles.length > 1000) db.bottles = db.bottles.slice(-1000);
     saveDb();
@@ -2335,6 +2413,23 @@ async function handleApi(req, res, url) {
     if (isAdmin && bottle.userId !== a.user.id) addAudit(a.user, 'bottle.delete', 'bottle', bottle.id, bottle.name, '删除漂流瓶：' + bottle.text.slice(0, 80));
     saveDb();
     return sendJson(res, 200, { ok: true });
+  }
+
+  bm = p.match(/^\/api\/bottles\/([A-Za-z0-9_\-]+)\/like$/);
+  if (bm && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const bottle = db.bottles.find((x) => x.id === bm[1]);
+    if (!bottle) return sendJson(res, 404, { ok: false, msg: '漂流瓶已经被浪冲走了' });
+    if (bottle.userId === a.user.id) return sendJson(res, 400, { ok: false, msg: '这是你自己的瓶子，留给别人抱抱吧' });
+    if (!Array.isArray(bottle.likedBy)) bottle.likedBy = [];
+    const i = bottle.likedBy.indexOf(a.user.id);
+    let liked;
+    if (i >= 0) { bottle.likedBy.splice(i, 1); liked = false; }
+    else { bottle.likedBy.push(a.user.id); liked = true; }
+    saveDb();
+    if (liked && bottle.userId !== a.user.id) sendToUser(bottle.userId, 'bottle:update', { bottleId: bottle.id });
+    return sendJson(res, 200, { ok: true, liked, likedCount: bottle.likedBy.length, bottle: publicBottle(bottle, a.user.id) });
   }
 
   bm = p.match(/^\/api\/bottles\/([A-Za-z0-9_\-]+)\/replies$/);
@@ -2360,6 +2455,85 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, reply, bottle: publicBottle(bottle, a.user.id) });
   }
 
+  /* ================= 好友私聊 ================= */
+  if (m === 'GET' && p === '/api/dm/conversations') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const meId = a.user.id;
+    const friends = db.friendships
+      .filter((f) => f.a === meId || f.b === meId)
+      .map((f) => findUserById(f.a === meId ? f.b : f.a))
+      .filter((u) => u && !u.ban);
+    const convs = friends.map((u) => {
+      const msgs = db.dms.filter((x) => (x.fromId === meId && x.toId === u.id) || (x.fromId === u.id && x.toId === meId));
+      const last = msgs.length ? msgs[msgs.length - 1] : null;
+      const unread = msgs.reduce((n, x) => n + (x.toId === meId && !x.readAt ? 1 : 0), 0);
+      return {
+        peer: { id: u.id, name: u.nickname || u.username, avatar: u.avatar || '', online: isUserOnline(u.id) },
+        last: last ? { text: last.text.slice(0, 80), ts: last.ts, fromMe: last.fromId === meId } : null,
+        unread, lastTs: last ? last.ts : 0,
+      };
+    }).sort((x, y) => (y.lastTs || 0) - (x.lastTs || 0));
+    const unreadTotal = convs.reduce((n, c) => n + (c.unread || 0), 0);
+    return sendJson(res, 200, { ok: true, conversations: convs, unreadTotal });
+  }
+
+  let dmm = p.match(/^\/api\/dm\/([A-Za-z0-9_\-]+)\/read$/);
+  if (dmm && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const peerId = dmm[1];
+    let changed = false;
+    for (const x of db.dms) {
+      if (x.fromId === peerId && x.toId === a.user.id && !x.readAt) { x.readAt = Date.now(); changed = true; }
+    }
+    if (changed) saveDb();
+    return sendJson(res, 200, { ok: true });
+  }
+
+  dmm = p.match(/^\/api\/dm\/([A-Za-z0-9_\-]+)\/messages$/);
+  if (dmm) {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const peer = findUserById(dmm[1]);
+    if (!peer || peer.ban) return sendJson(res, 404, { ok: false, msg: '对方账号不存在或不可用' });
+    if (!areFriends(a.user.id, peer.id)) return sendJson(res, 403, { ok: false, msg: '只能和好友私聊哦' });
+    const meId = a.user.id;
+    if (m === 'GET') {
+      const now = Date.now();
+      let changed = false;
+      for (const x of db.dms) {
+        if (x.fromId === peer.id && x.toId === meId && !x.readAt) { x.readAt = now; changed = true; }
+      }
+      if (changed) { saveDb(); sendToUser(peer.id, 'dm:read', { byId: meId, at: now }); }
+      const list = db.dms
+        .filter((x) => (x.fromId === meId && x.toId === peer.id) || (x.fromId === peer.id && x.toId === meId))
+        .sort((x, y) => x.ts - y.ts)
+        .slice(-300)
+        .map((x) => publicDm(x, meId));
+      let unreadTotal = 0;
+      for (const x of db.dms) if (x.toId === meId && !x.readAt) unreadTotal++;
+      return sendJson(res, 200, { ok: true, peer: { id: peer.id, name: peer.nickname || peer.username, avatar: peer.avatar || '', online: isUserOnline(peer.id) }, messages: list, unreadTotal });
+    }
+    if (m === 'POST') {
+      if (db.settings.readOnly && !hasAdminPower(a)) return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能发私聊' });
+      if (a.user.mute) return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能发私聊', mute: a.user.mute });
+      const b = await readBody(req);
+      const text = clean(b.text, MAX_DM_TEXT + 1);
+      if (!text) return sendJson(res, 400, { ok: false, msg: '消息不能为空' });
+      if (text.length > MAX_DM_TEXT) return sendJson(res, 400, { ok: false, msg: `单条私聊最多 ${MAX_DM_TEXT} 字` });
+      const msg = { id: rid('dm'), fromId: meId, toId: peer.id, text, ts: Date.now(), readAt: 0 };
+      db.dms.push(msg);
+      if (db.dms.length > MAX_DMS) db.dms = db.dms.slice(-MAX_DMS);
+      saveDb();
+      const fromName = a.user.nickname || a.user.username;
+      sendToUser(peer.id, 'dm:message', { message: publicDm(msg, peer.id), fromName, peer: { id: meId, name: fromName, avatar: a.user.avatar || '' } });
+      sendToUser(meId, 'dm:conversations', {});
+      try { pointsApi.recordTask(meId, 'dm', 1); } catch {}
+      return sendJson(res, 200, { ok: true, message: publicDm(msg, meId) });
+    }
+  }
+
   /* ================= 公开资料 / 好友 ================= */
   let upm = p.match(/^\/api\/users\/([A-Za-z0-9_\-]+)\/profile$/);
   if (upm && m === 'GET') {
@@ -2372,6 +2546,8 @@ async function handleApi(req, res, url) {
     const incoming = db.friendRequests.some((r) => r.status === 'pending' && r.fromId === u.id && r.toId === a.user.id);
     const profile = {
       id: u.id, name: u.nickname || u.username, avatar: u.avatar || '',
+      title: typeof u.title === 'string' ? u.title : '', points: Math.max(0, Math.floor(Number(u.points) || 0)),
+      frame: ['none', 'glow', 'star', 'wave'].includes(u.frame) ? u.frame : 'none',
       createdAt: u.createdAt || 0, online: isUserOnline(u.id), self,
       friend: self ? false : areFriends(a.user.id, u.id), outgoing, incoming,
     };
