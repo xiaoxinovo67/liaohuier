@@ -21,7 +21,6 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const net = require('node:net');
 const zlib = require('node:zlib');
-const { spawn: spawnBackupTar } = require('node:child_process');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -1738,17 +1737,6 @@ async function handleApi(req, res, url) {
     });
   }
 
-  /* MIGRATE_BACKUP_TEMP_START */
-  if (m === 'GET' && p === '/api/__xinyu_migrate_c95d/backup.tar.gz') {
-    if (String(req.headers['x-migrate-key'] || '') !== 'c95d5435c06fd927cce74c0e0fa741daad2721e963dc7739') return sendJson(res, 404, { ok: false, msg: 'not found' });
-    res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Disposition': 'attachment; filename="xinyu-data.tar.gz"', 'Cache-Control': 'no-store' });
-    const tar = spawnBackupTar('tar', ['-czf', '-', '-C', DATA_DIR, '.']);
-    tar.stdout.pipe(res);
-    tar.stderr.on('data', (d) => console.error('[backup]', String(d).slice(0, 500)));
-    tar.on('error', () => { try { res.destroy(); } catch {} });
-    return;
-  }
-  /* MIGRATE_BACKUP_TEMP_END */
   /* ================= 账号 ================= */
   if (m === 'POST' && p === '/api/auth/register') {
     if (hitRegisterLimit(ip)) { req.resume(); return sendJson(res, 429, { ok: false, msg: '注册太频繁了，请过一会儿再试' }); }
