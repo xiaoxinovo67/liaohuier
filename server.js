@@ -241,6 +241,10 @@ const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' d
 const ALLOWED_ORIGINS = new Set();
 (function initAllowedOrigins() {
   ALLOWED_ORIGINS.add('https://xinyu.up.railway.app');
+  ALLOWED_ORIGINS.add('https://xiaoxinovo.cc.cd');
+  ALLOWED_ORIGINS.add('https://www.xiaoxinovo.cc.cd');
+  ALLOWED_ORIGINS.add('https://xinyu.pc.ci');
+  ALLOWED_ORIGINS.add('https://www.xinyu.pc.ci');
   const dom = String(process.env.RAILWAY_PUBLIC_DOMAIN || '').trim();
   if (dom) ALLOWED_ORIGINS.add('https://' + dom.replace(/^https?:\/\//, '').replace(/\/+$/, ''));
   for (const o of String(process.env.PUBLIC_ORIGINS || '').split(',')) {
