@@ -1,0 +1,29 @@
+name: Apply v2.6.1 short domain bundle
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v261.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify bundle
+        run: |
+          for i in 1 2 3 4 5; do
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/1qL8Kuo2O9" -o /tmp/site.tgz && break
+            echo "curl attempt $i failed, retrying..."
+            sleep 3
+          done
+          test -s /tmp/site.tgz
+          echo "f3b21041781719fd3812435c1543a07f5b4a6eee96b26429dcdccb0e6db2250f  /tmp/site.tgz" | sha256sum -c -
+          tar -xzf /tmp/site.tgz -C .
+      - name: Commit synced source
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add server.js package.json public/index.html
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v2.6.1 (short domain xinyu.up.railway.app)" && git push; fi
