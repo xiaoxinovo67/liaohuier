@@ -22,6 +22,7 @@ const crypto = require('node:crypto');
 const net = require('node:net');
 const zlib = require('node:zlib');
 const initGames = require('./games');
+const initVoice = require('./voice');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -41,7 +42,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '2.7.3';
+const VERSION = '2.8.0';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -1719,6 +1720,7 @@ function aiFindingPublic(f) {
 
 /* ---------------- API 路由 ---------------- */
 const games = initGames({ DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS });
+const voice = initVoice({ DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS });
 
 async function handleApi(req, res, url) {
   const p = url.pathname;
@@ -1751,6 +1753,11 @@ async function handleApi(req, res, url) {
   /* ================= 多人游戏 ================= */
   if (p.startsWith('/api/games')) {
     return games.handleApi(req, res, url);
+  }
+
+  /* ================= 语音厅 ================= */
+  if (p.startsWith('/api/voice')) {
+    return voice.handleApi(req, res, url);
   }
 
   /* ================= AI 审查员只读接口（个人 Agent 定时拉取） ================= */
