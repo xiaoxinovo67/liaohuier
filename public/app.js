@@ -960,6 +960,9 @@
     } else if (state.view === 'game') {
       glyph.textContent = '游'; name.textContent = '游戏厅'; topic.textContent = '4 个多人联机游戏 · 和朋友一起玩';
       search.hidden = true;
+    } else if (state.view === 'voice') {
+      glyph.textContent = '麦'; name.textContent = '语音厅'; topic.textContent = '开个房间，上麦一起聊天';
+      search.hidden = true;
     } else {
       const room = state.rooms.find((r) => r.id === state.currentRoomId);
       glyph.textContent = '#'; name.textContent = room ? room.name : '大厅'; topic.textContent = room ? (room.topic || '随便聊聊，打个招呼') : '随便聊聊，打个招呼';
@@ -979,6 +982,7 @@
     $('#bottleView').hidden = view !== 'bottles';
     $('#friendsView').hidden = view !== 'friends';
     $('#gameView').hidden = view !== 'game';
+    const voiceView = $('#voiceView'); if (voiceView) voiceView.hidden = view !== 'voice';
     updateHeader();
     closeDrawers();
     if (view === 'game') {
@@ -986,10 +990,17 @@
     } else if (typeof window.xyGamesBlur === 'function') {
       try { window.xyGamesBlur(); } catch {}
     }
+    if (view === 'voice') {
+      if (typeof window.xyVoiceOpen === 'function') { try { window.xyVoiceOpen(); } catch {} }
+    } else if (typeof window.xyVoiceBlur === 'function') {
+      try { window.xyVoiceBlur(); } catch {}
+    }
   }
+  window.LHSetView = setView;
   $$('.side-link').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.view === 'bottles') showBottles();
     else if (b.dataset.view === 'game') setView('game');
+    else if (b.dataset.view === 'voice') setView('voice');
     else showFriends();
   }));
   const mobileTabsEl = $('#mobileTabs');
@@ -3076,7 +3087,7 @@
     if (cur && animate) { cur.classList.remove('is-pop'); void cur.offsetWidth; cur.classList.add('is-pop'); }
   }
   function syncDockForView(animate = true) {
-    const map = { chat: 0, bottles: 1, friends: 2, game: 3 };
+    const map = { chat: 0, bottles: 1, friends: 2, game: 3, voice: 3 };
     const i = map[state.view]; if (i === undefined) return;
     setDockIndex(i, animate, state.view);
   }

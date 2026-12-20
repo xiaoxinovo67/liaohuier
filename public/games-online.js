@@ -345,6 +345,11 @@
           </div>
           <button class="og-btn og-btn-ghost og-btn-sm" data-action="refresh">刷新</button>
         </div>
+        <div class="og-voice-banner">
+          <div class="og-voice-ico" aria-hidden="true">🎙️</div>
+          <div><b>语音厅 · 开麦聊天</b><span>像 TT 语音一样开房间、上麦聊天，8 个麦位，最多 12 人一起连麦</span></div>
+          <button class="og-btn og-btn-primary og-btn-sm" data-action="open-voice">进入语音厅</button>
+        </div>
         <div class="og-game-grid">${cards}</div>
         <div class="og-join-card">
           <div><b>有房间号？</b><span>输入朋友发来的 6 位房间号直接加入</span></div>
@@ -856,6 +861,7 @@
       } catch { notify('房间号：' + room.id); }
       return;
     }
+    if (action === 'open-voice') { if (typeof window.LHSetView === 'function') window.LHSetView('voice'); return; }
     if (action === 'start') { startGame(); return; }
     if (action === 'gomoku-rematch') { postAction({ action: 'rematch' }); return; }
     if (action === 'gomoku-resign') {

@@ -9,11 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https://xiaoxinovo.cc.cd https://xinyu.pc.ci; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=2.7.3" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=2.7.3">
-<link rel="stylesheet" href="glass.css?v=2.7.3">
-<link rel="stylesheet" href="wallpapers.css?v=2.7.3">
-<link rel="stylesheet" href="games-online.css?v=2.7.3">
+<link rel="icon" href="favicon.svg?v=2.8.0" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=2.8.0">
+<link rel="stylesheet" href="glass.css?v=2.8.0">
+<link rel="stylesheet" href="wallpapers.css?v=2.8.0">
+<link rel="stylesheet" href="games-online.css?v=2.8.0">
+<link rel="stylesheet" href="voice-hall.css?v=2.8.0">
 </head>
 <body>
 
@@ -177,6 +178,9 @@
         </button>
         <button class="side-link" type="button" data-view="game">
           <svg class="ico"><use href="#i-game"/></svg><span>游戏厅</span><b class="tag-soon">联机</b>
+        </button>
+        <button class="side-link" type="button" data-view="voice">
+          <svg class="ico"><use href="#i-mic"/></svg><span>语音厅</span><b class="tag-soon">开麦</b>
         </button>
       </nav>
     </div>
@@ -375,6 +379,13 @@
     <section class="view game-view games-hub-view" id="gameView" hidden>
       <div id="xyGames" class="xy-games-root">
         <div class="og-loading">游戏厅加载中…</div>
+      </div>
+    </section>
+
+    <!-- 语音厅（TT 语音式多人语音房） -->
+    <section class="view voice-view" id="voiceView" hidden>
+      <div id="xyVoice" class="xy-voice-root">
+        <div class="vh-loading">语音厅加载中…</div>
       </div>
     </section>
   </main>
@@ -623,8 +634,9 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=2.7.3"></script>
-<script src="app.js?v=2.7.3" defer></script>
-<script src="games-online.js?v=2.7.3" defer></script>
+<script src="config.js?v=2.8.0"></script>
+<script src="app.js?v=2.8.0" defer></script>
+<script src="games-online.js?v=2.8.0" defer></script>
+<script src="voice-hall.js?v=2.8.0" defer></script>
 </body>
 </html>
