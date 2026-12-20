@@ -21,6 +21,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const net = require('node:net');
 const zlib = require('node:zlib');
+const initGames = require('./games');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -40,7 +41,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '2.6.1';
+const VERSION = '2.7.1';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -60,17 +61,18 @@ const MAX_BOTTLE_REPLY = 200;
 const MAX_BOTTLES_PER_USER = 20;
 const MAX_BOTTLE_REPLIES = 60;
 const MAX_FRIEND_REQUESTS = 20;
-const SESSION_TTL = 30 * 24 * 60 * 60 * 1000; // 普通用户登录状态最多保持 30 天
-const USER_IDLE_MS = 14 * 24 * 60 * 60 * 1000; // 普通用户 14 天不用自动过期
-const ADMIN_SESSION_TTL = 7 * 24 * 60 * 60 * 1000; // 管理员登录状态最多 7 天
-const ADMIN_IDLE_MS = Math.max(1000, Number(process.env.ADMIN_IDLE_MS) || 2 * 60 * 60 * 1000); // 管理员 2 小时不操作自动过期
+const SESSION_TTL = 180 * 24 * 60 * 60 * 1000; // 普通用户登录状态最多保持 180 天
+const USER_IDLE_MS = 90 * 24 * 60 * 60 * 1000; // 普通用户 90 天不用自动过期
+const ADMIN_SESSION_TTL = 180 * 24 * 60 * 60 * 1000; // 管理员登录状态最多 180 天
+const ADMIN_IDLE_MS = Math.max(1000, Number(process.env.ADMIN_IDLE_MS) || 90 * 24 * 60 * 60 * 1000); // 管理员 90 天不操作自动过期（可用环境变量收紧）
 const ADMIN_SUDO_MS = Math.max(1000, Number(process.env.ADMIN_SUDO_MS) || 10 * 60 * 1000); // 敏感操作需 10 分钟内输过密码
 const MAX_SESSIONS_PER_USER = 10;            // 每个账号最多同时保留 10 个登录态
 const MAX_ADMIN_SESSIONS = 5;                // 管理员账号最多同时保留 5 个登录态
 const MAX_SSE_PER_USER = 5;                  // 每个账号最多 5 条实时连接
 const USERNAME_RE = /^[A-Za-z0-9_\u4e00-\u9fa5]{2,20}$/;
 const IS_PROD = process.env.NODE_ENV === 'production' || !!process.env.RAILWAY_PUBLIC_DOMAIN || process.env.RAILWAY_ENVIRONMENT;
-const COOKIE_SECURE = IS_PROD && process.env.LH_INSECURE_COOKIE !== '1';
+const HTTPS_PUBLIC_ORIGIN = /(^|,)\s*https:\/\//i.test(String(process.env.PUBLIC_ORIGINS || ''));
+const COOKIE_SECURE = (IS_PROD || HTTPS_PUBLIC_ORIGIN) && process.env.LH_INSECURE_COOKIE !== '1';
 const SID_COOKIE = COOKIE_SECURE ? '__Host-lh_sid' : 'lh_sid';
 const ADMIN_SETUP_KEY = String(process.env.ADMIN_SETUP_KEY || '').trim();
 const DB_VERSION = 3;
@@ -243,7 +245,15 @@ const ALLOWED_ORIGINS = new Set();
   if (dom) ALLOWED_ORIGINS.add('https://' + dom.replace(/^https?:\/\//, '').replace(/\/+$/, ''));
   for (const o of String(process.env.PUBLIC_ORIGINS || '').split(',')) {
     const v = o.trim().replace(/\/+$/, '');
-    if (v) ALLOWED_ORIGINS.add(v);
+    if (!v) continue;
+    ALLOWED_ORIGINS.add(v);
+    try {
+      const u = new URL(v);
+      if (/(^|\.)altare\.global$/i.test(u.hostname)) {
+        ALLOWED_ORIGINS.add('http://' + u.host);
+        ALLOWED_ORIGINS.add('https://' + u.host);
+      }
+    } catch {}
   }
 })();
 
@@ -317,7 +327,7 @@ function setSessionCookie(res, token, ttlMs) {
     SID_COOKIE + '=' + token,
     'Path=/',
     'HttpOnly',
-    'SameSite=Strict',
+    'SameSite=Lax',
     'Max-Age=' + Math.max(0, Math.floor(ttlMs / 1000)),
   ];
   if (COOKIE_SECURE) parts.push('Secure');
@@ -325,15 +335,19 @@ function setSessionCookie(res, token, ttlMs) {
 }
 
 function clearSessionCookie(res) {
-  const parts = [SID_COOKIE + '=', 'Path=/', 'HttpOnly', 'SameSite=Strict', 'Max-Age=0'];
-  if (COOKIE_SECURE) parts.push('Secure');
-  res.setHeader('Set-Cookie', parts.join('; '));
+  const out = [];
+  for (const name of new Set([SID_COOKIE, '__Host-lh_sid', 'lh_sid'])) {
+    let v = name + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0';
+    if (name === '__Host-lh_sid' || COOKIE_SECURE) v += '; Secure';
+    out.push(v);
+  }
+  res.setHeader('Set-Cookie', out);
 }
 
 function respondSession(res, body, token, ttlMs, req) {
   if (isWebClient(req)) {
     setSessionCookie(res, token, ttlMs);
-    return sendJson(res, 200, { ...body, cookieAuth: true });
+    return sendJson(res, 200, { ...body, cookieAuth: true, token });
   }
   return sendJson(res, 200, { ...body, token });
 }
@@ -824,69 +838,79 @@ function publicSettings() {
 /** 校验请求携带的登录态；失败返回 { error }，成功返回 { user, tokenKey, session } */
 function authOf(req, url, opts = {}) {
   // Bearer：安卓 APK / API 客户端；Cookie：网页端（HttpOnly，JS 读不到）
-  const bearer = bearerToken(req);
-  let token = '';
-  let via = '';
-  if (bearer) { token = bearer; via = 'bearer'; }
-  else {
-    const cookieTok = parseCookies(req)[SID_COOKIE];
-    if (cookieTok && cookieAuthAllowed(req)) { token = cookieTok; via = 'cookie'; }
-  }
-  if (!token) return { error: [401, { ok: false, code: 'UNAUTH', msg: '请先登录' }] };
-
-  // Cookie 写请求必须带网页端自定义头，配合 SameSite=Strict 双重防 CSRF
-  if (via === 'cookie' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
-    if (String(req.headers['x-requested-with'] || '').toLowerCase() !== 'liaohuier-web') {
-      return { error: [403, { ok: false, code: 'CSRF', msg: '请求来源校验失败，请刷新页面后再试' }] };
-    }
-  }
-
-  const key = sha256(token);
-  const sess = db.sessions[key];
   const now = Date.now();
-  if (!sess || !sess.expiresAt || sess.expiresAt <= now) {
-    if (sess) { delete db.sessions[key]; saveDb(); }
-    return { error: [401, { ok: false, code: 'UNAUTH', msg: '登录已过期，请重新登录' }] };
-  }
-  const user = db.users.find((u) => u.id === sess.userId);
-  if (!user) {
-    delete db.sessions[key]; saveDb();
-    return { error: [401, { ok: false, code: 'UNAUTH', msg: '账号不存在，请重新登录' }] };
-  }
-  const isAdmin = (user.role || 'user') === 'admin';
-  // 管理员会话更短：7 天绝对过期 + 2 小时无操作过期；普通用户 30 天 + 14 天无操作
-  const lastUsed = sess.lastUsedAt || sess.createdAt || 0;
-  if (isAdmin) {
-    const created = sess.createdAt || 0;
-    if (now - created > ADMIN_SESSION_TTL || now - lastUsed > ADMIN_IDLE_MS) {
-      delete db.sessions[key]; saveDb();
-      return { error: [401, { ok: false, code: 'UNAUTH', msg: '管理员登录已过期，请重新登录' }] };
+  const candidates = [];
+  const bearer = bearerToken(req);
+  if (bearer) candidates.push({ token: bearer, via: 'bearer' });
+  const cookies = parseCookies(req);
+  if (cookieAuthAllowed(req)) {
+    const seen = new Set();
+    for (const name of [SID_COOKIE, '__Host-lh_sid', 'lh_sid']) {
+      const t = cookies[name];
+      if (t && !seen.has(t)) { seen.add(t); candidates.push({ token: t, via: 'cookie' }); }
     }
-  } else if (now - lastUsed > USER_IDLE_MS) {
-    delete db.sessions[key]; saveDb();
-    return { error: [401, { ok: false, code: 'UNAUTH', msg: '长时间未操作，请重新登录' }] };
   }
-  if (expireModeration(user, now)) saveDb();
+  if (!candidates.length) return { error: [401, { ok: false, code: 'UNAUTH', msg: '请先登录' }] };
 
-  if (user.ban) {
-    return {
-      error: [403, {
-        ok: false, code: 'BANNED',
-        msg: '账号已被封禁：' + banText(user.ban) + (user.ban.reason ? '，原因：' + user.ban.reason : ''),
-        ban: user.ban,
-      }],
-    };
-  }
+  // Cookie 写请求必须带网页端自定义头，配合 SameSite=Lax 双重防 CSRF
+  const csrfOk = !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+    ? String(req.headers['x-requested-with'] || '').toLowerCase() === 'liaohuier-web'
+    : true;
+  let lastError = { error: [401, { ok: false, code: 'UNAUTH', msg: '登录已过期，请重新登录' }] };
 
-  if (!user.lastSeenAt || now - user.lastSeenAt > 60000) {
-    user.lastSeenAt = now;
-    saveDb();
+  // Bearer 无效时自动回退到 Cookie（防止网页 localStorage 里残留旧 token）
+  for (const cand of candidates) {
+    if (cand.via === 'cookie' && !csrfOk) {
+      lastError = { error: [403, { ok: false, code: 'CSRF', msg: '请求来源校验失败，请刷新页面后再试' }] };
+      continue;
+    }
+    const key = sha256(cand.token);
+    const sess = db.sessions[key];
+    if (!sess || !sess.expiresAt || sess.expiresAt <= now) {
+      if (sess) { delete db.sessions[key]; saveDb(); }
+      continue;
+    }
+    const user = db.users.find((u) => u.id === sess.userId);
+    if (!user) {
+      delete db.sessions[key]; saveDb();
+      continue;
+    }
+    const isAdmin = (user.role || 'user') === 'admin';
+    // 管理员和普通用户统一：180 天绝对过期 + 90 天无操作过期
+    const lastUsed = sess.lastUsedAt || sess.createdAt || 0;
+    if (isAdmin) {
+      const created = sess.createdAt || 0;
+      if (now - created > ADMIN_SESSION_TTL || now - lastUsed > ADMIN_IDLE_MS) {
+        delete db.sessions[key]; saveDb();
+        continue;
+      }
+    } else if (now - lastUsed > USER_IDLE_MS) {
+      delete db.sessions[key]; saveDb();
+      continue;
+    }
+    if (expireModeration(user, now)) saveDb();
+
+    if (user.ban) {
+      return {
+        error: [403, {
+          ok: false, code: 'BANNED',
+          msg: '账号已被封禁：' + banText(user.ban) + (user.ban.reason ? '，原因：' + user.ban.reason : ''),
+          ban: user.ban,
+        }],
+      };
+    }
+
+    if (!user.lastSeenAt || now - user.lastSeenAt > 60000) {
+      user.lastSeenAt = now;
+      saveDb();
+    }
+    if (!sess.lastUsedAt || now - sess.lastUsedAt > 60000) {
+      sess.lastUsedAt = now;
+      saveDb();
+    }
+    return { user, tokenKey: key, session: sess, via: cand.via };
   }
-  if (!sess.lastUsedAt || now - sess.lastUsedAt > 60000) {
-    sess.lastUsedAt = now;
-    saveDb();
-  }
-  return { user, tokenKey: key, session: sess, via };
+  return lastError;
 }
 
 function requireAuth(req, res, url, opts = {}) {
@@ -1690,6 +1714,8 @@ function aiFindingPublic(f) {
 }
 
 /* ---------------- API 路由 ---------------- */
+const games = initGames({ DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS });
+
 async function handleApi(req, res, url) {
   const p = url.pathname;
   const m = req.method;
@@ -1716,6 +1742,11 @@ async function handleApi(req, res, url) {
   /* ================= 公共 ================= */
   if (m === 'GET' && p === '/api/health') {
     return sendJson(res, 200, { ok: true, at: Date.now() });
+  }
+
+  /* ================= 多人游戏 ================= */
+  if (p.startsWith('/api/games')) {
+    return games.handleApi(req, res, url);
   }
 
   /* ================= AI 审查员只读接口（个人 Agent 定时拉取） ================= */
