@@ -32,6 +32,7 @@
     bottles: [],
     bottleQuery: '',
     settings: { announcement: '', allowRegister: true, readOnly: false },
+    auth: { mode: 'password', setupToken: '', secret: '', otpauth: '' },
     pendingConfirm: null,
     ai: { data: null, filter: 'pending', query: '', mode: 'rules', scanMeta: null, loading: false, token: '', watch: null, configured: false },
   };
@@ -193,10 +194,81 @@
     }
     if (IS_WEB) { try { localStorage.removeItem('lh_admin_token'); localStorage.removeItem('lh_token'); } catch {} }
     $('#admPass').value = '';
+    resetTotpUi();
     setAuthError(message || '');
     const last = store.get('lh_admin_last_user') || '';
     if (last && !$('#admUser').value) $('#admUser').value = last;
     setTimeout(() => { const f = $('#admUser').value ? $('#admPass') : $('#admUser'); f.focus(); }, 60);
+  }
+
+  function resetTotpUi() {
+    state.auth.mode = 'password';
+    state.auth.setupToken = '';
+    state.auth.secret = '';
+    state.auth.otpauth = '';
+    const field = $('#admTotpField');
+    const setup = $('#admTotpSetup');
+    if (field) field.hidden = true;
+    if (setup) setup.hidden = true;
+    const input = $('#admTotp');
+    if (input) input.value = '';
+    const qr = $('#admTotpQr');
+    if (qr) qr.textContent = '';
+    const btn = $('#admLoginBtn');
+    if (btn && !btn.disabled) btn.textContent = '进入管理后台';
+  }
+
+  function showTotpInput(message) {
+    state.auth.mode = 'totp';
+    $('#admTotpSetup').hidden = true;
+    $('#admTotpField').hidden = false;
+    $('#admTotp').value = '';
+    setAuthError(message || '');
+    const btn = $('#admLoginBtn');
+    if (btn) btn.textContent = '验证并进入';
+    setTimeout(() => $('#admTotp').focus(), 40);
+  }
+
+  function showTotpSetup(d) {
+    state.auth.mode = 'setup';
+    state.auth.setupToken = d.setupToken || '';
+    state.auth.secret = d.secret || '';
+    state.auth.otpauth = d.otpauth || '';
+    $('#admTotpSetup').hidden = false;
+    $('#admTotpField').hidden = false;
+    $('#admTotp').value = '';
+    $('#admTotpSecret').textContent = state.auth.secret;
+    const qrBox = $('#admTotpQr');
+    qrBox.textContent = '';
+    try {
+      if (window.qrcode && state.auth.otpauth) {
+        const qr = window.qrcode(0, 'M');
+        qr.addData(state.auth.otpauth);
+        qr.make();
+        qrBox.innerHTML = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true, alt: '管理员两步验证二维码' });
+      } else {
+        qrBox.textContent = '二维码加载失败，请使用下方密钥手动添加';
+      }
+    } catch (e) {
+      qrBox.textContent = '二维码生成失败，请使用下方密钥手动添加';
+    }
+    setAuthError('');
+    const btn = $('#admLoginBtn');
+    if (btn) btn.textContent = '完成绑定并进入';
+    setTimeout(() => { try { $('#admTotpSetup').scrollIntoView({ block: 'nearest' }); } catch {} $('#admTotp').focus(); }, 40);
+  }
+
+  function finishAdminLogin(d) {
+    if (IS_WEB) {
+      state.token = '';
+    } else {
+      state.token = d.token || '';
+      if (state.token) store.set('lh_admin_token', state.token);
+    }
+    store.set('lh_admin_last_user', d.user.username);
+    $('#admPass').value = '';
+    resetTotpUi();
+    enterShell(d.user);
   }
 
   function renderAdminMe() {
@@ -223,31 +295,38 @@
     const username = $('#admUser').value.trim();
     const password = $('#admPass').value;
     if (!username || !password) { setAuthError('请输入用户名和密码'); return; }
+    const totp = $('#admTotp').value.replace(/\D/g, '');
+    if (state.auth.mode !== 'password' && !/^\d{6}$/.test(totp)) {
+      setAuthError('请输入验证器里的 6 位数字');
+      $('#admTotp').focus();
+      return;
+    }
     const btn = $('#admLoginBtn');
     btn.disabled = true;
-    btn.textContent = '登录中…';
+    btn.textContent = state.auth.mode === 'setup' ? '绑定中…' : (state.auth.mode === 'totp' ? '验证中…' : '登录中…');
     setAuthError('');
     try {
-      const d = await api('/api/auth/login', { method: 'POST', body: { username, password }, noAuthRedirect: true });
+      if (state.auth.mode === 'setup') {
+        const d = await api('/api/auth/totp/setup', { method: 'POST', body: { setupToken: state.auth.setupToken, code: totp }, noAuthRedirect: true });
+        finishAdminLogin(d);
+        return;
+      }
+      const payload = { username, password };
+      if (totp && state.auth.mode === 'totp') payload.totp = totp;
+      const d = await api('/api/auth/login', { method: 'POST', body: payload, noAuthRedirect: true });
+      if (d && d.mfa === 'totp_required') { showTotpInput(''); return; }
+      if (d && d.mfa === 'totp_setup') { showTotpSetup(d); return; }
       if (!d.user || d.user.role !== 'admin') {
         try { await api('/api/auth/logout', { method: 'POST', body: {}, noAuthRedirect: true }); } catch {}
         setAuthError('这个账号不是管理员，请使用管理员账号登录');
         return;
       }
-      if (IS_WEB) {
-        state.token = '';
-      } else {
-        state.token = d.token || '';
-        if (state.token) store.set('lh_admin_token', state.token);
-      }
-      store.set('lh_admin_last_user', d.user.username);
-      $('#admPass').value = '';
-      enterShell(d.user);
+      finishAdminLogin(d);
     } catch (err) {
       setAuthError(err.message || '登录失败，请重试');
     } finally {
       btn.disabled = false;
-      btn.textContent = '进入管理后台';
+      btn.textContent = state.auth.mode === 'setup' ? '完成绑定并进入' : (state.auth.mode === 'totp' ? '验证并进入' : '进入管理后台');
     }
   });
 

@@ -82,6 +82,17 @@
       <label for="admPass">密码</label>
       <input class="input" id="admPass" type="password" maxlength="128" autocomplete="current-password" placeholder="输入密码">
     </div>
+    <div class="totp-setup" id="admTotpSetup" hidden>
+      <p class="totp-title">首次登录：绑定管理员两步验证</p>
+      <p class="totp-sub">用手机验证器 App（Google Authenticator、微软 Authenticator 或微信里的验证器小程序）扫描下面的二维码：</p>
+      <div class="totp-qr" id="admTotpQr"></div>
+      <p class="totp-secret">扫不了？手动输入密钥：<code id="admTotpSecret"></code></p>
+      <p class="totp-hint">绑定后输入验证器显示的 6 位动态码完成登录。密钥只显示这一次，不要发给别人。</p>
+    </div>
+    <div class="field" id="admTotpField" hidden>
+      <label for="admTotp">两步验证码</label>
+      <input class="input" id="admTotp" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="验证器里的 6 位数字">
+    </div>
     <p class="auth-error" id="admErr" hidden></p>
     <button class="btn btn-primary auth-submit" id="admLoginBtn" type="submit">进入管理后台</button>
     <p class="auth-foot"><a href="/">← 返回聊天室</a><span>·</span><span>仅管理员账号可进入</span></p>
@@ -395,6 +406,7 @@
 </div>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="/vendor/qrcode.js"></script>
 <script src="/admin.js"></script>
 </body>
 </html>

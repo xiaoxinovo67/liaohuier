@@ -27,10 +27,20 @@ const HOST = process.env.HOST || '0.0.0.0';
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
+const DEFAULT_ADMIN_PATH = '/xinyu-hq-7q4m9k2f8s3';
+function normalizeAdminPath(raw) {
+  const v = String(raw || '').trim().replace(/\/+$/, '');
+  if (!/^\/[A-Za-z0-9_-]{6,64}$/.test(v)) return DEFAULT_ADMIN_PATH;
+  if (v === '/admin' || v === '/love' || v === '/api') return DEFAULT_ADMIN_PATH;
+  return v;
+}
+const ADMIN_PATH = normalizeAdminPath(process.env.ADMIN_PATH || DEFAULT_ADMIN_PATH);
+const TOTP_ISSUER = 'XIN ISLE';
+const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '2.5.8';
+const VERSION = '2.5.9';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -96,6 +106,7 @@ function makeFreshDb() {
   const now = Date.now();
   return {
     version: DB_VERSION,
+    securityRev: 1,
     rooms: SEED_ROOMS.map((r, i) => ({ ...r, createdAt: now + i })),
     messages: [],
     nextSeq: 1,
@@ -129,6 +140,19 @@ function loadDb() {
     d.friendRequests = d.friendRequests.filter((r) => r && r.id && r.fromId && r.toId && r.status === 'pending');
     d.friendships = d.friendships.filter((f) => f && f.a && f.b && f.a !== f.b);
     if (!d.sessions || typeof d.sessions !== 'object' || Array.isArray(d.sessions)) d.sessions = {};
+    for (const u of d.users) {
+      if (!u || typeof u !== 'object') continue;
+      if (u.totp && (!u.totp.enabled || typeof u.totp.secret !== 'string' || !u.totp.secret)) u.totp = null;
+    }
+    // v2.5.9 安全升级：管理员会话全部重新登录，并强制绑定两步验证
+    d.securityRev = Number(d.securityRev) || 0;
+    if (d.securityRev < 1) {
+      const adminIds = new Set(d.users.filter((u) => u && u.role === 'admin').map((u) => u.id));
+      for (const [k, sess] of Object.entries(d.sessions)) {
+        if (sess && adminIds.has(sess.userId)) delete d.sessions[k];
+      }
+      d.securityRev = 1;
+    }
     if (!d.settings || typeof d.settings !== 'object' || Array.isArray(d.settings)) d.settings = {};
     // 只保留已知设置项，避免数据文件里混入奇怪字段
     const rawSettings = d.settings;
@@ -627,7 +651,84 @@ const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex'
 // 用户名不存在时也跑一次 scrypt，让响应时间和「密码错误」一样，防止靠时间猜账号是否存在
 const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
 
-function createSession(userId, req, role) {
+
+/* ---------------- 管理员两步验证（TOTP，零外部依赖） ---------------- */
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function base32Encode(buf) {
+  let bits = 0, value = 0, out = '';
+  for (const byte of buf) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      out += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  return out;
+}
+function base32Decode(str) {
+  const cleanStr = String(str || '').toUpperCase().replace(/=+$/, '').replace(/[^A-Z2-7]/g, '');
+  let bits = 0, value = 0;
+  const out = [];
+  for (const ch of cleanStr) {
+    const idx = BASE32_ALPHABET.indexOf(ch);
+    if (idx < 0) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+function totpAt(secret, step) {
+  const counter = Buffer.alloc(8);
+  counter.writeUInt32BE(Math.floor(step / 0x100000000), 0);
+  counter.writeUInt32BE(step >>> 0, 4);
+  const h = crypto.createHmac('sha1', base32Decode(secret)).update(counter).digest();
+  const off = h[h.length - 1] & 0x0f;
+  const bin = ((h[off] & 0x7f) << 24) | ((h[off + 1] & 0xff) << 16) | ((h[off + 2] & 0xff) << 8) | (h[off + 3] & 0xff);
+  return String(bin % 1000000).padStart(6, '0');
+}
+function verifyTotpSecret(secret, rawCode, now = Date.now()) {
+  const code = String(rawCode || '').replace(/[\s-]/g, '');
+  if (!/^\d{6}$/.test(code)) return { ok: false };
+  const cur = Math.floor(now / 30000);
+  for (const delta of [0, -1, 1]) {
+    const step = cur + delta;
+    const expected = totpAt(secret, step);
+    if (code.length === expected.length && crypto.timingSafeEqual(Buffer.from(code), Buffer.from(expected))) return { ok: true, step };
+  }
+  return { ok: false };
+}
+function verifyUserTotp(user, rawCode, now = Date.now()) {
+  if (!user || !user.totp || !user.totp.enabled || !user.totp.secret) return { ok: false };
+  const res = verifyTotpSecret(user.totp.secret, rawCode, now);
+  if (!res.ok) return res;
+  const last = Number(user.totp.lastStep) || 0;
+  if (res.step <= last) return { ok: false, replay: true };
+  return res;
+}
+function totpSetupUri(user, secret) {
+  const label = encodeURIComponent(TOTP_ISSUER + ':' + (user.username || 'admin'));
+  return 'otpauth://totp/' + label + '?secret=' + secret + '&issuer=' + encodeURIComponent(TOTP_ISSUER) + '&algorithm=SHA1&digits=6&period=30';
+}
+function issueTotpSetup(user) {
+  const now = Date.now();
+  for (const [k, v] of totpSetupChallenges) if (!v || v.expiresAt <= now) totpSetupChallenges.delete(k);
+  while (totpSetupChallenges.size >= 32) totpSetupChallenges.delete(totpSetupChallenges.keys().next().value);
+  const token = crypto.randomBytes(24).toString('hex');
+  const secret = base32Encode(crypto.randomBytes(20));
+  totpSetupChallenges.set(token, { userId: user.id, secret, expiresAt: now + 10 * 60 * 1000, attempts: 0 });
+  return { token, secret };
+}
+function hasAdminPower(a) {
+  return !!(a && a.user && (a.user.role || 'user') === 'admin' && a.session && a.session.mfa === true);
+}
+
+function createSession(userId, req, role, mfa = false) {
   const token = crypto.randomBytes(32).toString('hex');
   const key = sha256(token);
   const now = Date.now();
@@ -653,6 +754,7 @@ function createSession(userId, req, role) {
     lastUsedAt: now,
     expiresAt: now + ttl,
     sudoUntil: isAdmin ? now + ADMIN_SUDO_MS : 0,
+    mfa: isAdmin ? !!mfa : false,
     ip: clientIp(req),
     ua: clean(req.headers['user-agent'] || '', 160),
   };
@@ -798,6 +900,10 @@ function requireAdmin(req, res, url, opts = {}) {
   if (!a) return null;
   if ((a.user.role || 'user') !== 'admin') {
     sendJson(res, 403, { ok: false, code: 'FORBIDDEN', msg: '需要管理员权限' });
+    return null;
+  }
+  if (a.session.mfa !== true) {
+    sendJson(res, 403, { ok: false, code: 'MFA_REQUIRED', msg: '管理员账号需要先完成两步验证，请从后台入口重新登录' });
     return null;
   }
   return a;
@@ -1046,6 +1152,7 @@ function makeUser({ username, nickname, password, passHash, role }) {
     nickname: oneLine(nickname || username).slice(0, MAX_NAME) || username,
     passHash: passHash || hashPassword(password),
     role: role === 'admin' ? 'admin' : 'user',
+    totp: null,
     createdAt: now,
     lastLoginAt: 0,
     lastSeenAt: 0,
@@ -1192,6 +1299,25 @@ function sendFile(req, res, filePath) {
   });
 }
 
+function sendAdminHtml(req, res) {
+  fs.readFile(path.join(PUBLIC_DIR, 'admin.html'), 'utf8', (err, html) => {
+    if (err) return sendJson(res, 404, { ok: false, msg: 'not found' });
+    const out = html
+      .replace('href="/admin.css"', 'href="' + ADMIN_PATH + '/admin.css"')
+      .replace('src="/admin.js"', 'src="' + ADMIN_PATH + '/admin.js"');
+    const body = Buffer.from(out, 'utf8');
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': body.length,
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+      ...COMMON_SEC_HEADERS,
+      'Content-Security-Policy': HTML_CSP,
+    });
+    res.end(req.method === 'HEAD' ? undefined : body);
+  });
+}
+
 function serveStatic(req, res, pathname) {
   // / 和 /love 都打开聊天室页面（/love/ 重定向到 /love，保证相对资源路径正确）
   if (pathname === '/love/') {
@@ -1201,14 +1327,26 @@ function serveStatic(req, res, pathname) {
   if (pathname === '/' || pathname === '/love') {
     return sendFile(req, res, path.join(PUBLIC_DIR, 'index.html'));
   }
-  if (pathname === '/admin' || pathname === '/admin/' || pathname === '/admin.html') {
-    return sendFile(req, res, path.join(PUBLIC_DIR, 'admin.html'));
+  if (pathname === ADMIN_PATH || pathname === ADMIN_PATH + '/') {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    return sendAdminHtml(req, res);
+  }
+  if (pathname === ADMIN_PATH + '/admin.css' || pathname === ADMIN_PATH + '/admin.js') {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    return sendFile(req, res, path.join(PUBLIC_DIR, pathname.slice(ADMIN_PATH.length + 1)));
+  }
+  // 旧后台地址与后台静态文件不再暴露
+  if (pathname === '/admin' || pathname === '/admin/' || pathname === '/admin.html' || pathname === '/admin.css' || pathname === '/admin.js') {
+    return sendJson(res, 404, { ok: false, msg: 'not found' });
   }
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return sendJson(res, 400, { ok: false, msg: 'bad path' }); }
   if (rel.includes('\0')) return sendJson(res, 400, { ok: false, msg: 'bad path' });
   const filePath = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!filePath.startsWith(PUBLIC_DIR + path.sep)) return sendJson(res, 403, { ok: false, msg: 'forbidden' });
+  if (filePath === path.join(PUBLIC_DIR, 'admin.html') || filePath === path.join(PUBLIC_DIR, 'admin.css') || filePath === path.join(PUBLIC_DIR, 'admin.js')) {
+    return sendJson(res, 404, { ok: false, msg: 'not found' });
+  }
   // 不暴露隐藏文件（.git、.env 之类）
   if (path.relative(PUBLIC_DIR, filePath).split(path.sep).some((seg) => seg.startsWith('.'))) {
     return sendJson(res, 404, { ok: false, msg: 'not found' });
@@ -1625,7 +1763,7 @@ async function handleApi(req, res, url) {
     user.lastIp = ip;
     db.users.push(user);
     if (firstAdmin) addAudit(user, 'admin.bootstrap', 'user', user.id, user.nickname, '初始化第一位管理员');
-    const sess = createSession(user.id, req, user.role);
+    const sess = createSession(user.id, req, user.role, false);
     saveDbNow();
     return respondSession(res, { ok: true, user: publicUser(user), firstAdmin, settings: publicSettings() }, sess.token, sess.ttl, req);
   }
@@ -1663,11 +1801,32 @@ async function handleApi(req, res, url) {
         ban: user.ban,
       });
     }
+    let adminMfa = false;
+    if ((user.role || 'user') === 'admin') {
+      const nowTotp = Date.now();
+      if (!user.totp || !user.totp.enabled) {
+        const ch = issueTotpSetup(user);
+        return sendJson(res, 200, {
+          ok: true, mfa: 'totp_setup', username: user.username,
+          setupToken: ch.token, secret: ch.secret, otpauth: totpSetupUri(user, ch.secret),
+        });
+      }
+      const code = typeof b.totp === 'string' ? b.totp.trim() : '';
+      if (!code) return sendJson(res, 200, { ok: true, mfa: 'totp_required', username: user.username });
+      const vr = verifyUserTotp(user, code, nowTotp);
+      if (!vr.ok) {
+        recordLoginFail(userKey);
+        return sendJson(res, 401, { ok: false, code: 'BAD_TOTP', msg: '两步验证码不对或已过期，请重新输入' });
+      }
+      user.totp.lastStep = vr.step;
+      adminMfa = true;
+      clearLoginFail(userKey);
+    }
     const now = Date.now();
     user.lastLoginAt = now;
     user.lastSeenAt = now;
     user.lastIp = ip;
-    const sess = createSession(user.id, req, user.role);
+    const sess = createSession(user.id, req, user.role, adminMfa);
     if (user.role === 'admin') {
       addAudit(user, 'admin.login', 'user', user.id, user.nickname, '管理员登录后台（IP ' + ip + '）');
     }
@@ -1735,6 +1894,44 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, user: publicUser(a.user) });
   }
 
+  if (m === 'POST' && p === '/api/auth/totp/setup') {
+    const b = await readBody(req);
+    const token = typeof b.setupToken === 'string' ? b.setupToken : '';
+    const ch = token ? totpSetupChallenges.get(token) : null;
+    const fail = (code, msg) => sendJson(res, 400, { ok: false, code, msg });
+    if (!ch || ch.expiresAt <= Date.now()) {
+      if (ch) totpSetupChallenges.delete(token);
+      return fail('SETUP_EXPIRED', '绑定已过期，请重新登录获取二维码');
+    }
+    ch.attempts = (ch.attempts || 0) + 1;
+    if (ch.attempts > 8) {
+      totpSetupChallenges.delete(token);
+      return fail('SETUP_EXPIRED', '验证码错误次数太多，请重新登录获取二维码');
+    }
+    const user = findUserById(ch.userId);
+    if (!user || (user.role || 'user') !== 'admin') {
+      totpSetupChallenges.delete(token);
+      return fail('SETUP_EXPIRED', '账号状态已变化，请重新登录');
+    }
+    if (user.totp && user.totp.enabled) {
+      totpSetupChallenges.delete(token);
+      return fail('ALREADY_ENABLED', '这个账号已经绑定两步验证，请直接登录');
+    }
+    const vr = verifyTotpSecret(ch.secret, b.code, Date.now());
+    if (!vr.ok) return fail('BAD_TOTP', '验证码不对，请确认手机时间准确后重新输入');
+    totpSetupChallenges.delete(token);
+    user.totp = { enabled: true, secret: ch.secret, enabledAt: Date.now(), lastStep: vr.step };
+    const now = Date.now();
+    user.lastLoginAt = now;
+    user.lastSeenAt = now;
+    user.lastIp = ip;
+    const sess = createSession(user.id, req, 'admin', true);
+    addAudit(user, 'admin.totp_enable', 'user', user.id, user.nickname, '管理员绑定两步验证（TOTP）');
+    addAudit(user, 'admin.login', 'user', user.id, user.nickname, '管理员登录后台（IP ' + ip + '）');
+    saveDbNow();
+    return respondSession(res, { ok: true, user: publicUser(user), settings: publicSettings() }, sess.token, sess.ttl, req);
+  }
+
   if (m === 'POST' && p === '/api/auth/password') {
     const a = requireAuth(req, res, url);
     if (!a) return;
@@ -1755,7 +1952,7 @@ async function handleApi(req, res, url) {
     revokeUserSessions(a.user.id, a.tokenKey, 'kicked', { reason: '密码已修改，请重新登录' });
     delete db.sessions[a.tokenKey];
     closeSessionConns(a.tokenKey);
-    const sess = createSession(a.user.id, req, a.user.role);
+    const sess = createSession(a.user.id, req, a.user.role, a.session.mfa === true);
     addAudit(a.user, 'user.password_change', 'user', a.user.id, a.user.nickname, '用户修改密码，全部旧会话已失效');
     saveDbNow();
     return respondSession(res, { ok: true }, sess.token, sess.ttl, req);
@@ -1765,7 +1962,7 @@ async function handleApi(req, res, url) {
   if (m === 'POST' && p === '/api/auth/verify-password') {
     const a = requireAuth(req, res, url);
     if (!a) return;
-    if ((a.user.role || 'user') !== 'admin') return sendJson(res, 403, { ok: false, code: 'FORBIDDEN', msg: '需要管理员权限' });
+    if (!hasAdminPower(a)) return sendJson(res, 403, { ok: false, code: 'FORBIDDEN', msg: '需要管理员两步验证后操作' });
     const failKey = 'sudo:' + a.user.id;
     if (loginLocked(failKey)) return sendJson(res, 429, { ok: false, msg: '密码错误次数太多，请 15 分钟后再试' });
     const b = await readBody(req);
@@ -1801,7 +1998,7 @@ async function handleApi(req, res, url) {
   if (m === 'POST' && p === '/api/upload') {
     const a = requireAuth(req, res, url);
     if (!a) return;
-    if (db.settings.readOnly && a.user.role !== 'admin') { req.resume(); return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能发送图片或视频' }); }
+    if (db.settings.readOnly && !hasAdminPower(a)) { req.resume(); return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能发送图片或视频' }); }
     if (a.user.mute) { req.resume(); return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能发送图片、视频或语音' }); }
     if (hitWindow(uploadHits, a.user.id, 10 * 60 * 1000, 60)) { req.resume(); return sendJson(res, 429, { ok: false, msg: '上传太频繁了，歇一会儿再试' }); }
     const baseMime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
@@ -1877,7 +2074,7 @@ async function handleApi(req, res, url) {
   if (m === 'POST' && p === '/api/rooms') {
     const a = requireAuth(req, res, url);
     if (!a) return;
-    if (db.settings.readOnly && a.user.role !== 'admin') {
+    if (db.settings.readOnly && !hasAdminPower(a)) {
       return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能新建房间' });
     }
     if (a.user.mute) {
@@ -1912,7 +2109,7 @@ async function handleApi(req, res, url) {
     }
 
     if (m === 'POST') {
-      if (db.settings.readOnly && a.user.role !== 'admin') {
+      if (db.settings.readOnly && !hasAdminPower(a)) {
         return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能发言' });
       }
       if (a.user.mute) {
@@ -1994,7 +2191,7 @@ async function handleApi(req, res, url) {
     const idx = db.messages.findIndex((x) => x.id === md[1]);
     if (idx < 0) return sendJson(res, 404, { ok: false, msg: '消息不存在' });
     const msg = db.messages[idx];
-    const isAdmin = a.user.role === 'admin';
+    const isAdmin = hasAdminPower(a);
     if (msg.userId !== a.user.id && !isAdmin) return sendJson(res, 403, { ok: false, msg: '只能删除自己的消息' });
     db.messages.splice(idx, 1);
     cleanupMediaFromMessages([msg]);
@@ -2010,7 +2207,7 @@ async function handleApi(req, res, url) {
   if (m === 'POST' && p === '/api/typing') {
     const a = requireAuth(req, res, url);
     if (!a) return;
-    if (db.settings.readOnly && a.user.role !== 'admin') return sendJson(res, 200, { ok: true });
+    if (db.settings.readOnly && !hasAdminPower(a)) return sendJson(res, 200, { ok: true });
     if (a.user.mute) return sendJson(res, 200, { ok: true });
     const b = await readBody(req);
     const roomId = clean(b.roomId, 64);
@@ -2063,7 +2260,7 @@ async function handleApi(req, res, url) {
   if (m === 'POST' && p === '/api/bottles') {
     const a = requireAuth(req, res, url);
     if (!a) return;
-    if (db.settings.readOnly && a.user.role !== 'admin') return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能扔漂流瓶' });
+    if (db.settings.readOnly && !hasAdminPower(a)) return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能扔漂流瓶' });
     if (a.user.mute) return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能扔漂流瓶', mute: a.user.mute });
     if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '发得太快啦，歇两秒再扔' });
     const b = await readBody(req);
@@ -2086,7 +2283,7 @@ async function handleApi(req, res, url) {
     const idx = db.bottles.findIndex((x) => x.id === bm[1]);
     if (idx < 0) return sendJson(res, 404, { ok: false, msg: '漂流瓶已经不在了' });
     const bottle = db.bottles[idx];
-    const isAdmin = a.user.role === 'admin';
+    const isAdmin = hasAdminPower(a);
     if (bottle.userId !== a.user.id && !isAdmin) return sendJson(res, 403, { ok: false, msg: '只能删自己的漂流瓶' });
     db.bottles.splice(idx, 1);
     if (isAdmin && bottle.userId !== a.user.id) addAudit(a.user, 'bottle.delete', 'bottle', bottle.id, bottle.name, '删除漂流瓶：' + bottle.text.slice(0, 80));
@@ -2098,7 +2295,7 @@ async function handleApi(req, res, url) {
   if (bm && m === 'POST') {
     const a = requireAuth(req, res, url);
     if (!a) return;
-    if (db.settings.readOnly && a.user.role !== 'admin') return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能回复' });
+    if (db.settings.readOnly && !hasAdminPower(a)) return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能回复' });
     if (a.user.mute) return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能回复漂流瓶', mute: a.user.mute });
     if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '回得太快啦，歇两秒再回' });
     const bottle = db.bottles.find((x) => x.id === bm[1]);
@@ -2749,7 +2946,7 @@ server.on('clientError', (err, socket) => {
 process.on('unhandledRejection', (e) => { console.error('[unhandledRejection]', e); });
 
 server.listen(PORT, HOST, () => {
-  console.log(`昕屿 v${VERSION} 已启动： http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  （同时支持 /love ，管理后台 /admin）`);
+  console.log(`昕屿 v${VERSION} 已启动： http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  （同时支持 /love；管理后台入口已隐藏，可通过 ADMIN_PATH 环境变量自定义）`);
   console.log(`数据文件：${DB_FILE}`);
   console.log(`消息保留：云端 ${RETENTION_HOURS} 小时，旧消息由本机 App 归档`);
   setTimeout(() => { try { runRetentionCleanup(); } catch (e) { console.error('[retention] 启动清理失败：', e.message); } }, 1500);

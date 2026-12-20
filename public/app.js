@@ -344,6 +344,8 @@
     if (state.es) { try { state.es.close(); } catch {} state.es = null; }
     try { if (window.xyPauseMusic) window.xyPauseMusic(); } catch {}
     appEl.hidden = true; authView.hidden = false; bootScreen.classList.add('is-gone');
+    const tf = $('#loginTotpField'); if (tf) tf.hidden = true;
+    const ti = $('#loginTotp'); if (ti) ti.value = '';
   }
   function showApp() {
     authView.hidden = true; appEl.hidden = false; bootScreen.classList.add('is-gone');
@@ -392,12 +394,30 @@
     const username = $('#loginUsername').value.trim();
     const password = $('#loginPassword').value;
     if (!username || !password) return setAuthError('#loginErr', '请输入用户名和密码');
+    const tf = $('#loginTotpField');
+    const totp = $('#loginTotp').value.replace(/\D/g, '');
+    if (tf && !tf.hidden && !/^\d{6}$/.test(totp)) return setAuthError('#loginErr', '请输入验证器里的 6 位数字');
     const btn = $('#btnLogin'); if (btn.disabled) return;
     setBusy(btn, '登录中…');
     try {
-      const d = await api('/api/auth/login', { method: 'POST', body: { username, password }, noAuthRedirect: true });
+      const payload = { username, password };
+      if (totp) payload.totp = totp;
+      const d = await api('/api/auth/login', { method: 'POST', body: payload, noAuthRedirect: true });
+      if (d && d.mfa === 'totp_required') {
+        setAuthError('#loginErr', '');
+        tf.hidden = false;
+        $('#loginTotp').value = '';
+        setTimeout(() => $('#loginTotp').focus(), 40);
+        return;
+      }
+      if (d && d.mfa === 'totp_setup') {
+        setAuthError('#loginErr', '这是管理员账号，请先打开管理后台完成两步验证绑定');
+        return;
+      }
       if (!IS_WEB && d.token) { state.token = d.token; store.set('lh_token', d.token); }
       $('#loginPassword').value = '';
+      $('#loginTotp').value = '';
+      tf.hidden = true;
       await enterApp();
       toast('欢迎回来，' + (state.me.nickname || username));
     } catch (err) { setAuthError('#loginErr', err.message || '登录失败'); }

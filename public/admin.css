@@ -503,3 +503,14 @@ textarea:focus, select:focus {
 }
 
 input[type="range"]:focus, input[type="range"]:focus-visible { outline: none !important; outline-offset: 0 !important; }
+
+/* v2.5.9 管理员两步验证绑定 */
+.totp-setup{margin:0 0 16px;padding:14px 14px 12px;border-radius:16px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.1)}
+.totp-title{margin:0 0 6px;font-size:13.5px;font-weight:700;color:var(--ink)}
+.totp-sub,.totp-hint{margin:0;font-size:12px;line-height:1.65;color:var(--ink-2)}
+.totp-qr{width:188px;max-width:100%;margin:12px auto;padding:8px;background:#fff;border-radius:14px;line-height:0;box-shadow:0 12px 30px rgba(0,0,0,.28)}
+.totp-qr svg{display:block;width:100%;height:auto}
+.totp-secret{margin:8px 0 0;text-align:center;font-size:12px;color:var(--ink-2);word-break:break-all}
+.totp-secret code{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:7px;background:rgba(124,196,255,.1);color:#86c8ff;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;letter-spacing:1.2px}
+.totp-hint{margin-top:8px}
+#admTotp{text-align:center;letter-spacing:4px;font-size:18px;font-weight:650}
