@@ -41,7 +41,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '2.7.1';
+const VERSION = '2.7.2';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
