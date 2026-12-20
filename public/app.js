@@ -9,7 +9,6 @@
   const API_BASE = String(window.LH_API_BASE || '').replace(/\/+$/, '');
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
-  if (IS_WEB) { try { localStorage.removeItem('lh_token'); } catch {} }
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -173,7 +172,7 @@
   /* ================= 状态 ================= */
   let currentProfile = null;
   const state = {
-    token: IS_WEB ? '' : (store.get('lh_token') || ''),
+    token: store.get('lh_token') || '',
     me: null,
     settings: { announcement: '', lobbyBanner: '', allowRegister: true, readOnly: false },
     rooms: [],
@@ -213,7 +212,7 @@
     const headers = {};
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (IS_WEB) headers['X-Requested-With'] = 'liaohuier-web';
-    else if (state.token) headers.Authorization = 'Bearer ' + state.token;
+    if (state.token) headers.Authorization = 'Bearer ' + state.token;
     let res;
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, opts.timeout || 20000) : 0;
@@ -352,6 +351,7 @@
   }
   function handleAuthLost(err) {
     state.me = null;
+    state.token = ''; store.del('lh_token');
     showAuth();
     if (err && err.message) toast(err.message, 'warn');
   }
@@ -414,7 +414,7 @@
         setAuthError('#loginErr', '这是管理员账号，请先打开管理后台完成两步验证绑定');
         return;
       }
-      if (!IS_WEB && d.token) { state.token = d.token; store.set('lh_token', d.token); }
+      if (d.token) { state.token = d.token; store.set('lh_token', d.token); }
       $('#loginPassword').value = '';
       $('#loginTotp').value = '';
       tf.hidden = true;
@@ -438,7 +438,7 @@
     setBusy(btn, '注册中…');
     try {
       const d = await api('/api/auth/register', { method: 'POST', body: { nickname, username, password }, noAuthRedirect: true });
-      if (!IS_WEB && d.token) { state.token = d.token; store.set('lh_token', d.token); }
+      if (d.token) { state.token = d.token; store.set('lh_token', d.token); }
       $('#regPassword').value = ''; $('#regPassword2').value = '';
       await enterApp();
       toast(d.firstAdmin ? '注册成功，你是第一位管理员' : '欢迎来到昕屿');
@@ -453,6 +453,11 @@
     try {
       await enterApp();
     } catch (err) {
+      if (err && (err.status === 401 || err.code === 'UNAUTH') && state.token) {
+        // 本机缓存的令牌失效时，先丢弃它再尝试 Cookie 登录态
+        state.token = ''; store.del('lh_token');
+        try { await enterApp(); return; } catch (err2) { err = err2; }
+      }
       if (err && (err.status === 401 || err.code === 'UNAUTH')) showAuth();
       else { showAuth(); if (err && err.message) toast(err.message, 'warn'); }
     }
@@ -524,7 +529,7 @@
       try {
         const headers = { Accept: 'text/event-stream' };
         if (IS_WEB) headers['X-Requested-With'] = 'liaohuier-web';
-        else headers.Authorization = 'Bearer ' + token;
+        if (token) headers.Authorization = 'Bearer ' + token;
         const res = await fetch(url, { headers, cache: 'no-store', credentials: IS_WEB ? 'same-origin' : 'omit', signal: controller.signal });
         if (closed) return;
         if (!res.ok || !res.body) { if (stream.onerror) stream.onerror({ status: res.status }); scheduleRetry(); return; }
@@ -799,7 +804,7 @@
     const btn = $('#btnChangePwd'); btn.disabled = true;
     try {
       const d = await api('/api/auth/password', { method: 'POST', body: { oldPassword, newPassword } });
-      if (!IS_WEB && d.token) { state.token = d.token; store.set('lh_token', d.token); }
+      if (d.token) { state.token = d.token; store.set('lh_token', d.token); }
       $('#inputOldPwd').value = ''; $('#inputNewPwd').value = '';
       toast('密码已修改，其他设备已全部下线');
       closeModal($('#modalProfile'));
@@ -810,7 +815,7 @@
   $('#btnLogout').addEventListener('click', async () => {
     closeModal($('#modalProfile'));
     try { await api('/api/auth/logout', { method: 'POST', noAuthRedirect: true }); } catch {}
-    if (!IS_WEB) { state.token = ''; store.del('lh_token'); }
+    state.token = ''; store.del('lh_token');
     state.me = null; state.booted = false;
     showAuth(); switchAuthTab('login'); toast('已退出登录');
   });
@@ -950,7 +955,7 @@
       glyph.textContent = '友'; name.textContent = '好友'; topic.textContent = '在岛上认识的人';
       search.hidden = true;
     } else if (state.view === 'game') {
-      glyph.textContent = '棋'; name.textContent = '五子棋'; topic.textContent = '双人同屏 · 轮流落子';
+      glyph.textContent = '游'; name.textContent = '游戏厅'; topic.textContent = '4 个多人联机游戏 · 和朋友一起玩';
       search.hidden = true;
     } else {
       const room = state.rooms.find((r) => r.id === state.currentRoomId);
@@ -973,7 +978,11 @@
     $('#gameView').hidden = view !== 'game';
     updateHeader();
     closeDrawers();
-    if (view === 'game' && typeof window.xyGameRedraw === 'function') { try { window.xyGameRedraw(); } catch {} }
+    if (view === 'game') {
+      if (typeof window.xyGamesOpen === 'function') { try { window.xyGamesOpen(); } catch {} }
+    } else if (typeof window.xyGamesBlur === 'function') {
+      try { window.xyGamesBlur(); } catch {}
+    }
   }
   $$('.side-link').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.view === 'bottles') showBottles();
@@ -2754,7 +2763,7 @@
   async function uploadMediaBlob(blob, mime) {
     const headers = { 'Content-Type': String(mime || blob.type || 'application/octet-stream').split(';')[0] };
     if (IS_WEB) headers['X-Requested-With'] = 'liaohuier-web';
-    else if (state.token) headers.Authorization = 'Bearer ' + state.token;
+    if (state.token) headers.Authorization = 'Bearer ' + state.token;
     let res;
     try {
       res = await fetch(apiUrl('/api/upload'), { method: 'POST', headers, body: blob, cache: 'no-store', credentials: IS_WEB ? 'same-origin' : 'omit' });

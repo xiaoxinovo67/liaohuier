@@ -7,12 +7,13 @@
 <meta name="theme-color" content="#EAF0EA">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xinyu.up.railway.app; font-src 'self' data:; connect-src 'self' https://xinyu.up.railway.app; media-src 'self' blob: https://xinyu.up.railway.app; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd; font-src 'self' data:; connect-src 'self' https://xiaoxinovo.cc.cd; media-src 'self' blob: https://xiaoxinovo.cc.cd; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="glass.css">
 <link rel="stylesheet" href="wallpapers.css">
+<link rel="stylesheet" href="games-online.css">
 </head>
 <body>
 
@@ -175,7 +176,7 @@
           <svg class="ico"><use href="#i-friend"/></svg><span>好友</span><b class="nav-badge" id="friendBadge" hidden>0</b>
         </button>
         <button class="side-link" type="button" data-view="game">
-          <svg class="ico"><use href="#i-game"/></svg><span>五子棋</span><b class="tag-soon">本地</b>
+          <svg class="ico"><use href="#i-game"/></svg><span>游戏厅</span><b class="tag-soon">联机</b>
         </button>
       </nav>
     </div>
@@ -370,43 +371,10 @@
       </div>
     </section>
 
-    <!-- 五子棋视图 -->
-    <section class="view game-view" id="gameView" hidden>
-      <div class="game-head">
-        <div>
-          <p class="eyebrow">ISLAND GAME</p>
-          <h2>五子棋 · 双人对决</h2>
-          <p>同一台手机轮流落子，黑棋先手，横竖斜任意方向先连成五颗就赢。</p>
-        </div>
-        <span class="game-local-tag">本地玩 · 不联网</span>
-      </div>
-      <div class="game-stage">
-        <div class="gomoku-score">
-          <div class="g-player is-active" id="gBlackCard">
-            <span class="g-stone is-black"></span>
-            <div><b>黑棋</b><span>先手</span></div>
-            <strong id="gBlackScore">0</strong>
-          </div>
-          <button class="g-turn" id="gTurnBtn" type="button" aria-live="polite">轮到黑棋</button>
-          <div class="g-player" id="gWhiteCard">
-            <span class="g-stone is-white"></span>
-            <div><b>白棋</b><span>后手</span></div>
-            <strong id="gWhiteScore">0</strong>
-          </div>
-        </div>
-        <div class="board-wrap" id="boardWrap">
-          <canvas id="goban" width="720" height="720" aria-label="五子棋棋盘"></canvas>
-          <div class="game-result" id="gameResult" hidden>
-            <b id="gameResultTitle">黑棋获胜</b>
-            <span id="gameResultSub">先连成五颗 · 再来一局？</span>
-          </div>
-        </div>
-        <div class="game-actions">
-          <button class="btn btn-ghost" id="gUndo" type="button"><svg class="ico"><use href="#i-reply"/></svg>悔棋</button>
-          <button class="btn btn-primary" id="gRestart" type="button"><svg class="ico"><use href="#i-refresh"/></svg>再来一局</button>
-          <button class="btn btn-ghost" id="gResetScore" type="button">清空比分</button>
-        </div>
-        <p class="game-tip" id="gameTip">黑棋先手 · 点击棋盘交叉点落子，五颗连成一线获胜</p>
+    <!-- 游戏厅（多人联机） -->
+    <section class="view game-view games-hub-view" id="gameView" hidden>
+      <div id="xyGames" class="xy-games-root">
+        <div class="og-loading">游戏厅加载中…</div>
       </div>
     </section>
   </main>
@@ -657,5 +625,6 @@
 
 <script src="config.js"></script>
 <script src="app.js" defer></script>
+<script src="games-online.js" defer></script>
 </body>
 </html>

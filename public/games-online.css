@@ -1,0 +1,207 @@
+/* 昕屿游戏厅 · 多人联机 4 游戏 */
+.xy-games-root{width:100%;max-width:1000px;margin:0 auto;color:var(--ink)}
+.og-shell{display:flex;flex-direction:column;gap:14px;width:100%}
+.og-loading{padding:48px 16px;text-align:center;color:var(--ink-2);font-size:14px}
+.og-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 18px;border-radius:12px;font-weight:700;font-size:14px;line-height:1;transition:transform .15s var(--ease),background-color .18s,opacity .18s,border-color .18s;white-space:nowrap;user-select:none}
+.og-btn:active{transform:scale(.97)}
+.og-btn[disabled]{opacity:.45;cursor:not-allowed}
+.og-btn-primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 4px 12px rgba(46,74,60,.16)}
+.og-btn-primary:hover{background:var(--accent-2)}
+.og-btn-ghost{background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2)}
+.og-btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+.og-btn-sm{min-height:34px;padding:0 13px;font-size:13px;border-radius:10px}
+.og-hint{font-size:13px;color:var(--ink-3)}
+.og-sub{font-size:12.5px;color:var(--ink-3);margin:0}
+.og-tip{font-size:12px;color:var(--ink-3);margin:0}
+.og-empty{padding:18px 12px;text-align:center;color:var(--ink-3);font-size:13px;background:var(--panel-2);border:1px dashed var(--line);border-radius:12px}
+
+/* 大厅 */
+.og-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:4px 2px}
+.og-hero h2{margin:2px 0 4px;font-family:var(--font-serif);font-size:24px;letter-spacing:.02em}
+.og-hero-sub{margin:0;color:var(--ink-2);font-size:13px}
+.og-hero .eyebrow{margin:0;font-size:10px;letter-spacing:.16em;color:var(--ink-3);font-weight:700}
+.og-game-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.og-game-tile{display:flex;gap:12px;padding:16px;border-radius:18px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);transition:transform .18s var(--ease),border-color .18s}
+.og-game-tile:hover{transform:translateY(-2px);border-color:var(--accent)}
+.og-tile-glyph{width:48px;height:48px;border-radius:14px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
+.og-tile-main{min-width:0;display:flex;flex-direction:column;gap:6px;flex:1}
+.og-tile-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.og-tile-head b{font-size:16px}
+.og-tile-head span{font-size:11px;color:var(--ink-3);background:var(--chip);padding:2px 7px;border-radius:999px}
+.og-tile-main p{margin:0;font-size:12.5px;color:var(--ink-2);line-height:1.5;flex:1}
+.og-tile-main .og-btn{align-self:flex-start;margin-top:2px}
+.og-join-card{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 16px;border-radius:16px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow)}
+.og-join-card>div:first-child{display:flex;flex-direction:column;gap:2px}
+.og-join-card b{font-size:14px}
+.og-join-card span{font-size:12px;color:var(--ink-3)}
+.og-join-row{display:flex;gap:8px;flex:1;max-width:420px;min-width:220px}
+.og-join-row input{flex:1;min-width:0;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);padding:0 12px;font-size:14px;outline:none}
+.og-join-row input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.og-lobby-list{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+.og-section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:2px}
+.og-section-head b{font-size:14px}
+.og-section-head span{font-size:11.5px;color:var(--ink-3)}
+.og-room-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line-2)}
+.og-room-row>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.og-room-row b{font-size:13.5px}
+.og-room-row span{font-size:12px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 房间头部 */
+.og-room-shell{max-width:900px;margin:0 auto}
+.og-room-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.og-room-title{display:flex;align-items:center;gap:8px;flex:1;min-width:0;flex-wrap:wrap}
+.og-room-game{font-weight:800;font-size:17px;letter-spacing:.01em}
+.og-code-chip{font-size:12.5px;font-weight:700;padding:5px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent-2);border:1px solid transparent}
+.og-code-chip:hover{border-color:var(--accent)}
+.og-status{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--chip);color:var(--ink-2)}
+.og-status.is-playing{background:var(--accent);color:var(--accent-ink)}
+.og-status.is-finished{background:var(--warn-soft);color:var(--warn)}
+.og-players-strip{display:flex;gap:8px;overflow-x:auto;padding:2px 1px 4px;scrollbar-width:none}
+.og-players-strip::-webkit-scrollbar{display:none}
+.og-player-chip{display:inline-flex;align-items:center;gap:8px;padding:7px 12px 7px 8px;border-radius:14px;background:var(--panel);border:1px solid var(--line);flex:none;box-shadow:var(--shadow)}
+.og-player-chip.is-turn{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.og-player-chip.is-offline{opacity:.55}
+.og-player-chip>i{width:28px;height:28px;border-radius:50%;background:var(--accent-soft);color:var(--accent-2);display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:12px;flex:none}
+.og-player-chip>span{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.og-player-chip b{font-size:12.5px;white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.og-player-chip em{font-style:normal;font-size:10.5px;color:var(--ink-3)}
+
+/* 等待卡片 */
+.og-wait-card,.og-game-card{padding:18px;border-radius:18px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow)}
+.og-wait-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:28px 18px}
+.og-wait-glyph{width:64px;height:64px;border-radius:20px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:32px}
+.og-wait-card h3{margin:4px 0 0;font-size:20px;font-family:var(--font-serif)}
+.og-wait-card p{margin:0;color:var(--ink-2);font-size:13px;max-width:460px}
+.og-code-big{margin-top:4px;padding:8px 18px;border-radius:14px;background:var(--panel-2);border:1px dashed var(--line);font-size:13px;color:var(--ink-2)}
+.og-code-big strong{font-size:22px;letter-spacing:.12em;color:var(--ink);margin-left:4px;font-variant-numeric:tabular-nums}
+.og-wait-actions{margin-top:4px;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+
+/* 五子棋 */
+.og-match{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.og-playerpill{display:flex;align-items:center;gap:9px;padding:8px 12px;border-radius:14px;background:var(--panel-2);border:1px solid var(--line-2);min-width:140px}
+.og-playerpill.is-turn{border-color:var(--accent);background:var(--accent-soft)}
+.og-playerpill.is-winner{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.og-playerpill>div{display:flex;flex-direction:column;line-height:1.3}
+.og-playerpill b{font-size:13px}
+.og-playerpill span{font-size:11px;color:var(--ink-3)}
+.og-stone{width:22px;height:22px;border-radius:50%;flex:none;box-shadow:inset 0 -2px 3px rgba(0,0,0,.18)}
+.og-stone.black{background:radial-gradient(circle at 35% 30%,#606b65,#141b17)}
+.og-stone.white{background:radial-gradient(circle at 35% 30%,#fff,#ccd5cc);border:1px solid #b9c4b9}
+.og-vs{font-size:11px;font-weight:800;color:var(--ink-3);letter-spacing:.1em}
+.og-board-wrap{position:relative;width:100%;max-width:620px;margin:0 auto;border-radius:16px;overflow:hidden;box-shadow:0 8px 22px rgba(40,35,20,.12);background:var(--goban-bg)}
+.og-board-wrap canvas{display:block;width:100%;height:auto;cursor:crosshair;touch-action:manipulation}
+.og-result-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:rgba(236,244,238,.82);backdrop-filter:blur(2px);text-align:center;padding:16px}
+.og-result-overlay b{font-size:24px;font-family:var(--font-serif)}
+.og-result-overlay span{font-size:13px;color:var(--ink-2)}
+.og-turn-line{margin:12px 0 0;text-align:center;font-size:13px;color:var(--ink-2)}
+.og-actions-row{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+
+/* 斗地主 */
+.og-dz-seats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.og-dz-seat{display:flex;flex-direction:column;gap:1px;padding:8px 10px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line-2);min-width:0}
+.og-dz-seat.is-turn{border-color:var(--accent);background:var(--accent-soft)}
+.og-dz-seat.is-me{box-shadow:inset 0 0 0 1px var(--line)}
+.og-dz-seat-name{font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.og-dz-seat-meta{font-size:10.5px;color:var(--ink-3)}
+.og-bid-panel{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px 6px;text-align:center}
+.og-bid-panel h3{margin:0;font-family:var(--font-serif);font-size:20px}
+.og-bid-panel p{margin:0;font-size:13px;color:var(--ink-2)}
+.og-bid-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.og-lastplay-wrap{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line-2);min-height:56px}
+.og-lastplay{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ink-2)}
+.og-bottom-cards{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11px;color:var(--ink-3)}
+.og-mini-cards{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.og-hand-wrap{margin-top:12px}
+.og-hand-label{font-size:12px;color:var(--ink-3);margin-bottom:6px}
+.og-hand{display:flex;flex-wrap:wrap;gap:6px;padding:10px 8px;border-radius:14px;background:var(--panel-2);border:1px solid var(--line-2);max-height:280px;overflow-y:auto}
+.og-card{position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:space-between;width:46px;height:66px;padding:6px 4px;border-radius:9px;background:#fff;border:1px solid #d5ddd5;color:#1e2b24;box-shadow:0 2px 5px rgba(30,45,35,.12);flex:none;transition:transform .12s var(--ease),border-color .12s,box-shadow .12s;line-height:1.05}
+.og-card span{font-size:15px;font-weight:800}
+.og-card em{font-style:normal;font-size:15px}
+.og-card.is-red{color:#c6483d}
+.og-card.is-selected{transform:translateY(-7px);border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),0 6px 12px rgba(40,60,45,.16)}
+.og-card.is-mini{width:32px;height:44px;padding:3px 2px;border-radius:6px;box-shadow:none}
+.og-card.is-mini span{font-size:11px}
+.og-card.is-mini em{font-size:10px}
+.og-result-text{text-align:center;padding:8px 0 4px}
+.og-result-text h3{margin:0 0 4px;font-family:var(--font-serif);font-size:22px}
+.og-result-text p{margin:0;color:var(--ink-2);font-size:13px}
+.og-reveal{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding:12px;border-radius:14px;background:var(--panel-2);border:1px solid var(--line-2);max-height:280px;overflow-y:auto}
+.og-reveal-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px}
+.og-reveal-row b{font-size:13px}
+.og-reveal-row span{font-size:12.5px;color:var(--ink-2)}
+.og-finished-bar{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line-2)}
+
+/* 谁是卧底 */
+.og-uc-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.og-round-chip{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--chip);color:var(--ink-2)}
+.og-word-card{display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px 12px;border-radius:16px;background:linear-gradient(135deg,var(--accent-soft),var(--panel-2));border:1px solid var(--line);margin-bottom:10px;text-align:center}
+.og-word-card span{font-size:11px;color:var(--ink-3);letter-spacing:.08em}
+.og-word-card b{font-size:28px;font-family:var(--font-serif);letter-spacing:.06em;color:var(--ink)}
+.og-word-card small{font-size:11px;color:var(--ink-3)}
+.og-round-result{padding:8px 12px;border-radius:10px;background:var(--warn-soft);color:var(--warn);font-size:12.5px;margin-bottom:10px}
+.og-clue-list{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow-y:auto;padding:2px 2px 6px;margin-bottom:10px}
+.og-clue{padding:8px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line-2);font-size:13px;line-height:1.5}
+.og-clue.is-skip{opacity:.6}
+.og-clue b{color:var(--ink)}
+.og-clue span{color:var(--ink-2)}
+.og-input-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.og-input-row input{flex:1;min-width:160px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);padding:0 12px;font-size:14px;outline:none}
+.og-input-row input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.og-vote-box{padding:12px;border-radius:14px;background:var(--panel-2);border:1px solid var(--line-2);display:flex;flex-direction:column;gap:10px}
+.og-vote-box p{margin:0;font-size:13px;color:var(--ink-2)}
+.og-vote-btns{display:flex;gap:8px;flex-wrap:wrap}
+.og-timer-line{text-align:center;font-size:12px;color:var(--ink-3);margin-top:8px;min-height:18px}
+
+/* 你画我猜 */
+.og-draw-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.og-draw-top>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.og-timer{font-size:14px;font-weight:800;color:var(--accent-2);font-variant-numeric:tabular-nums}
+.og-word-line{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line-2);margin-bottom:10px;font-size:14px;flex-wrap:wrap;text-align:center}
+.og-word-line b{font-size:18px;letter-spacing:.12em}
+.og-word-label{font-size:11.5px;color:var(--ink-3);background:var(--chip);padding:2px 7px;border-radius:999px}
+.og-word-line small{font-size:11px;color:var(--ink-3)}
+.og-canvas-wrap{position:relative;width:100%;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff;box-shadow:0 4px 14px rgba(30,45,35,.08)}
+.og-canvas-wrap canvas{display:block;width:100%;height:auto;aspect-ratio:3/2;touch-action:none;cursor:crosshair}
+.og-draw-tools{display:flex;flex-direction:column;gap:8px;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line-2)}
+.og-tool-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.og-swatch{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);transition:transform .12s var(--ease)}
+.og-swatch.is-on{border-color:var(--accent);transform:scale(1.12);box-shadow:0 0 0 2px var(--accent-soft)}
+.og-width-btn{height:30px;padding:0 10px;border-radius:9px;background:var(--panel);border:1px solid var(--line);font-size:12px;color:var(--ink-2)}
+.og-width-btn.is-on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-2);font-weight:700}
+.og-guess-ok{margin:10px 0 0;padding:9px 12px;border-radius:10px;background:var(--accent-soft);color:var(--accent-2);font-size:13px;text-align:center;font-weight:700}
+.og-draw-card .og-input-row{margin-top:10px}
+.og-log-list{display:flex;flex-direction:column;gap:4px;margin-top:10px;max-height:150px;overflow-y:auto;padding:8px 10px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line-2);font-size:12px}
+.og-log{color:var(--ink-2);line-height:1.45}
+.og-log.is-system{color:var(--accent-2);font-weight:600}
+.og-log b{color:var(--ink)}
+
+/* 轻提示 */
+.og-toast{position:fixed;left:50%;bottom:86px;transform:translate(-50%,8px);z-index:120;max-width:min(86vw,420px);padding:10px 16px;border-radius:12px;background:rgba(32,50,42,.92);color:#fff;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.18);opacity:1;transition:opacity .25s,transform .25s;text-align:center;pointer-events:none}
+.og-toast.is-ok{background:rgba(46,74,60,.94)}
+.og-toast.is-out{opacity:0;transform:translate(-50%,14px)}
+
+@media (max-width:720px){
+  .og-game-grid{grid-template-columns:1fr}
+  .og-game-tile{padding:13px}
+  .og-hero h2{font-size:21px}
+  .og-join-card{padding:12px}
+  .og-join-row{max-width:none;width:100%}
+  .og-wait-card,.og-game-card{padding:13px;border-radius:16px}
+  .og-room-head{gap:8px}
+  .og-room-game{font-size:15px}
+  .og-match{gap:6px}
+  .og-playerpill{min-width:0;flex:1;padding:7px 8px}
+  .og-dz-seats{gap:5px}
+  .og-dz-seat{padding:7px 7px}
+  .og-card{width:42px;height:60px}
+  .og-card span{font-size:14px}
+  .og-word-card b{font-size:24px}
+  .og-result-overlay b{font-size:19px}
+  .og-btn{min-height:38px;padding:0 14px}
+  .og-btn-sm{min-height:33px;padding:0 11px}
+}
+@media (max-width:380px){
+  .og-card{width:38px;height:56px}
+  .og-card span{font-size:13px}
+  .og-card.is-mini{width:29px;height:40px}
+}
