@@ -206,24 +206,67 @@
   }
 
   /* ================= 弹层 ================= */
-  const modals = ['#modalProfile', '#modalUser', '#modalRoom', '#modalSearch', '#modalMusic', '#modalViewer'].map((s) => $(s));
+  const modals = ['#modalProfile', '#modalUser', '#modalRoom', '#modalSearch', '#modalConfirm', '#modalMusic', '#modalViewer'].map((s) => $(s));
   function openModal(m, focusSel) {
+    if (confirmPending && m && m.id !== 'modalConfirm') settleConfirm(false);
     for (const x of modals) if (x !== m) x.hidden = true;
     m.hidden = false;
     if (focusSel) setTimeout(() => { const f = $(focusSel, m); if (f) f.focus(); }, 40);
   }
   function closeModal(m) {
+    if (m && m.id === 'modalConfirm') { settleConfirm(false); return; }
     m.hidden = true;
     if (m && m.id === 'modalViewer') { try { stopViewerMedia(); } catch {} }
     if (m && m.id === 'modalProfile') { try { syncDockForView(true); } catch {} }
   }
-  function closeAllModals() { for (const x of modals) x.hidden = true; }
+  function closeAllModals() { for (const x of modals) x.hidden = true; if (confirmPending) settleConfirm(false); }
+
+  /* ---- 应用内确认弹窗：替代原生 window.confirm，避免安卓 WebView 的 file:// 弹框 ---- */
+  let confirmPending = null;
+  function settleConfirm(result) {
+    const m = $('#modalConfirm');
+    const p = confirmPending;
+    confirmPending = null;
+    if (m) m.hidden = true;
+    if (p) p.resolve(result);
+  }
+  function askConfirm(opts) {
+    opts = opts || {};
+    return new Promise((resolve) => {
+      const m = $('#modalConfirm');
+      if (!m) { resolve(false); return; }
+      if (confirmPending) { const prev = confirmPending; confirmPending = null; prev.resolve(false); }
+      $('#confirmTitle').textContent = opts.title || '确认继续？';
+      const desc = $('#confirmDesc');
+      desc.textContent = opts.desc || '';
+      desc.hidden = !opts.desc;
+      const ok = $('#confirmOk'), cancel = $('#confirmCancel');
+      ok.textContent = opts.okText || '确定';
+      cancel.textContent = opts.cancelText || '取消';
+      ok.classList.toggle('btn-danger', opts.danger !== false);
+      ok.classList.toggle('btn-primary', opts.danger === false);
+      const quote = $('#confirmQuote');
+      if (opts.quote) { quote.textContent = opts.quote; quote.hidden = false; } else { quote.textContent = ''; quote.hidden = true; }
+      confirmPending = { resolve };
+      m.hidden = false;
+      setTimeout(() => { if (confirmPending && !m.hidden) cancel.focus(); }, 40);
+    });
+  }
+  {
+    const cm = $('#modalConfirm');
+    if (cm) {
+      cm.querySelector('#confirmOk').addEventListener('click', () => settleConfirm(true));
+      cm.querySelector('#confirmCancel').addEventListener('click', () => settleConfirm(false));
+      cm.querySelector('#confirmScrim').addEventListener('click', () => settleConfirm(false));
+    }
+  }
   document.addEventListener('click', (e) => {
     const closer = e.target.closest('[data-close]');
     if (closer) { const m = closer.closest('.modal'); if (m) closeModal(m); }
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (confirmPending) { settleConfirm(false); return; }
       if (!$('#emojiPop').hidden) { $('#emojiPop').hidden = true; return; }
       const open = modals.find((m) => m && !m.hidden);
       if (open) closeModal(open);
@@ -1067,7 +1110,18 @@
     if (!m) return;
     if (btn.dataset.act === 'reply') { setReply(m); return; }
     if (btn.dataset.act === 'delete') {
-      if (!window.confirm('删除这条消息？')) return;
+      const cap = (m.kind && m.media) ? mediaCaptionText(m) : '';
+      const preview = (m.kind && m.media)
+        ? ((m.kind === 'image' ? '[图片]' : m.kind === 'video' ? '[视频]' : '[语音]') + (cap ? ' ' + cap : ''))
+        : oneLine(m.text || '').slice(0, 90);
+      const ok = await askConfirm({
+        title: '删除这条消息？',
+        desc: '删除后无法恢复，聊天室里的其他人也会同步看不到这条消息。',
+        okText: '删除',
+        cancelText: '取消',
+        quote: preview
+      });
+      if (!ok) return;
       try { await api('/api/messages/' + encodeURIComponent(id), { method: 'DELETE' }); onMessageDeleted(state.currentRoomId, id); toast('消息已删除'); }
       catch (err) { toast(err.message || '删除失败', 'warn'); }
     }
@@ -1474,7 +1528,13 @@
     }
     const un = e.target.closest('[data-unfriend]');
     if (un) {
-      if (!window.confirm('解除和「' + (un.dataset.name || '') + '」的好友关系？')) return;
+      const ok = await askConfirm({
+        title: '解除和「' + (un.dataset.name || '') + '」的好友关系？',
+        desc: '解除后对方会从你的好友列表中移除。',
+        okText: '解除',
+        cancelText: '取消'
+      });
+      if (!ok) return;
       try { await api('/api/friends/' + encodeURIComponent(un.dataset.unfriend), { method: 'DELETE' }); toast('已解除好友'); await loadFriends(true); }
       catch (err) { toast(err.message || '操作失败', 'warn'); }
     }
@@ -1525,7 +1585,13 @@
     if (del) {
       e.stopPropagation();
       const id = del.dataset.deleteBottle;
-      if (!window.confirm('把这只漂流瓶从海里收回来？')) return;
+      const ok = await askConfirm({
+        title: '收回这只漂流瓶？',
+        desc: '收回后它和下面的回复都会从海里消失，无法恢复。',
+        okText: '收回',
+        cancelText: '取消'
+      });
+      if (!ok) return;
       try {
         await api('/api/bottles/' + encodeURIComponent(id), { method: 'DELETE' });
         state.mineBottles = state.mineBottles.filter((b) => b.id !== id);
@@ -2848,7 +2914,15 @@
     if (img) img.addEventListener('change', () => { handleImageFiles(img.files); img.value = ''; });
     if (vid) vid.addEventListener('change', () => { if (vid.files && vid.files[0]) handleVideoFile(vid.files[0]); vid.value = ''; });
     const clearBtn = $('#btnClearLocal');
-    if (clearBtn) clearBtn.addEventListener('click', () => { if (window.confirm('清空这台设备上归档的聊天记录和图片/语音/视频？\n云端最近 48 小时的消息不受影响，但更早的本机记录清空后无法恢复。')) clearLocalArchive(); });
+    if (clearBtn) clearBtn.addEventListener('click', async () => {
+      const ok = await askConfirm({
+        title: '清空本机记录？',
+        desc: '会清空这台设备上归档的聊天记录和图片/语音/视频。云端最近 48 小时的消息不受影响，但更早的本机记录清空后无法恢复。',
+        okText: '清空',
+        cancelText: '取消'
+      });
+      if (ok) clearLocalArchive();
+    });
     bindTalkButton();
   }
 

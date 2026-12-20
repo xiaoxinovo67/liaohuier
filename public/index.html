@@ -561,6 +561,25 @@
   </div>
 </div>
 
+<!-- 应用内确认弹窗（替代原生 confirm，避免安卓 WebView file:// 弹框） -->
+<div class="modal confirm-modal" id="modalConfirm" hidden role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmDesc">
+  <div class="modal-scrim" id="confirmScrim"></div>
+  <div class="modal-card confirm-card">
+    <div class="confirm-head">
+      <span class="confirm-ico" aria-hidden="true"><svg class="ico"><use href="#i-trash"/></svg></span>
+      <div class="confirm-copy">
+        <h2 id="confirmTitle">删除这条消息？</h2>
+        <p id="confirmDesc">删除后无法恢复。</p>
+      </div>
+    </div>
+    <div class="confirm-quote" id="confirmQuote" hidden></div>
+    <div class="confirm-actions">
+      <button class="btn btn-ghost" type="button" id="confirmCancel">取消</button>
+      <button class="btn btn-danger" type="button" id="confirmOk">删除</button>
+    </div>
+  </div>
+</div>
+
 <!-- 音乐播放器 -->
 <div class="modal wide music-modal" id="modalMusic" hidden role="dialog" aria-modal="true" aria-labelledby="musicTitle">
   <div class="modal-scrim" data-close></div>
