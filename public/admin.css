@@ -32,7 +32,7 @@ body{
 button,input,select,textarea{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 a{color:inherit;text-decoration:none}
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 ::selection{background:rgba(85,168,255,.35)}
 .ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .eyebrow{margin:0 0 6px;font-size:10.5px;font-weight:700;letter-spacing:.16em;color:var(--accent);text-transform:uppercase}
@@ -485,3 +485,21 @@ input[type="search"]:focus,input[type="search"]:focus-visible,
   appearance:none;
   display:none;
 }
+
+
+/* ================= v2.5.8 后台所有输入框/文本域去原生蓝框 ================= */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible,
+textarea:focus, textarea:focus-visible, select:focus, select:focus-visible {
+  outline: none !important;
+  outline-offset: 0 !important;
+  -webkit-tap-highlight-color: transparent;
+}
+input[type="text"]:focus, input[type="password"]:focus, input[type="search"]:focus,
+input[type="number"]:focus, input[type="email"]:focus, input[type="url"]:focus,
+textarea:focus, select:focus {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+input[type="range"]:focus, input[type="range"]:focus-visible { outline: none !important; outline-offset: 0 !important; }

@@ -36,7 +36,7 @@
 html,body{background:var(--bg)}
 body{color:var(--ink)}
 body::before{display:none!important}
-button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .toasts{bottom:92px}
 .toast{background:rgba(255,255,255,.88)!important; color:#2C4A68!important; border:1px solid rgba(255,255,255,.94); box-shadow:0 14px 34px -16px rgba(20,60,110,.5),inset 0 1px 0 #fff!important; backdrop-filter:blur(18px) saturate(170%); -webkit-backdrop-filter:blur(18px) saturate(170%)}
 .toast.is-warn{background:rgba(255,242,237,.94)!important; color:#B34A3C!important; border-color:rgba(255,255,255,.94)}
@@ -120,7 +120,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 /* 消息气泡 */
 .day-sep{display:flex; align-items:center; justify-content:center; gap:10px; font-size:10.5px; color:rgba(54,82,112,.7); margin:2px 0 4px; letter-spacing:.04em; text-shadow:0 1px 2px rgba(255,255,255,.75)}
 .day-sep::before,.day-sep::after{content:""; height:1px; width:30px; background:rgba(255,255,255,.74)}
-.msg{max-width:86%; gap:9px; animation:xyMsgIn .36s var(--ease) both}
+.msg{max-width:86%; gap:9px}
+.msg.is-new{animation:xyMsgIn .3s var(--ease)}
 .msg .avatar.sm{width:36px; height:36px; border-radius:50%; font-size:13px}
 .msg-body{gap:0}
 .msg-meta{font-size:10.5px; color:var(--sub-ink); margin:0 4px 4px; text-shadow:0 1px 2px rgba(255,255,255,.82); gap:6px}
@@ -818,3 +819,73 @@ html.nav-classic .liquid-dock-mount { display: none !important; }
   /* 关闭额外的光晕滤镜，减少合成开销 */
   .btn-ghost, .icon-btn, .round-key, .talk-btn, .field-v4 { box-shadow:0 6px 16px -12px rgba(20,60,110,.4),inset 0 1px 0 rgba(255,255,255,.9) }
 }
+
+/* ================= v2.5.8 全面去原生蓝框（输入框 / 文本域） ================= */
+/* 应用内、登录注册、个人资料、房间设置、公告横幅、漂流瓶、消息输入框统一处理：
+   去掉 WebView 默认蓝色直角 outline，改用外层圆角容器的柔和高亮。 */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):active,
+textarea:focus, textarea:focus-visible, select:focus, select:focus-visible {
+  outline: none !important;
+  outline-offset: 0 !important;
+  -webkit-tap-highlight-color: transparent;
+}
+input[type="text"], input[type="password"], input[type="search"], input[type="email"],
+input[type="url"], input[type="tel"], input[type="number"], textarea {
+  -webkit-appearance: none;
+  appearance: none;
+}
+.input:focus {
+  border-color: rgba(10,132,255,.55) !important;
+  box-shadow: 0 0 0 3px rgba(10,132,255,.12), inset 0 1px 0 #fff !important;
+  background: #fff !important;
+}
+[data-theme="peach"] .input:focus {
+  border-color: rgba(226,76,132,.55) !important;
+  box-shadow: 0 0 0 3px rgba(226,76,132,.13), inset 0 1px 0 #fff !important;
+}
+/* 消息输入区：外层胶囊柔和高亮，输入框本身不再出现方框 */
+.field-v4 { transition: border-color .18s var(--ease), box-shadow .18s var(--ease), background-color .18s var(--ease); }
+.field-v4:focus-within {
+  border-color: rgba(10,132,255,.55) !important;
+  box-shadow: 0 0 0 3px rgba(10,132,255,.12), inset 0 1px 0 #fff !important;
+  background: #fff !important;
+}
+[data-theme="peach"] .field-v4:focus-within {
+  border-color: rgba(226,76,132,.55) !important;
+  box-shadow: 0 0 0 3px rgba(226,76,132,.13), inset 0 1px 0 #fff !important;
+}
+.field-v4 textarea:focus, .field-v4 textarea:focus-visible { outline: none !important; box-shadow: none !important; }
+/* 漂流瓶输入卡片：点击写内容时整张圆角卡片柔和发光 */
+.bottle-throw { transition: border-color .18s var(--ease), box-shadow .18s var(--ease), background-color .18s var(--ease); }
+.bottle-throw:focus-within {
+  border-color: rgba(10,132,255,.55) !important;
+  box-shadow: 0 0 0 3px rgba(10,132,255,.12), inset 0 1px 0 #fff !important;
+  background: rgba(255,255,255,.92) !important;
+}
+[data-theme="peach"] .bottle-throw:focus-within {
+  border-color: rgba(226,76,132,.55) !important;
+  box-shadow: 0 0 0 3px rgba(226,76,132,.13), inset 0 1px 0 #fff !important;
+}
+.bottle-throw textarea {
+  outline: none !important;
+  box-shadow: none !important;
+  border-radius: 12px;
+  caret-color: var(--accent);
+}
+.bottle-reply-form input:focus {
+  outline: none !important;
+  border-color: rgba(10,132,255,.55) !important;
+  box-shadow: 0 0 0 3px rgba(10,132,255,.12) !important;
+}
+[data-theme="peach"] .bottle-reply-form input:focus {
+  border-color: rgba(226,76,132,.55) !important;
+  box-shadow: 0 0 0 3px rgba(226,76,132,.13) !important;
+}
+/* 键盘 Tab 导航仍保留无障碍焦点环，但不作用于触摸输入 */
+@media (prefers-reduced-motion:reduce){
+  .msg.is-new{animation:none}
+}
+
+input[type="range"]:focus, input[type="range"]:focus-visible { outline: none !important; outline-offset: 0 !important; }

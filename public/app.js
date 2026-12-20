@@ -536,6 +536,7 @@
   }
 
   let lastAuthCheck = 0;
+  let presenceRaf = 0;
   function connectSSE() {
     if (state.es) { try { state.es.close(); } catch {} state.es = null; }
     if (!IS_WEB && !state.token) return;
@@ -557,7 +558,17 @@
       }
     };
     es.addEventListener('presence', (e) => {
-      try { const d = JSON.parse(e.data); state.online = d.online || []; (state.online || []).forEach((u) => { if (u && u.id && u.avatar) state.avatars[u.id] = u.avatar; }); repaintAvatars(); renderMembers(); renderFriendsView(); } catch {}
+      try {
+        const d = JSON.parse(e.data); state.online = d.online || [];
+        (state.online || []).forEach((u) => { if (u && u.id && u.avatar) state.avatars[u.id] = u.avatar; });
+        // 在线状态可能连续推送，合并到一帧里刷新，避免频繁重建列表掉帧
+        if (presenceRaf) return;
+        presenceRaf = requestAnimationFrame(() => {
+          presenceRaf = 0;
+          repaintAvatars(); renderMembers();
+          if (state.view === 'friends') renderFriendsView();
+        });
+      } catch {}
     });
     es.addEventListener('me:update', (e) => {
       try { const d = JSON.parse(e.data); if (d.user) state.me = d.user; if (d.settings) state.settings = d.settings; renderMe(); applySettings(); } catch {}
@@ -1036,9 +1047,10 @@
   function makeDaySep(ts) {
     return el('div', 'day-sep', fmtDay(ts));
   }
-  function buildMessage(m) {
+  function buildMessage(m, animate = false) {
     const self = state.me && m.userId === state.me.id;
     const row = el('div', 'msg ' + (self ? 'self' : 'other') + (m._local ? ' is-local' : ''));
+    if (animate) row.classList.add('is-new');
     row.dataset.id = m.id;
     if (m._pending) row.classList.add('is-pending');
     const mav = makeAvatar(m.name, 'sm', m.userId); mav.classList.add('is-clickable'); mav.removeAttribute('aria-hidden'); mav.setAttribute('role', 'button'); mav.setAttribute('aria-label', '查看 ' + (self ? '我的' : m.name + ' 的') + '资料'); mav.tabIndex = 0; row.appendChild(mav);
@@ -1097,7 +1109,8 @@
   function appendMessageDom(m, prevTs) {
     if (state.msgEls.has(m.id)) return;
     if (!prevTs || dayKey(prevTs) !== dayKey(m.ts)) msgList.appendChild(makeDaySep(m.ts));
-    const node = buildMessage(m);
+    const node = buildMessage(m, true);
+    node.addEventListener('animationend', () => node.classList.remove('is-new'), { once: true });
     msgList.appendChild(node);
     state.msgEls.set(m.id, node);
     // 限制 DOM 数量，避免长会话卡顿
@@ -1975,11 +1988,11 @@
         setIcon($('#mpPlay'), playing ? 'i-pause' : 'i-play');
         setIcon($('#musicPlay'), playing ? 'i-pause' : 'i-play');
       }
-      const modeBtn = $('#musicMode'); if (modeBtn) modeBtn.textContent = mode === 'all' ? '列表' : mode === 'one' ? '单曲' : '随机';
-      const favBtn = $('#musicFav'); if (favBtn) favBtn.classList.toggle('is-on', favs.has(t.id));
-      const favSig = idx + '|' + (playing ? '1' : '0') + '|' + [...favs].sort().join(',') + '|' + musicFilter + '|' + musicQuery + '|' + TRACKS.length;
+      const favSig = idx + '|' + (playing ? '1' : '0') + '|' + [...favs].sort().join(',') + '|' + musicFilter + '|' + musicQuery + '|' + TRACKS.length + '|' + mode + '|' + t.id;
       if (favSig !== lastFavSig) {
         lastFavSig = favSig;
+        const modeBtn = $('#musicMode'); if (modeBtn) modeBtn.textContent = mode === 'all' ? '列表' : mode === 'one' ? '单曲' : '随机';
+        const favBtn = $('#musicFav'); if (favBtn) favBtn.classList.toggle('is-on', favs.has(t.id));
         renderPlaylist();
       }
     }
@@ -2570,9 +2583,12 @@
       const u = m && m.media && m.media.url;
       if (!isMediaServerUrl(u) || seen.has(u) || mediaUrlCache.has(u)) continue;
       seen.add(u);
+    }
+    // 并行读取本机媒体缓存，避免媒体多的房间逐张等待拖慢首屏
+    await Promise.all([...seen].map(async (u) => {
       const blob = await getMediaBlob(u);
       if (blob) createMediaObjectUrl(u, blob);
-    }
+    }));
   }
   function mediaSrc(media) {
     if (!media || !media.url) return '';
