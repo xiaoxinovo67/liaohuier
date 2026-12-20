@@ -1,0 +1,29 @@
+name: Apply v2.5.9 admin security bundle
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v259.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify bundle
+        run: |
+          for i in 1 2 3 4 5; do
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/qtGh8OiKzj" -o /tmp/site.tgz && break
+            echo "curl attempt $i failed, retrying..."
+            sleep 3
+          done
+          test -s /tmp/site.tgz
+          echo "043f9786c0786a941edf8b1ac92c4143b2a1fffc80f909642cdc1d9bf4359679  /tmp/site.tgz" | sha256sum -c -
+          tar -xzf /tmp/site.tgz -C .
+      - name: Commit synced source
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add server.js package.json public/index.html public/app.js public/admin.html public/admin.css public/admin.js public/vendor/qrcode.js
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v2.5.9 (hidden admin entry + mandatory admin TOTP 2FA)" && git push; fi
