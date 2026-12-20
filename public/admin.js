@@ -64,6 +64,56 @@
 
   const iconSvg = (id) => '<svg class="ico"><use href="#' + id + '"></use></svg>';
 
+  // 应用内输入/确认框：替代 window.prompt / window.confirm，避免安卓 WebView 原生 file:// 弹框
+  function askOverlay({ title, desc, okText, cancelText, danger, input } = {}) {
+    return new Promise((resolve) => {
+      const wrap = el('div', 'modal');
+      wrap.style.zIndex = '140';
+      const scrim = el('div', 'modal-scrim');
+      const card = el('div', 'modal-card');
+      const head = el('div', 'modal-head');
+      head.appendChild(el('h2', '', { text: title || '请确认' }));
+      if (desc) head.appendChild(el('p', '', { text: desc }));
+      card.appendChild(head);
+      let inputEl = null;
+      if (input) {
+        inputEl = el('input', 'input', {
+          type: input.type || 'text',
+          placeholder: input.placeholder || '',
+          autocomplete: input.autocomplete || 'off',
+        });
+        if (input.value) inputEl.value = input.value;
+        card.appendChild(inputEl);
+      }
+      const actions = el('div', 'modal-actions');
+      const cancelBtn = el('button', 'btn btn-ghost', { type: 'button', text: cancelText || '取消' });
+      const okBtn = el('button', 'btn ' + (danger ? 'btn-danger' : 'btn-primary'), { type: 'button', text: okText || '确定' });
+      actions.appendChild(cancelBtn);
+      actions.appendChild(okBtn);
+      card.appendChild(actions);
+      wrap.appendChild(scrim);
+      wrap.appendChild(card);
+      document.body.appendChild(wrap);
+      let done = false;
+      const finish = (val) => {
+        if (done) return;
+        done = true;
+        document.removeEventListener('keydown', onKey);
+        wrap.remove();
+        resolve(val);
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') finish(input ? null : false);
+        else if (e.key === 'Enter' && inputEl) { e.preventDefault(); finish(inputEl.value); }
+      };
+      document.addEventListener('keydown', onKey);
+      cancelBtn.addEventListener('click', () => finish(input ? null : false));
+      scrim.addEventListener('click', () => finish(input ? null : false));
+      okBtn.addEventListener('click', () => finish(input ? inputEl.value : true));
+      setTimeout(() => { if (inputEl) inputEl.focus(); else okBtn.focus(); }, 40);
+    });
+  }
+
   const hueOf = (str) => {
     let h = 0;
     for (const ch of String(str || '?')) h = (h * 31 + ch.codePointAt(0)) % 360;
@@ -147,7 +197,12 @@
       // 敏感操作需要管理员再次输入密码：提示确认后自动重试原操作
       if (err.code === 'REAUTH_REQUIRED' && !opts._reauthTried) {
         if (!IS_WEB) throw err;
-        const pw = window.prompt('此操作涉及管理员权限，请输入当前管理员密码确认身份：');
+        const pw = await askOverlay({
+          title: '管理员身份验证',
+          desc: '此操作涉及管理员权限，请输入当前管理员密码确认身份：',
+          okText: '确认',
+          input: { type: 'password', placeholder: '当前管理员密码', autocomplete: 'current-password' },
+        });
         if (!pw) throw err;
         const vr = await fetch('/api/auth/verify-password', {
           method: 'POST',
@@ -1701,7 +1756,13 @@
         const rotate = makeBtn('重新生成令牌（旧令牌立即失效）', 'i-refresh', 'btn-ghost btn-sm');
         rotate.style.marginTop = '8px';
         rotate.addEventListener('click', async () => {
-          if (!window.confirm('重新生成后，旧令牌会立刻失效，正在使用旧令牌的 Agent 需要更新。确定继续吗？')) return;
+          const yes = await askOverlay({
+            title: '重新生成令牌？',
+            desc: '重新生成后，旧令牌会立刻失效，正在使用旧令牌的 Agent 需要更新。确定继续吗？',
+            okText: '继续',
+            danger: true,
+          });
+          if (!yes) return;
           try {
             await api('/api/admin/ai-review/token', { method: 'POST', body: { rotate: true } });
             closeModal();

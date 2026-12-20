@@ -52,6 +52,48 @@
     setTimeout(() => el.remove(), 2300);
   }
 
+  // 应用内确认框：不用 window.confirm，避免安卓 WebView 弹出“网址为 file:// 的网页显示”
+  async function askGameConfirm(title, desc, okText) {
+    if (typeof window.LHAskConfirm === 'function') {
+      return !!(await window.LHAskConfirm({
+        title: title || '确认操作？',
+        desc: desc || '',
+        okText: okText || '确定',
+        cancelText: '取消',
+        danger: true,
+      }));
+    }
+    return new Promise((resolve) => {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(22,32,26,.36);';
+      const card = document.createElement('div');
+      card.style.cssText = 'width:min(360px,100%);padding:20px;border-radius:20px;background:#f7fbf8;color:#1f2b26;box-shadow:0 24px 60px rgba(20,35,25,.25);font-family:inherit;';
+      const h = document.createElement('div');
+      h.style.cssText = 'font-size:17px;font-weight:700;margin-bottom:6px;';
+      h.textContent = title || '确认操作？';
+      card.appendChild(h);
+      if (desc) {
+        const d = document.createElement('div');
+        d.style.cssText = 'font-size:13px;color:#63756a;line-height:1.6;margin-bottom:14px;';
+        d.textContent = desc;
+        card.appendChild(d);
+      }
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;';
+      const cancel = document.createElement('button');
+      cancel.type = 'button'; cancel.textContent = '取消';
+      cancel.style.cssText = 'border:0;border-radius:12px;padding:10px 16px;background:#e8efea;color:#31443a;font-size:14px;';
+      const ok = document.createElement('button');
+      ok.type = 'button'; ok.textContent = okText || '确定';
+      ok.style.cssText = 'border:0;border-radius:12px;padding:10px 16px;background:#c6483d;color:#fff;font-size:14px;font-weight:600;';
+      row.appendChild(cancel); row.appendChild(ok); card.appendChild(row); wrap.appendChild(card); document.body.appendChild(wrap);
+      const done = (v) => { wrap.remove(); resolve(v); };
+      cancel.onclick = () => done(false);
+      ok.onclick = () => done(true);
+      wrap.onclick = (e) => { if (e.target === wrap) done(false); };
+    });
+  }
+
   async function api(path, opts = {}) {
     const headers = Object.assign({ Accept: 'application/json' }, opts.headers || {});
     if (IS_WEB) headers['X-Requested-With'] = 'liaohuier-web';
@@ -817,7 +859,9 @@
     if (action === 'start') { startGame(); return; }
     if (action === 'gomoku-rematch') { postAction({ action: 'rematch' }); return; }
     if (action === 'gomoku-resign') {
-      if (room && window.confirm('确定要认输吗？')) postAction({ action: 'resign' });
+      if (!room) return;
+      const ok = await askGameConfirm('确定要认输吗？', '认输后本局会直接判负。', '认输');
+      if (ok) postAction({ action: 'resign' });
       return;
     }
     if (action === 'dz-bid') { postAction({ action: 'bid', bid: Number(btn.dataset.bid) }); return; }

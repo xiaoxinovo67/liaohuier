@@ -320,6 +320,9 @@
       cm.querySelector('#confirmScrim').addEventListener('click', () => settleConfirm(false));
     }
   }
+  // 给游戏厅等模块复用应用内确认弹窗，避免安卓 WebView 弹出 file:// 原生框
+  window.LHAskConfirm = askConfirm;
+
   document.addEventListener('click', (e) => {
     const closer = e.target.closest('[data-close]');
     if (closer) { const m = closer.closest('.modal'); if (m) closeModal(m); }
