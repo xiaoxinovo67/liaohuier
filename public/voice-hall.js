@@ -1,4 +1,4 @@
-/* 昕屿 · 语音厅前端（TT 语音式多人语音房） */
+/* 昕屿 · 语音厅前端（多人语音房） */
 (() => {
   'use strict';
   const root = document.getElementById('xyVoice');
@@ -146,7 +146,7 @@
           <div>
             <p class="vh-eyebrow">XINYOO VOICE HALL</p>
             <h2>语音厅</h2>
-            <p class="vh-hero-sub">像 TT 语音一样开个房间，上麦一起聊天 · 8 个麦位，最多 12 人</p>
+            <p class="vh-hero-sub">开个房间，和朋友们上麦聊天 · 8 个麦位，最多 12 人</p>
           </div>
           <div class="vh-hero-art" aria-hidden="true">🎙️</div>
         </div>

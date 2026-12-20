@@ -9,12 +9,15 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https://xiaoxinovo.cc.cd https://xinyu.pc.ci; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=2.8.0" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=2.8.0">
-<link rel="stylesheet" href="glass.css?v=2.8.0">
-<link rel="stylesheet" href="wallpapers.css?v=2.8.0">
-<link rel="stylesheet" href="games-online.css?v=2.8.0">
-<link rel="stylesheet" href="voice-hall.css?v=2.8.0">
+<link rel="icon" href="favicon.svg?v=3.0.0" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.0.0">
+<link rel="stylesheet" href="glass.css?v=3.0.0">
+<link rel="stylesheet" href="wallpapers.css?v=3.0.0">
+<link rel="stylesheet" href="games-online.css?v=3.0.0">
+<link rel="stylesheet" href="voice-hall.css?v=3.0.0">
+<link rel="stylesheet" href="listen-room.css?v=3.0.0">
+<link rel="stylesheet" href="points.css?v=3.0.0">
+<link rel="stylesheet" href="dress.css?v=3.0.0">
 </head>
 <body>
 
@@ -46,6 +49,7 @@
     <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14M5 5l9 7-9 7z"/></symbol>
     <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4z"/><path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
     <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.3-7-9.6A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 7 3.4C19 15.7 12 20 12 20z"/></symbol>
+    <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.8l1.25 2.55 2.8.4-2.03 1.98.48 2.8L12 14.2l-2.5 1.33.48-2.8L7.95 10.75l2.8-.4z"/></symbol>
     <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
     <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.8 2-1.8 0-1.6-1.4-1.7-1.4-3 0-1 .8-1.7 2.1-1.7H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><circle cx="7.8" cy="11" r="1" fill="currentColor" stroke="none"/><circle cx="11" cy="7.4" r="1" fill="currentColor" stroke="none"/><circle cx="15.4" cy="8.6" r="1" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
@@ -159,7 +163,7 @@
     <button class="me-card" id="btnProfile" type="button">
       <span class="avatar" id="meAvatar" aria-hidden="true"><i>?</i></span>
       <span class="me-body">
-        <span class="me-name" id="meName">还没起名</span>
+        <span class="me-name" id="meName">还没起名<em id="meTitle" hidden></em></span>
         <span class="me-state" id="meState"><i class="dot"></i><span id="meStateText">连接中…</span></span>
       </span>
       <span class="me-edit" aria-hidden="true"><svg class="ico"><use href="#i-edit"/></svg></span>
@@ -181,6 +185,15 @@
         </button>
         <button class="side-link" type="button" data-view="voice">
           <svg class="ico"><use href="#i-mic"/></svg><span>语音厅</span><b class="tag-soon">开麦</b>
+        </button>
+        <button class="side-link" type="button" data-view="listen">
+          <svg class="ico"><use href="#i-music"/></svg><span>一起听</span><b class="tag-soon">同步</b>
+        </button>
+        <button class="side-link" type="button" data-view="points">
+          <svg class="ico"><use href="#i-coin"/></svg><span>积分中心</span><b class="tag-soon" id="pointsNavBadge">签到</b>
+        </button>
+        <button class="side-link" type="button" data-view="dress">
+          <svg class="ico"><use href="#i-palette"/></svg><span>主题装扮</span><b class="tag-soon">换装</b>
         </button>
       </nav>
     </div>
@@ -334,7 +347,27 @@
         </div>
         <form class="bottle-throw" id="formBottle">
           <textarea id="bottleInput" rows="2" maxlength="300" placeholder="写一句想被陌生人捡到的话…"></textarea>
-          <div class="bottle-throw-foot"><span id="bottleCount">0 / 300</span><button class="btn btn-primary" type="submit" id="btnThrowBottle">扔进海里</button></div>
+          <div class="bottle-mood-row" id="throwMoodRow" role="group" aria-label="选择瓶子心情">
+            <span>此刻心情</span>
+            <button type="button" class="mood-chip is-on" data-throw-mood="日常">日常</button>
+            <button type="button" class="mood-chip" data-throw-mood="开心">开心</button>
+            <button type="button" class="mood-chip" data-throw-mood="难过">难过</button>
+            <button type="button" class="mood-chip" data-throw-mood="失眠">失眠</button>
+            <button type="button" class="mood-chip" data-throw-mood="想聊天">想聊天</button>
+            <button type="button" class="mood-chip" data-throw-mood="求祝福">求祝福</button>
+          </div>
+          <div class="bottle-throw-foot">
+            <span id="bottleCount">0 / 300</span>
+            <div class="bottle-throw-actions">
+              <select id="bottleTtl" aria-label="漂流时长">
+                <option value="1">漂流 1 天</option>
+                <option value="3" selected>漂流 3 天</option>
+                <option value="7">漂流 7 天</option>
+                <option value="0">永久漂流</option>
+              </select>
+              <button class="btn btn-primary" type="submit" id="btnThrowBottle">扔进海里</button>
+            </div>
+          </div>
         </form>
       </div>
 
@@ -343,6 +376,15 @@
           <div class="col-head">
             <div><h3 id="bottleDetailTitle">刚捡到的瓶子</h3><p id="bottleDetailSub">点一下“捡一个”，看看今天海里漂来了什么。</p></div>
             <button class="btn btn-ghost" type="button" id="btnPickBottle"><svg class="ico"><use href="#i-bottle"/></svg>捡一个</button>
+          </div>
+          <div class="bottle-mood-filter" id="bottleMoodFilter" role="group" aria-label="按心情捡瓶子">
+            <button type="button" class="mood-chip is-on" data-bottle-filter="">全部</button>
+            <button type="button" class="mood-chip" data-bottle-filter="日常">日常</button>
+            <button type="button" class="mood-chip" data-bottle-filter="开心">开心</button>
+            <button type="button" class="mood-chip" data-bottle-filter="难过">难过</button>
+            <button type="button" class="mood-chip" data-bottle-filter="失眠">失眠</button>
+            <button type="button" class="mood-chip" data-bottle-filter="想聊天">想聊天</button>
+            <button type="button" class="mood-chip" data-bottle-filter="求祝福">求祝福</button>
           </div>
           <div class="bottle-detail" id="bottleDetail"><div class="mini-empty">还没有捡到瓶子。</div></div>
         </div>
@@ -354,12 +396,24 @@
           <div class="bottle-mine" id="bottleMine"><div class="mini-empty">还没扔过漂流瓶。</div></div>
         </div>
       </div>
+
+      <section class="bottle-plaza-section">
+        <div class="col-head">
+          <div><h3>海岸广场</h3><p>最近漂到岸边的瓶子，点一个看看，也能按心情筛选。</p></div>
+          <button class="btn btn-ghost" type="button" id="btnRefreshPlaza">刷新海岸</button>
+        </div>
+        <div class="bottle-plaza" id="bottlePlaza"><div class="mini-empty">正在望向海面…</div></div>
+      </section>
     </section>
 
     <!-- 好友视图 -->
     <section class="view friends-view" id="friendsView" hidden>
       <div class="friends-head">
         <div><p class="eyebrow">FRIENDS</p><h2>在岛上认识的人</h2><p>在漂流瓶里回复，或者在在线成员旁点“加好友”，对方同意后就会出现在这里。</p></div>
+      </div>
+      <div class="dm-conv-card">
+        <div class="col-head"><div><h3>私聊消息</h3><p>只和好友聊天，消息会实时送达；好友在线时也可以直接邀请组队。</p></div><span class="soft-badge" id="dmUnreadCount">0</span></div>
+        <div class="dm-conv-list" id="dmConversations"><div class="mini-empty">正在加载私聊…</div></div>
       </div>
       <div class="friends-grid">
         <div class="friend-col">
@@ -382,10 +436,31 @@
       </div>
     </section>
 
-    <!-- 语音厅（TT 语音式多人语音房） -->
+    <!-- 语音厅（多人语音房） -->
     <section class="view voice-view" id="voiceView" hidden>
       <div id="xyVoice" class="xy-voice-root">
         <div class="vh-loading">语音厅加载中…</div>
+      </div>
+    </section>
+
+    <!-- 一起听（同步音乐房） -->
+    <section class="view listen-view" id="listenView" hidden>
+      <div id="xyListen" class="xy-listen-root">
+        <div class="lt-loading">一起听加载中…</div>
+      </div>
+    </section>
+
+    <!-- 积分中心（签到 / 任务 / 商城） -->
+    <section class="view points-view" id="pointsView" hidden>
+      <div id="xyPoints" class="xy-points-root">
+        <div class="pt-loading">积分中心加载中…</div>
+      </div>
+    </section>
+
+    <!-- 主题与装扮中心 -->
+    <section class="view dress-view" id="dressView" hidden>
+      <div id="xyDress" class="xy-dress-root">
+        <div class="dr-loading">装扮中心加载中…</div>
       </div>
     </section>
   </main>
@@ -408,6 +483,7 @@
           <span><b>粉白毛绒</b><em>甜甜的 · 软萌</em></span>
         </button>
       </div>
+      <button class="btn btn-ghost btn-sm dress-entry-btn" type="button" id="btnOpenDressSide"><svg class="ico"><use href="#i-palette"/></svg>更多主题与装扮</button>
     </section>
     <section class="side-section nav-style-sec">
       <div class="side-title"><h2>底部导航</h2><span>随时切</span></div>
@@ -447,7 +523,7 @@
   <div class="modal-scrim" data-close></div>
   <div class="modal-card">
     <button class="icon-btn modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
-    <div class="modal-head"><h2 id="profileTitle">我的账号</h2><p><span id="profileWho">@username</span> · <span class="role-tag" id="profileRole">普通用户</span></p></div>
+    <div class="modal-head"><h2 id="profileTitle">我的账号</h2><p><span id="profileWho">@username</span> · <span class="role-tag" id="profileRole">普通用户</span></p><p class="profile-points-line"><span id="profilePoints">0 积分</span><span class="profile-title-badge" id="profileTitleBadge" hidden></span></p></div>
     <div class="avatar-edit">
       <span class="avatar avatar-xl" id="profileAvatarPreview" aria-hidden="true"><i>?</i></span>
       <div class="avatar-edit-main">
@@ -486,6 +562,8 @@
     </div>
     <div class="divider"></div>
     <div class="modal-foot">
+      <button class="btn btn-ghost" type="button" id="btnOpenPoints"><svg class="ico"><use href="#i-coin"/></svg>积分中心</button>
+      <button class="btn btn-ghost" type="button" id="btnOpenDressProfile"><svg class="ico"><use href="#i-palette"/></svg>主题装扮</button>
       <button class="btn btn-ghost" type="button" id="btnProfileTheme"><svg class="ico"><use href="#i-palette"/></svg>切换主题</button>
       <button class="btn btn-ghost" type="button" id="btnAdminPanel" hidden><svg class="ico"><use href="#i-shield"/></svg>管理后台</button>
       <button class="btn btn-danger" type="button" id="btnLogout"><svg class="ico"><use href="#i-logout"/></svg>退出登录</button>
@@ -600,6 +678,7 @@
           <button class="icon-btn" id="musicNext" type="button" aria-label="下一首"><svg class="ico"><use href="#i-next"/></svg></button>
           <button class="icon-btn" id="musicMode" type="button" aria-label="播放模式" title="列表循环">列表</button>
           <button class="icon-btn" id="musicFav" type="button" aria-label="收藏" title="收藏"><svg class="ico"><use href="#i-heart"/></svg></button>
+          <button class="icon-btn music-together-btn" id="musicTogether" type="button" aria-label="一起听" title="一起听">一起听</button>
         </div>
         <div class="music-volume"><svg class="ico"><use href="#i-volume"/></svg><input class="range" id="musicVol" type="range" min="0" max="100" value="50" aria-label="音量"></div>
       </div>
@@ -632,11 +711,29 @@
   </div>
 </div>
 
+<!-- 好友私聊面板 -->
+<div class="dm-overlay" id="dmPanel" hidden>
+  <div class="dm-card" role="dialog" aria-modal="true" aria-label="好友私聊">
+    <div class="dm-head">
+      <div class="dm-peer"><span class="dm-peer-avatar" id="dmPeerAvatar"></span><div><b id="dmPeerName">好友</b><span id="dmPeerState">在线</span></div></div>
+      <button class="dm-close" id="dmClose" type="button" aria-label="关闭私聊">×</button>
+    </div>
+    <div class="dm-messages" id="dmMessages"></div>
+    <form class="dm-form" id="dmForm">
+      <input id="dmInput" type="text" maxlength="1000" placeholder="发消息…" autocomplete="off" aria-label="私聊消息">
+      <button type="submit" id="dmSend">发送</button>
+    </form>
+  </div>
+</div>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=2.8.0"></script>
-<script src="app.js?v=2.8.0" defer></script>
-<script src="games-online.js?v=2.8.0" defer></script>
-<script src="voice-hall.js?v=2.8.0" defer></script>
+<script src="config.js?v=3.0.0"></script>
+<script src="app.js?v=3.0.0" defer></script>
+<script src="games-online.js?v=3.0.0" defer></script>
+<script src="voice-hall.js?v=3.0.0" defer></script>
+<script src="listen-room.js?v=3.0.0" defer></script>
+<script src="points.js?v=3.0.0" defer></script>
+<script src="dress.js?v=3.0.0" defer></script>
 </body>
 </html>

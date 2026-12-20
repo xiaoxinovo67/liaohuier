@@ -47,6 +47,19 @@
 .og-room-row span{font-size:12px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* 房间头部 */
+.og-room-head-end{display:flex;align-items:center;gap:7px;margin-left:auto;flex:none}
+.og-voice-btn{position:relative;display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink-2);font-size:12.5px;font-weight:700;white-space:nowrap;transition:background-color .18s,color .18s,border-color .18s,transform .15s}
+.og-voice-btn:active{transform:scale(.96)}
+.og-voice-btn b{min-width:18px;height:18px;padding:0 5px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;background:var(--chip);color:var(--ink-2)}
+.og-voice-btn.is-on{background:var(--accent);color:var(--accent-ink);border-color:transparent;box-shadow:0 6px 16px -10px var(--accent)}
+.og-voice-btn.is-on b{background:rgba(255,255,255,.28);color:inherit}
+.og-voice-btn.is-on::before{content:"";width:7px;height:7px;border-radius:50%;background:#31d17a;box-shadow:0 0 0 0 rgba(49,209,122,.65);animation:ogVoicePulse 1.8s ease-out infinite}
+.og-voice-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;border-radius:14px;background:var(--accent-soft);border:1px solid var(--line);font-size:12.5px;color:var(--ink-2)}
+.og-voice-bar span{font-weight:700;color:var(--ink)}
+.og-voice-bar em{font-style:normal;color:var(--ink-3);font-size:12px;margin-left:auto}
+.og-voice-bar.is-locked{border-color:var(--warn)}
+.og-voice-unlock{border:0;border-radius:999px;padding:5px 11px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700}
+@keyframes ogVoicePulse{0%{box-shadow:0 0 0 0 rgba(49,209,122,.65)}70%{box-shadow:0 0 0 7px rgba(49,209,122,0)}100%{box-shadow:0 0 0 0 rgba(49,209,122,0)}}
 .og-room-shell{max-width:900px;margin:0 auto}
 .og-room-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .og-room-title{display:flex;align-items:center;gap:8px;flex:1;min-width:0;flex-wrap:wrap}
@@ -188,6 +201,9 @@
   .og-join-row{max-width:none;width:100%}
   .og-wait-card,.og-game-card{padding:13px;border-radius:16px}
   .og-room-head{gap:8px}
+  .og-room-head-end{gap:6px}
+  .og-voice-bar em{margin-left:0;width:100%}
+  .og-voice-btn{min-height:34px;padding:0 10px}
   .og-room-game{font-size:15px}
   .og-match{gap:6px}
   .og-playerpill{min-width:0;flex:1;padding:7px 8px}
@@ -205,3 +221,26 @@
   .og-card span{font-size:13px}
   .og-card.is-mini{width:29px;height:40px}
 }
+/* 房间规则设置 */
+.og-rule-line{margin:6px 0 0;padding:7px 11px;border-radius:10px;background:var(--accent-soft);color:var(--accent-2);font-size:12px;font-weight:600;line-height:1.5}
+.og-rule-overlay{position:fixed;inset:0;z-index:130;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(22,32,26,.38)}
+.og-rule-card{width:min(440px,100%);max-height:min(82vh,680px);overflow-y:auto;padding:20px;border-radius:22px;background:var(--panel,#fff);color:var(--ink,#20322a);border:1px solid var(--line,#d9e4da);box-shadow:0 26px 70px rgba(20,35,25,.28)}
+.og-rule-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
+.og-rule-head h3{margin:2px 0 0;font-size:19px;font-family:var(--font-serif)}
+.og-rule-row{padding:12px 0;border-top:1px solid var(--line-2,#e8efe9)}
+.og-rule-row>b{display:block;font-size:13px;margin-bottom:8px;color:var(--ink-2,#5e7167)}
+.og-rule-opts{display:flex;flex-wrap:wrap;gap:7px}
+.og-rule-opt{height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--line,#d9e4da);background:var(--panel-2,#f6faf6);color:var(--ink-2,#5e7167);font-size:12.5px;font-weight:600;transition:border-color .16s,background-color .16s,color .16s}
+.og-rule-opt.is-on{background:var(--accent,#3f5f4e);border-color:var(--accent,#3f5f4e);color:var(--accent-ink,#fff)}
+.og-rule-tip{margin:10px 0 0;font-size:12px;color:var(--ink-3,#8c9c92);line-height:1.55}
+.og-rule-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
+
+/* 邀请好友组队 */
+.og-invite-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.og-invite-list{display:flex;flex-direction:column;gap:7px;max-height:46vh;overflow-y:auto}
+.og-invite-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line-2);border-radius:12px;background:var(--panel-2)}
+.og-invite-item>div{flex:1;min-width:0}
+.og-invite-item b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.og-invite-item span:not(.og-invite-av){font-size:10.5px;color:var(--ink-3)}
+.og-invite-av{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700;flex:none;overflow:hidden}
+.og-invite-av img{width:100%;height:100%;object-fit:cover}

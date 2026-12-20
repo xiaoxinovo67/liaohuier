@@ -1,4 +1,4 @@
-/* 昕屿 · 语音厅（TT 语音式多人语音房） */
+/* 昕屿 · 语音厅（多人语音房） */
 .xy-voice-root{width:100%;max-width:1040px;margin:0 auto;color:var(--ink)}
 .voice-view{overflow-y:auto;padding:20px 22px 26px;gap:14px;scrollbar-width:thin}
 .vh-loading{padding:48px 16px;text-align:center;color:var(--ink-2);font-size:14px}

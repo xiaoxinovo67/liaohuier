@@ -13,11 +13,39 @@
   };
 
   const GAMES = [
-    { id: 'gomoku', name: '五子棋', glyph: '⚫', desc: '双人在线对弈 · 15×15 棋盘，先连五子获胜', players: '2 人' },
+    { id: 'gomoku', name: '五子棋', glyph: '⚫', desc: '双人在线对弈 · 支持 13/15/19 路棋盘，先连五子获胜', players: '2 人' },
     { id: 'doudizhu', name: '斗地主', glyph: '🃏', desc: '三人斗地主 · 叫分抢地主，先出完手牌获胜', players: '3 人' },
     { id: 'undercover', name: '谁是卧底', glyph: '🕵️', desc: '4–8 人传词推理 · 轮流描述，投票找出卧底', players: '4–8 人' },
     { id: 'draw', name: '你画我猜', glyph: '🎨', desc: '2–8 人实时画板 · 轮流作画，抢答得分', players: '2–8 人' },
   ];
+  const GAME_RULES = {
+    gomoku: [
+      { key: 'boardSize', label: '棋盘大小', default: 15, options: [
+        { value: 13, label: '13×13 快棋' }, { value: 15, label: '15×15 标准' }, { value: 19, label: '19×19 大棋盘' },
+      ] },
+    ],
+    doudizhu: [
+      { key: 'bidMax', label: '叫分上限', default: 3, options: [
+        { value: 1, label: '1 分封顶' }, { value: 2, label: '2 分封顶' }, { value: 3, label: '3 分封顶' },
+      ] },
+    ],
+    undercover: [
+      { key: 'rounds', label: '最多轮数', default: 4, options: [
+        { value: 3, label: '3 轮' }, { value: 4, label: '4 轮' }, { value: 5, label: '5 轮' }, { value: 6, label: '6 轮' },
+      ] },
+      { key: 'undercoverCount', label: '卧底人数', default: 0, options: [
+        { value: 0, label: '自动' }, { value: 1, label: '1 个' }, { value: 2, label: '2 个' },
+      ] },
+    ],
+    draw: [
+      { key: 'rounds', label: '作画轮数', default: 0, options: [
+        { value: 0, label: '自动' }, { value: 2, label: '2 轮' }, { value: 3, label: '3 轮' }, { value: 4, label: '4 轮' }, { value: 5, label: '5 轮' },
+      ] },
+      { key: 'roundSeconds', label: '每轮时间', default: 60, options: [
+        { value: 45, label: '45 秒' }, { value: 60, label: '60 秒' }, { value: 90, label: '90 秒' },
+      ] },
+    ],
+  };
   const GAME_DESC = Object.fromEntries(GAMES.map((g) => [g.id, g.desc]));
   const RANK_NAMES = { 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'J', 12: 'Q', 13: 'K', 14: 'A', 15: '2', 16: '小王', 17: '大王' };
   const SUITS = ['♠', '♥', '♣', '♦'];
@@ -39,6 +67,18 @@
   let drawDrawing = false;
   let drawLastFlush = 0;
   let timerTick = 0;
+  let pendingInviteRoom = '';
+  let inviteModal = null;
+  let ruleModal = null;
+  let pendingRule = null;
+  /* 游戏房连麦（WebRTC mesh） */
+  let voiceOn = false;
+  let voicePending = false;
+  let voiceStream = null;
+  let voicePeers = new Map();
+  let voiceNeedsUnlock = false;
+  let voiceRoomId = '';
+  let voiceSink = null;
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const apiUrl = (p) => API_BASE + p;
@@ -128,6 +168,11 @@
         return;
       }
       inited = true;
+      if (pendingInviteRoom) {
+        const inviteRoom = pendingInviteRoom; pendingInviteRoom = '';
+        await joinRoom(inviteRoom);
+        return;
+      }
       const saved = store.get('xy_game_room');
       if (saved && /^\d{4,10}$/.test(saved)) {
         try {
@@ -159,6 +204,7 @@
 
   function enterRoom(r) {
     clearTimeout(lobbyTimer);
+    closeInviteModal();
     room = r;
     selectedCards.clear();
     stopDraw();
@@ -177,6 +223,7 @@
 
   async function leaveRoom() {
     const id = room && room.id;
+    stopGameVoice(false);
     stopStream();
     room = null;
     selectedCards.clear();
@@ -193,12 +240,21 @@
     else loadLobby();
   }
   function xyGamesBlur() {
+    stopGameVoice(true);
     active = false;
     stopStream();
     clearTimeout(lobbyTimer);
   }
   window.xyGamesOpen = xyGamesOpen;
   window.xyGamesBlur = xyGamesBlur;
+  window.xyGamesGetRoom = () => (room ? { id: room.id, game: room.game, gameName: room.gameName, status: room.status } : null);
+  window.xyGamesJoinInvite = async (roomId) => {
+    active = true;
+    if (!inited) { pendingInviteRoom = String(roomId || ''); init(); return; }
+    if (room && room.id === String(roomId)) { await refreshAndStream(); return; }
+    if (room) { try { await leaveRoom(); } catch {} }
+    await joinRoom(roomId);
+  };
 
   async function refreshAndStream() {
     if (!room) return;
@@ -271,16 +327,162 @@
     let data;
     try { data = JSON.parse(dataLines.join('\n')); } catch { return; }
     if (event === 'game:state') applyRoom(data);
+    else if (event === 'game:signal') handleVoiceSignal(data);
     else if (event === 'game:draw') handleIncomingStroke(data && data.stroke);
   }
 
   function applyRoom(r) {
     if (!r) return;
     if (room && r.id !== room.id) return;
-    if (r.left) { room = null; store.del('xy_game_room'); loadLobby(); return; }
+    if (r.left) { stopGameVoice(false); room = null; store.del('xy_game_room'); loadLobby(); return; }
     room = r;
+    syncVoiceWithRoom(r);
     renderRoom();
   }
+
+  /* ---------------- 游戏房语音连麦 ---------------- */
+  function voiceSinkEl() {
+    if (!voiceSink) { voiceSink = document.createElement('div'); voiceSink.id = 'ogVoiceSink'; voiceSink.hidden = true; voiceSink.setAttribute('aria-hidden', 'true'); document.body.appendChild(voiceSink); }
+    return voiceSink;
+  }
+  function attachVoiceAudio(peerId, stream) {
+    const rec = voicePeers.get(peerId); if (!rec) return;
+    rec.remoteStream = stream;
+    let audio = rec.audio;
+    if (!audio) { audio = document.createElement('audio'); audio.autoplay = true; audio.playsInline = true; audio.dataset.voicePeer = peerId; voiceSinkEl().appendChild(audio); rec.audio = audio; }
+    try { audio.srcObject = stream; } catch {}
+    try {
+      const p = audio.play();
+      if (p && p.catch) p.catch(() => { voiceNeedsUnlock = true; if (active && room) renderRoom(); });
+    } catch { voiceNeedsUnlock = true; }
+  }
+  function safeSendSignal(peerId, data) {
+    if (!room) return;
+    api('/api/games/rooms/' + room.id + '/signal', { method: 'POST', body: { to: peerId, data } }).catch(() => {});
+  }
+  function dropVoicePeer(peerId, notifyBye) {
+    const rec = voicePeers.get(peerId); if (!rec) return;
+    voicePeers.delete(peerId);
+    if (notifyBye && voiceOn) safeSendSignal(peerId, { type: 'bye' });
+    try { rec.pc.ontrack = null; rec.pc.onicecandidate = null; rec.pc.onconnectionstatechange = null; rec.pc.close(); } catch {}
+    try { if (rec.audio) { rec.audio.srcObject = null; rec.audio.remove(); } } catch {}
+  }
+  function createVoicePeer(peerId, initiator) {
+    let rec = voicePeers.get(peerId); if (rec) return rec;
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
+    rec = { pc, pending: [], remoteStream: null, audio: null, initiator: !!initiator, offerStarted: false };
+    voicePeers.set(peerId, rec);
+    if (voiceStream) { try { voiceStream.getTracks().forEach((t) => pc.addTrack(t, voiceStream)); } catch {} }
+    pc.onicecandidate = (e) => { if (e.candidate && voicePeers.get(peerId) === rec) safeSendSignal(peerId, { type: 'candidate', candidate: e.candidate }); };
+    pc.ontrack = (e) => {
+      if (voicePeers.get(peerId) !== rec) return;
+      const st = (e.streams && e.streams[0]) || new MediaStream([e.track]);
+      attachVoiceAudio(peerId, st);
+    };
+    pc.onconnectionstatechange = () => {
+      if ((pc.connectionState === 'failed' || pc.connectionState === 'closed') && voicePeers.get(peerId) === rec) {
+        dropVoicePeer(peerId, false);
+      }
+    };
+    return rec;
+  }
+  async function startVoiceOffer(peerId) {
+    const rec = createVoicePeer(peerId, true);
+    if (rec.offerStarted) return; rec.offerStarted = true;
+    try {
+      const offer = await rec.pc.createOffer();
+      await rec.pc.setLocalDescription(offer);
+      safeSendSignal(peerId, { type: 'offer', sdp: offer.sdp });
+    } catch { rec.offerStarted = false; }
+  }
+  async function handleVoiceSignal(msg) {
+    if (!msg || !me || msg.to !== me.id || !room || !voiceOn) return;
+    const from = String(msg.from || ''); const data = msg.data || {};
+    if (!from || from === me.id) return;
+    const type = data.type;
+    if (type === 'offer') {
+      const rec = createVoicePeer(from, false);
+      try {
+        await rec.pc.setRemoteDescription({ type: 'offer', sdp: data.sdp });
+        for (const c of rec.pending.splice(0)) { try { await rec.pc.addIceCandidate(c); } catch {} }
+        const answer = await rec.pc.createAnswer();
+        await rec.pc.setLocalDescription(answer);
+        safeSendSignal(from, { type: 'answer', sdp: answer.sdp });
+      } catch {}
+    } else if (type === 'answer') {
+      const rec = voicePeers.get(from); if (!rec) return;
+      try {
+        await rec.pc.setRemoteDescription({ type: 'answer', sdp: data.sdp });
+        for (const c of rec.pending.splice(0)) { try { await rec.pc.addIceCandidate(c); } catch {} }
+      } catch {}
+    } else if (type === 'candidate') {
+      let rec = voicePeers.get(from);
+      if (!rec) rec = createVoicePeer(from, false);
+      if (rec.pc.remoteDescription && rec.pc.remoteDescription.type) { try { await rec.pc.addIceCandidate(data.candidate); } catch {} }
+      else rec.pending.push(data.candidate);
+    } else if (type === 'bye') {
+      dropVoicePeer(from, false);
+      if (active && room) renderRoom();
+    }
+  }
+  function syncVoiceWithRoom(r) {
+    if (!r || !me) return;
+    if (voiceRoomId && voiceRoomId !== r.id) stopGameVoice(false);
+    const myPlayer = (r.players || []).find((p) => p.id === me.id);
+    if (!myPlayer || myPlayer.left) { if (voiceOn || voiceStream) stopGameVoice(false); return; }
+    if (voiceOn && !myPlayer.voiceOn) { if (!voicePending) stopGameVoice(false); return; }
+    if (!voiceOn) { for (const pid of [...voicePeers.keys()]) dropVoicePeer(pid, false); return; }
+    const activeVoiceIds = new Set((r.players || []).filter((p) => !p.left && p.voiceOn && p.id !== me.id).map((p) => p.id));
+    for (const pid of [...voicePeers.keys()]) if (!activeVoiceIds.has(pid)) dropVoicePeer(pid, false);
+    for (const pid of activeVoiceIds) {
+      if (!voicePeers.has(pid) && String(me.id) > String(pid)) startVoiceOffer(pid);
+    }
+  }
+  function stopGameVoice(notifyServer) {
+    const id = room && room.id;
+    for (const pid of [...voicePeers.keys()]) dropVoicePeer(pid, true);
+    voicePeers.clear();
+    if (voiceStream) { try { voiceStream.getTracks().forEach((t) => t.stop()); } catch {} }
+    voiceStream = null;
+    const wasOn = voiceOn;
+    voiceOn = false; voicePending = false; voiceNeedsUnlock = false; voiceRoomId = '';
+    if (notifyServer && wasOn && id) {
+      api('/api/games/rooms/' + id + '/voice', { method: 'POST', body: { on: false } }).then((d) => { if (room && room.id === id && d.room) applyRoom(d.room); }).catch(() => {});
+    }
+    if (room && active) renderRoom();
+  }
+  async function startGameVoice() {
+    if (voiceOn || voicePending || !room) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { notify('这台设备不支持语音连麦'); return; }
+    voicePending = true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      if (!room) { try { stream.getTracks().forEach((t) => t.stop()); } catch {} voicePending = false; return; }
+      voiceStream = stream; voiceOn = true; voiceRoomId = room.id; voiceNeedsUnlock = false;
+      const d = await api('/api/games/rooms/' + room.id + '/voice', { method: 'POST', body: { on: true } });
+      voicePending = false;
+      if (d.room) applyRoom(d.room); else { syncVoiceWithRoom(room); renderRoom(); }
+      notify('已开启语音连麦，戴耳机聊天更清楚哦', 'ok');
+    } catch (e) {
+      voicePending = false;
+      if (voiceStream) { try { voiceStream.getTracks().forEach((t) => t.stop()); } catch {} }
+      voiceStream = null; voiceOn = false;
+      const msg = (e && e.name === 'NotAllowedError') ? '需要麦克风权限才能语音连麦' : '语音连麦开启失败' + (e && e.message ? '：' + e.message : '');
+      notify(msg);
+    }
+  }
+  function unlockVoiceAudio() {
+    let ok = false;
+    for (const rec of voicePeers.values()) {
+      if (!rec.audio) continue;
+      try { const p = rec.audio.play(); if (p && p.then) p.then(() => { voiceNeedsUnlock = false; if (active && room) renderRoom(); }).catch(() => {}); else ok = true; } catch {}
+    }
+    if (ok) voiceNeedsUnlock = false;
+  }
+  window.xyGamesVoiceState = () => ({
+    on: voiceOn, pending: voicePending, stream: !!voiceStream,
+    peers: Array.from(voicePeers.entries()).map(([id, rec]) => ({ id, connection: rec.pc.connectionState, hasRemote: !!(rec.remoteStream && rec.remoteStream.getAudioTracks().length) })),
+  });
 
   /* ---------------- 操作 ---------------- */
   async function postAction(body, opts = {}) {
@@ -311,12 +513,115 @@
       enterRoom(d.room);
     } catch (e) { notify(e.message || '加入失败'); }
   }
-  async function createRoom(game) {
+  async function createRoom(game, rules) {
     try {
-      const d = await api('/api/games/rooms', { method: 'POST', body: { game } });
+      const d = await api('/api/games/rooms', { method: 'POST', body: { game, rules: rules || {} } });
+      closeRuleModal();
       stopStream();
       enterRoom(d.room);
     } catch (e) { notify(e.message || '创建失败'); }
+  }
+
+  function closeRuleModal() {
+    if (ruleModal) { try { ruleModal.remove(); } catch {} ruleModal = null; }
+    pendingRule = null;
+  }
+
+  function openRuleModal(game) {
+    const meta = GAMES.find((g) => g.id === game);
+    const defs = GAME_RULES[game] || [];
+    if (!meta || !defs.length) { createRoom(game, {}); return; }
+    closeRuleModal();
+    pendingRule = { game, values: {} };
+    defs.forEach((d) => { pendingRule.values[d.key] = d.default; });
+    ruleModal = document.createElement('div');
+    ruleModal.className = 'og-rule-overlay';
+    ruleModal.innerHTML = `
+      <div class="og-rule-card" role="dialog" aria-modal="true" aria-label="设置房间规则">
+        <div class="og-rule-head">
+          <div><p class="eyebrow">ROOM RULES</p><h3>${meta.glyph} ${esc(meta.name)} · 房间规则</h3></div>
+          <button type="button" class="og-btn og-btn-ghost og-btn-sm" data-rule-act="cancel">关闭</button>
+        </div>
+        ${defs.map((def) => `
+          <div class="og-rule-row">
+            <b>${esc(def.label)}</b>
+            <div class="og-rule-opts">
+              ${def.options.map((opt) => `<button type="button" class="og-rule-opt ${Number(opt.value) === Number(def.default) ? 'is-on' : ''}" data-rule-key="${esc(def.key)}" data-rule-value="${opt.value}">${esc(opt.label)}</button>`).join('')}
+            </div>
+          </div>`).join('')}
+        <p class="og-rule-tip">创建后所有进入房间的玩家都会按这套规则进行游戏，房间列表中也会显示规则。</p>
+        <div class="og-rule-actions">
+          <button type="button" class="og-btn og-btn-ghost" data-rule-act="cancel">取消</button>
+          <button type="button" class="og-btn og-btn-primary" data-rule-act="confirm">按这套规则创建房间</button>
+        </div>
+      </div>`;
+    document.body.appendChild(ruleModal);
+    ruleModal.addEventListener('click', (e) => {
+      if (e.target === ruleModal) { closeRuleModal(); return; }
+      const opt = e.target.closest('[data-rule-key]');
+      if (opt && pendingRule) {
+        const key = opt.dataset.ruleKey;
+        const val = Number(opt.dataset.ruleValue);
+        pendingRule.values[key] = val;
+        ruleModal.querySelectorAll('[data-rule-key="' + key + '"]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.ruleValue) === val));
+        return;
+      }
+      const act = e.target.closest('[data-rule-act]');
+      if (!act) return;
+      if (act.dataset.ruleAct === 'cancel') { closeRuleModal(); return; }
+      if (act.dataset.ruleAct === 'confirm' && pendingRule) {
+        const gameId = pendingRule.game;
+        const values = { ...pendingRule.values };
+        closeRuleModal();
+        createRoom(gameId, values);
+      }
+    });
+  }
+
+  function closeInviteModal() {
+    if (inviteModal) { try { inviteModal.remove(); } catch {} inviteModal = null; }
+  }
+  async function openInviteModal() {
+    if (!room) return;
+    const roomId = room.id;
+    closeInviteModal();
+    inviteModal = document.createElement('div');
+    inviteModal.className = 'og-rule-overlay';
+    inviteModal.innerHTML = `<div class="og-rule-card" role="dialog" aria-modal="true" aria-label="邀请好友组队">
+      <div class="og-rule-head"><div><p class="eyebrow">TEAM UP</p><h3>邀请好友加入房间 ${esc(roomId)}</h3></div><button type="button" class="og-btn og-btn-ghost og-btn-sm" data-invite-act="close">关闭</button></div>
+      <div class="og-invite-list" id="ogInviteList"><div class="og-empty">正在加载好友列表…</div></div>
+      <p class="og-rule-tip">邀请会在对方屏幕上弹出，好友点“加入房间”就能直接进到这个房间；邀请 2 分钟内有效。</p>
+    </div>`;
+    document.body.appendChild(inviteModal);
+    inviteModal.addEventListener('click', (e) => {
+      if (e.target === inviteModal) { closeInviteModal(); return; }
+      const act = e.target.closest('[data-invite-act="close"]'); if (act) { closeInviteModal(); return; }
+      const btn = e.target.closest('[data-invite-uid]');
+      if (!btn || btn.disabled) return;
+      const uid = btn.dataset.inviteUid;
+      btn.disabled = true;
+      api('/api/games/rooms/' + encodeURIComponent(roomId) + '/invite', { method: 'POST', body: { userId: uid } })
+        .then((d) => { btn.textContent = '已邀请'; notify(d.msg || '邀请已发送'); })
+        .catch((err) => { btn.disabled = false; notify(err.message || '邀请失败'); });
+    });
+    try {
+      const d = await api('/api/friends');
+      const list = d.friends || [];
+      const box = inviteModal && inviteModal.querySelector('#ogInviteList');
+      if (!box) return;
+      if (!list.length) { box.innerHTML = '<div class="og-empty">还没有好友，先去好友页加个好友吧。</div>'; return; }
+      box.innerHTML = list.map((f) => `<div class="og-invite-item">${makeAvatarHtml(f.name, f.id)}<div><b>${esc(f.name)}</b><span>${f.online ? '在线' : '离线'}</span></div><button type="button" class="og-btn og-btn-primary og-btn-sm" data-invite-uid="${esc(f.id)}">邀请</button></div>`).join('');
+    } catch (err) {
+      const box = inviteModal && inviteModal.querySelector('#ogInviteList');
+      if (box) box.innerHTML = '<div class="og-empty">' + esc(err.message || '加载好友失败') + '</div>';
+    }
+  }
+  function makeAvatarHtml(name, uid) {
+    const palette = ['#5C7A6B', '#6B7396', '#B47B63', '#8E6E8F', '#657E8C'];
+    let h = 0; const s = String(uid || name || '岛民'); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    const ch = String(name || '岛').trim().slice(0, 1) || '岛';
+    const avatar = me && me.avatarMap && uid && me.avatarMap[uid];
+    return `<span class="og-invite-av" style="background:${palette[h % palette.length]}">${avatar ? `<img src="${esc(avatar)}" alt="">` : esc(ch)}</span>`;
   }
 
   /* ---------------- 大厅 ---------------- */
@@ -332,7 +637,7 @@
       </div>`).join('');
     const list = lobbyRooms.length ? lobbyRooms.map((r) => `
       <div class="og-room-row">
-        <div><b>${esc(r.gameName)}</b><span>房间 ${esc(r.id)} · ${r.playerCount}/${r.maxPlayers} 人 · 房主 ${esc(r.hostName)}</span></div>
+        <div><b>${esc(r.gameName)}</b><span>房间 ${esc(r.id)} · ${r.playerCount}/${r.maxPlayers} 人 · 房主 ${esc(r.hostName)}${r.rulesText ? ' · ' + esc(r.rulesText) : ''}</span></div>
         <button class="og-btn og-btn-ghost og-btn-sm" data-action="join-code" data-code="${esc(r.id)}">加入</button>
       </div>`).join('') : '<div class="og-empty">还没有活跃房间，选一个游戏开一桌吧。</div>';
     root.innerHTML = `
@@ -347,7 +652,7 @@
         </div>
         <div class="og-voice-banner">
           <div class="og-voice-ico" aria-hidden="true">🎙️</div>
-          <div><b>语音厅 · 开麦聊天</b><span>像 TT 语音一样开房间、上麦聊天，8 个麦位，最多 12 人一起连麦</span></div>
+          <div><b>语音厅 · 开麦聊天</b><span>开个房间，和朋友们上麦聊天，8 个麦位，最多 12 人一起连麦</span></div>
           <button class="og-btn og-btn-primary og-btn-sm" data-action="open-voice">进入语音厅</button>
         </div>
         <div class="og-game-grid">${cards}</div>
@@ -386,16 +691,28 @@
   }
 
   function roomHeader(r) {
+    const myPlayer = me && (r.players || []).find((p) => p.id === me.id);
+    const onCount = (r.players || []).filter((p) => !p.left && p.voiceOn).length;
+    const mine = voiceOn || !!(myPlayer && myPlayer.voiceOn);
     return `
       <div class="og-room-head">
         <button class="og-btn og-btn-ghost og-btn-sm" data-action="leave">← 游戏厅</button>
         <div class="og-room-title">
           <span class="og-room-game">${glyphOf(r.game)} ${esc(r.gameName)}</span>
           <button class="og-code-chip" data-action="copy-code" title="点击复制">房间 ${esc(r.id)}</button>
+          ${r.rulesText ? `<span class="og-code-chip" title="${esc(r.rulesText)}">${esc(r.rulesText.split(' · ')[0])}</span>` : ''}
         </div>
-        <span class="og-status ${r.status === 'playing' ? 'is-playing' : r.status === 'finished' ? 'is-finished' : ''}">${r.status === 'waiting' ? '等待中' : r.status === 'playing' ? '进行中' : '已结束'}</span>
+        <div class="og-room-head-end">
+          <button class="og-voice-btn ${mine ? 'is-on' : ''}" type="button" data-action="voice-toggle" title="房间语音连麦"><span>${mine ? '🎙 语音已开' : '🎙 连麦'}</span><b>${onCount}</b></button>
+          <span class="og-status ${r.status === 'playing' ? 'is-playing' : r.status === 'finished' ? 'is-finished' : ''}">${r.status === 'waiting' ? '等待中' : r.status === 'playing' ? '进行中' : '已结束'}</span>
+        </div>
       </div>
-      ${playersStrip(r)}`;
+      ${playersStrip(r)}
+      ${(onCount > 0 || mine) ? `<div class="og-voice-bar ${voiceNeedsUnlock ? 'is-locked' : ''}">
+        <span>🎧 ${mine ? '你正在连麦' : '房间语音连麦中'} · ${onCount} 人</span>
+        ${voiceNeedsUnlock ? `<button type="button" class="og-voice-unlock" data-action="voice-unlock">🔊 点我听声音</button>` : ''}
+        <em>${mine ? '再点连麦可关闭' : '点右上角「连麦」加入语音'}</em>
+      </div>` : ''}`;
   }
 
   function waitingPanel(r) {
@@ -410,12 +727,17 @@
         <p>${esc(GAME_DESC[r.game] || '')}</p>
         <div class="og-code-big">房间号 <strong>${esc(r.id)}</strong></div>
         <p class="og-sub">${activePlayers}/${r.maxPlayers} 人 · 至少 ${r.minPlayers} 人开始</p>
+        ${r.rulesText ? `<p class="og-rule-line">房间规则：${esc(r.rulesText)}</p>` : ''}
         <div class="og-wait-actions">
           ${isHost
             ? `<button class="og-btn og-btn-primary" data-action="start" ${enough ? '' : 'disabled'}>${isFinished ? '开始新一局' : '开始游戏'}</button>`
             : `<span class="og-hint">${enough ? '等待房主 ' + esc(seatName(r, r.players.find((p) => p.id === r.hostId)?.seat ?? 0)) + ' 开始游戏…' : '还差 ' + (r.minPlayers - activePlayers) + ' 人，把房间号发给朋友吧'}</span>`}
         </div>
         ${isHost && !enough ? `<p class="og-hint">还差 ${r.minPlayers - activePlayers} 人，把房间号发给朋友吧</p>` : ''}
+        <div class="og-invite-row">
+          <button class="og-btn og-btn-ghost og-btn-sm" type="button" data-action="invite-friends">＋ 邀请好友组队</button>
+          <span class="og-hint">好友收到邀请后点一下就能进房间</span>
+        </div>
         <p class="og-tip">同房间玩家进入后会同时自动刷新，不用手动刷新页面。</p>
       </div>`;
   }
@@ -488,8 +810,9 @@
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const W = canvas.width, H = canvas.height;
+    const size = (r.rules && Number(r.rules.boardSize)) || 15;
     const pad = W * 0.075;
-    const cell = (W - pad * 2) / 14;
+    const cell = (W - pad * 2) / (size - 1);
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--goban-bg').trim() || '#F4EBD8';
     const lineCol = getComputedStyle(document.documentElement).getPropertyValue('--goban-line').trim() || '#8F7E61';
     const starCol = getComputedStyle(document.documentElement).getPropertyValue('--goban-star').trim() || '#6F614A';
@@ -497,19 +820,20 @@
     const grad = ctx.createLinearGradient(0, 0, W, H);
     grad.addColorStop(0, bg); grad.addColorStop(1, '#EADCC2');
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = lineCol; ctx.lineWidth = 1.4;
-    for (let i = 0; i < 15; i++) {
+    ctx.strokeStyle = lineCol; ctx.lineWidth = size >= 19 ? 1 : 1.4;
+    for (let i = 0; i < size; i++) {
       const pos = pad + i * cell;
       ctx.beginPath(); ctx.moveTo(pad, pos); ctx.lineTo(W - pad, pos); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(pos, pad); ctx.lineTo(pos, H - pad); ctx.stroke();
     }
     ctx.fillStyle = starCol;
-    for (const y of [3, 7, 11]) for (const x of [3, 7, 11]) {
-      ctx.beginPath(); ctx.arc(pad + x * cell, pad + y * cell, 3.6, 0, Math.PI * 2); ctx.fill();
+    const stars = size === 13 ? [3, 6, 9] : size === 19 ? [3, 9, 15] : size === 15 ? [3, 7, 11] : [];
+    for (const y of stars) for (const x of stars) {
+      ctx.beginPath(); ctx.arc(pad + x * cell, pad + y * cell, size >= 19 ? 3 : 3.6, 0, Math.PI * 2); ctx.fill();
     }
     const board = r.board || [];
-    for (let y = 0; y < 15; y++) for (let x = 0; x < 15; x++) {
-      const v = board[y * 15 + x];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const v = board[y * size + x];
       if (!v) continue;
       const cx = pad + x * cell, cy = pad + y * cell, rad = cell * 0.42;
       const g = ctx.createRadialGradient(cx - rad * 0.35, cy - rad * 0.35, rad * 0.1, cx, cy, rad * 1.05);
@@ -558,10 +882,11 @@
     if (phase === 'bid') {
       const myTurn = r.turn === mySeat;
       const highest = r.highestBid || 0;
-      const bids = [0, 1, 2, 3].map((v) => {
+      const bidMax = Number(r.bidMax) || 3;
+      const bids = Array.from({ length: bidMax + 1 }, (_, v) => {
         const dis = !myTurn || (v > 0 && v <= highest);
         const label = v === 0 ? '不叫' : v + ' 分';
-        return `<button class="og-btn ${v === 3 ? 'og-btn-primary' : 'og-btn-ghost'} og-btn-sm" data-action="dz-bid" data-bid="${v}" ${dis ? 'disabled' : ''}>${label}</button>`;
+        return `<button class="og-btn ${v === bidMax ? 'og-btn-primary' : 'og-btn-ghost'} og-btn-sm" data-action="dz-bid" data-bid="${v}" ${dis ? 'disabled' : ''}>${label}</button>`;
       }).join('');
       const bidLine = [0, 1, 2].map((s) => {
         const b = r.bids && r.bids[s];
@@ -798,14 +1123,15 @@
         canvas.addEventListener('click', (e) => {
           if (!room || room.status !== 'playing' || room.turn !== room.mySeat) return;
           const rect = canvas.getBoundingClientRect();
-          const W = canvas.width, pad = W * 0.075, cell = (W - pad * 2) / 14;
+          const size = (room.rules && Number(room.rules.boardSize)) || 15;
+          const W = canvas.width, pad = W * 0.075, cell = (W - pad * 2) / (size - 1);
           const x = ((e.clientX - rect.left) / rect.width * W - pad) / cell;
           const y = ((e.clientY - rect.top) / rect.height * W - pad) / cell;
-          const c = Math.round(x), r = Math.round(y);
-          if (c < 0 || c > 14 || r < 0 || r > 14) return;
-          const dist = Math.hypot(x - c, y - r);
+          const c = Math.round(x), r2 = Math.round(y);
+          if (c < 0 || c > size - 1 || r2 < 0 || r2 > size - 1) return;
+          const dist = Math.hypot(x - c, y - r2);
           if (dist > 0.48) return;
-          postAction({ action: 'move', x: c, y: r });
+          postAction({ action: 'move', x: c, y: r2 });
         });
       }
     } else if (room.game === 'draw') {
@@ -845,7 +1171,8 @@
     if (!btn) return;
     const action = btn.dataset.action;
     if (action === 'refresh') { loadLobby(); return; }
-    if (action === 'create') { createRoom(btn.dataset.game); return; }
+    if (action === 'invite-friends') { openInviteModal(); return; }
+    if (action === 'create') { openRuleModal(btn.dataset.game); return; }
     if (action === 'join-code') {
       const code = btn.dataset.code || (document.getElementById('ogJoinCode') && document.getElementById('ogJoinCode').value);
       joinRoom(code);
@@ -862,6 +1189,11 @@
       return;
     }
     if (action === 'open-voice') { if (typeof window.LHSetView === 'function') window.LHSetView('voice'); return; }
+    if (action === 'voice-toggle') {
+      if (voiceOn || voicePending) stopGameVoice(true); else startGameVoice();
+      return;
+    }
+    if (action === 'voice-unlock') { unlockVoiceAudio(); return; }
     if (action === 'start') { startGame(); return; }
     if (action === 'gomoku-rematch') { postAction({ action: 'rematch' }); return; }
     if (action === 'gomoku-resign') {

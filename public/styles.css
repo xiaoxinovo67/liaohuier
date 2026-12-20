@@ -821,3 +821,93 @@ textarea.input{height:auto;padding:10px 14px;resize:vertical}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 }
+
+/* 漂流瓶 2.0 */
+.bottle-mood-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 2px 2px}
+.bottle-mood-row>span{font-size:10.5px;color:var(--ink-3);margin-right:2px}
+.mood-chip{height:26px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink-2);font-size:11px;font-weight:600;transition:background-color .16s,border-color .16s,color .16s}
+.mood-chip.is-on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.bottle-throw-actions{display:flex;align-items:center;gap:8px}
+.bottle-throw-actions select{height:34px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink-2);font-size:11.5px}
+.bottle-mood-filter{display:flex;flex-wrap:wrap;gap:6px}
+.bottle-mood-badge{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:10.5px;font-weight:700;flex:none}
+.bottle-mood-badge[data-mood="开心"]{background:#fff3cf;color:#9a6b12}
+.bottle-mood-badge[data-mood="难过"]{background:#e7edf7;color:#4e678f}
+.bottle-mood-badge[data-mood="失眠"]{background:#ece8f6;color:#655a94}
+.bottle-mood-badge[data-mood="想聊天"]{background:#e2f4ec;color:#2c7a61}
+.bottle-mood-badge[data-mood="求祝福"]{background:#fde8e1;color:#a45a3e}
+.bottle-card[data-mood="开心"]{background:linear-gradient(160deg,#fff8e3,var(--panel-2) 58%)}
+.bottle-card[data-mood="难过"]{background:linear-gradient(160deg,#edf2fa,var(--panel-2) 58%)}
+.bottle-card[data-mood="失眠"]{background:linear-gradient(160deg,#f0ecf9,var(--panel-2) 58%)}
+.bottle-card[data-mood="想聊天"]{background:linear-gradient(160deg,#e9f7f0,var(--panel-2) 58%)}
+.bottle-card[data-mood="求祝福"]{background:linear-gradient(160deg,#fdf0e9,var(--panel-2) 58%)}
+.bottle-meta{gap:8px;flex-wrap:wrap}
+.bottle-meta-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bottle-like-btn{height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink-2);font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:4px;transition:background-color .16s,border-color .16s,color .16s,transform .12s}
+.bottle-like-btn:hover{border-color:var(--accent)}
+.bottle-like-btn:active{transform:scale(.96)}
+.bottle-like-btn.is-liked{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.bottle-like-btn:disabled{opacity:.55;cursor:default}
+.bottle-expire{font-size:10.5px;color:var(--ink-3)}
+.bottle-plaza-section{display:flex;flex-direction:column;gap:10px}
+.bottle-plaza{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.plaza-card{position:relative;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px;display:flex;flex-direction:column;gap:7px;transition:border-color .16s,transform .15s var(--ease);min-height:132px}
+.plaza-card:hover{border-color:var(--accent);transform:translateY(-1px)}
+.plaza-card[data-mood="开心"]{background:linear-gradient(155deg,#fff8e3,var(--panel) 62%)}
+.plaza-card[data-mood="难过"]{background:linear-gradient(155deg,#edf2fa,var(--panel) 62%)}
+.plaza-card[data-mood="失眠"]{background:linear-gradient(155deg,#f0ecf9,var(--panel) 62%)}
+.plaza-card[data-mood="想聊天"]{background:linear-gradient(155deg,#e9f7f0,var(--panel) 62%)}
+.plaza-card[data-mood="求祝福"]{background:linear-gradient(155deg,#fdf0e9,var(--panel) 62%)}
+.plaza-card .plaza-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10.5px;color:var(--ink-3)}
+.plaza-card .plaza-text{font-family:var(--font-serif);font-size:13.5px;line-height:1.65;color:var(--ink);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.plaza-card .plaza-foot{margin-top:auto;display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink-3)}
+.bottle-throw-foot{gap:8px;flex-wrap:wrap}
+@media(max-width:720px){
+  .bottle-throw-actions{width:100%;justify-content:space-between}
+  .bottle-throw-actions select{flex:1;min-width:0}
+  .bottle-mood-row{gap:5px}
+  .mood-chip{height:30px;padding:0 11px;font-size:12px}
+  .bottle-plaza{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+}
+
+/* 好友私聊与组队邀请 */
+.dm-conv-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.dm-conv-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.dm-conv-item{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:var(--panel-2);border:1px solid var(--line-2);border-radius:12px;padding:9px 10px;transition:border-color .16s,background-color .16s}
+.dm-conv-item:hover{border-color:var(--accent)}
+.dm-conv-main{min-width:0;flex:1}
+.dm-conv-main b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm-conv-main span{display:block;font-size:10.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.dm-conv-item .dm-unread{flex:none;min-width:18px;height:18px;border-radius:9px;background:var(--danger,#d9534f);color:#fff;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}
+.friend-actions{display:flex;align-items:center;gap:5px;flex:none}
+.friend-act{height:28px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink-2);font-size:10.5px;font-weight:600;white-space:nowrap}
+.friend-act:hover{border-color:var(--accent);color:var(--accent)}
+.friend-act.is-primary{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.dm-overlay{position:fixed;inset:0;z-index:135;display:flex;align-items:stretch;justify-content:flex-end;background:rgba(22,32,26,.32);backdrop-filter:blur(3px)}
+.dm-overlay[hidden]{display:none}
+.dm-card{width:min(390px,100%);height:100%;background:var(--panel,#fff);border-left:1px solid var(--line);box-shadow:-18px 0 50px rgba(20,35,25,.2);display:flex;flex-direction:column;overflow:hidden}
+.dm-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 15px;border-bottom:1px solid var(--line-2)}
+.dm-peer{display:flex;align-items:center;gap:9px;min-width:0}
+.dm-peer-avatar{flex:none;display:inline-flex}
+.dm-peer b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm-peer span:not(.dm-peer-avatar){font-size:10.5px;color:var(--ink-3)}
+.dm-close{width:32px;height:32px;border-radius:10px;font-size:20px;line-height:1;color:var(--ink-2);flex:none}
+.dm-close:hover{background:var(--chip)}
+.dm-messages{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:9px;background:linear-gradient(180deg,var(--accent-soft),transparent 160px)}
+.dm-empty{margin:auto;text-align:center;font-size:12px;color:var(--ink-3);padding:24px}
+.dm-msg{max-width:82%;display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.dm-msg.is-me{align-self:flex-end;align-items:flex-end}
+.dm-msg-bubble{padding:9px 12px;border-radius:14px 14px 14px 5px;background:var(--panel);border:1px solid var(--line-2);font-size:13.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;color:var(--ink)}
+.dm-msg.is-me .dm-msg-bubble{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);border-radius:14px 14px 5px 14px}
+.dm-msg time{font-size:9.5px;color:var(--ink-3)}
+.dm-form{display:flex;align-items:center;gap:8px;padding:11px 12px calc(11px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line-2);background:var(--panel)}
+.dm-form input{flex:1;min-width:0;height:40px;padding:0 13px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);font-size:13.5px;color:var(--ink)}
+.dm-form input:focus{outline:none;border-color:var(--accent)}
+.dm-form button{height:40px;padding:0 16px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-size:12.5px;font-weight:700;flex:none}
+@media(max-width:720px){
+  .dm-overlay{align-items:flex-end;justify-content:center}
+  .dm-card{width:100%;height:min(86vh,760px);border-left:0;border-radius:22px 22px 0 0;border-top:1px solid var(--line)}
+  .dm-conv-list{grid-template-columns:1fr}
+  .friend-item{flex-wrap:wrap}
+  .friend-actions{order:3;width:100%;justify-content:flex-end;padding-top:2px}
+}

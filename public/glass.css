@@ -177,9 +177,11 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 .voice-play svg{width:11px; height:11px; margin-left:2px}
 .voice-play.is-playing svg{margin-left:0}
 .wave{display:flex; align-items:center; gap:2.5px; height:24px; flex:1}
-.wave i{display:block; width:2.5px; border-radius:2px; background:linear-gradient(180deg,#56AEFF,#1F82EE); opacity:.9}
+.wave i{display:block; width:2.5px; border-radius:2px; background:linear-gradient(180deg,#56AEFF,#1F82EE); opacity:.5; transition:opacity .12s ease,transform .12s ease}
+.wave i.is-on{opacity:1; transform:scaleY(1.16)}
 [data-theme="peach"] .wave i{background:linear-gradient(180deg,#FF9CBD,#EC5B92)}
 .msg.self .wave i{background:linear-gradient(180deg,#fff,rgba(255,255,255,.65))}
+.msg.self .wave i.is-on{opacity:1; background:#fff}
 .voice-dur{font-size:11px; font-weight:600; color:#3B6088; letter-spacing:.02em; white-space:nowrap}
 .msg.self .voice-dur{color:rgba(255,255,255,.95)}
 
