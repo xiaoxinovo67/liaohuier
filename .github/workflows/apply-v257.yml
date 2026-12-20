@@ -1,0 +1,24 @@
+name: Apply v2.5.7 performance bundle
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v257.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify bundle
+        run: |
+          curl -fsSL "https://aka.doubaocdn.com/s/McZe4zJepA" -o /tmp/site.tgz
+          echo "b43257f78e1df58bdadae51a98da1e79675c65293f138575ecfe10cd2f75e8bc  /tmp/site.tgz" | sha256sum -c -
+          tar -xzf /tmp/site.tgz -C .
+      - name: Commit synced source
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add server.js package.json public/index.html public/app.js public/glass.css
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v2.5.7 (mobile performance: remove backdrop blur, lazy-load liquid dock assets)" && git push; fi
