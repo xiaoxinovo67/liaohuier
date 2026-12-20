@@ -40,7 +40,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '2.5.9';
+const VERSION = '2.6.0';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -933,7 +933,7 @@ function onlineList() {
     if (!c.conns.size) continue;
     const u = db.users.find((x) => x.id === userId);
     if (!u || u.ban) continue;
-    out.push({ id: u.id, name: u.nickname || u.username, avatar: u.avatar || '', role: u.role || 'user' });
+    out.push({ id: u.id, name: u.nickname || u.username, avatar: u.avatar || '' });
   }
   return out;
 }
@@ -1558,9 +1558,11 @@ function aiPacketMarkdown({ days = 7, type = 'all' } = {}) {
   lines.push('');
   lines.push('## 待审内容（共 ' + items.length + ' 条）');
   for (const it of items) {
-    const safe = it.content.replace(/[<>]/g, ' ');
+    const escapePromptMarkup = (v) => String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const safe = escapePromptMarkup(it.content);
     const meta = [it.targetType === 'bottle' ? '漂流瓶' : '聊天', it.author + (it.username ? ' @' + it.username : ''), it.roomName, new Date(it.ts).toISOString()].join(' | ');
-    lines.push('<item id="' + it.id + '" meta="' + meta.replace(/"/g, '&quot;') + '">' + safe + '</item>');
+    lines.push('<item id="' + escapePromptMarkup(it.id) + '" meta="' + escapePromptMarkup(meta) + '">' + safe + '</item>');
   }
   return { markdown: lines.join('\n'), count: items.length, generatedAt: Date.now() };
 }
@@ -1721,7 +1723,7 @@ async function handleApi(req, res, url) {
     const hdr = String(req.headers['x-ai-review-token'] || '');
     const auth = String(req.headers.authorization || '');
     const bearer = /^Bearer\s+(.+)$/i.exec(auth);
-    const token = hdr || (bearer ? bearer[1].trim() : '') || url.searchParams.get('token') || '';
+    const token = hdr || (bearer ? bearer[1].trim() : '') || '';
     if (!aiCheckWatchToken(token)) return sendJson(res, 401, { ok: false, code: 'AI_TOKEN', msg: 'AI 审查令牌无效，请让管理员在后台「AI 审查」里生成' });
     const days = aiNormalizeScope(url.searchParams.get('days') || '7');
     const type = ['all', 'messages', 'bottles'].includes(url.searchParams.get('type') || '') ? url.searchParams.get('type') : 'all';
@@ -1921,6 +1923,8 @@ async function handleApi(req, res, url) {
     if (!vr.ok) return fail('BAD_TOTP', '验证码不对，请确认手机时间准确后重新输入');
     totpSetupChallenges.delete(token);
     user.totp = { enabled: true, secret: ch.secret, enabledAt: Date.now(), lastStep: vr.step };
+    // 绑定两步验证时作废该账号此前所有登录态，避免旧会话残留
+    revokeUserSessions(user.id, null, 'kicked', { reason: '管理员已绑定两步验证，请重新登录' });
     const now = Date.now();
     user.lastLoginAt = now;
     user.lastSeenAt = now;
@@ -2324,11 +2328,13 @@ async function handleApi(req, res, url) {
     const self = u.id === a.user.id;
     const outgoing = db.friendRequests.some((r) => r.status === 'pending' && r.fromId === a.user.id && r.toId === u.id);
     const incoming = db.friendRequests.some((r) => r.status === 'pending' && r.fromId === u.id && r.toId === a.user.id);
-    return sendJson(res, 200, { ok: true, profile: {
-      id: u.id, name: u.nickname || u.username, avatar: u.avatar || '', role: u.role || 'user',
+    const profile = {
+      id: u.id, name: u.nickname || u.username, avatar: u.avatar || '',
       createdAt: u.createdAt || 0, online: isUserOnline(u.id), self,
       friend: self ? false : areFriends(a.user.id, u.id), outgoing, incoming,
-    } });
+    };
+    if (self || hasAdminPower(a)) profile.role = u.role || 'user';
+    return sendJson(res, 200, { ok: true, profile });
   }
   if (m === 'GET' && p === '/api/friends') {
     const a = requireAuth(req, res, url);
@@ -2482,6 +2488,7 @@ async function handleApi(req, res, url) {
       const nickname = oneLine(clean(b.nickname || uv.username, MAX_NAME)).slice(0, MAX_NAME) || uv.username;
       const pv = validatePassword(b.password, { username: uv.username, nickname });
       if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
+      if (b.role === 'admin' && pv.password.length < 12) return sendJson(res, 400, { ok: false, msg: '管理员密码至少 12 位，建议混合大小写字母、数字和符号' });
       if (b.role === 'admin' && !requireAdminSudo(a, res)) return;
       const newPassHash = await hashPasswordAsync(pv.password);
       const user = makeUser({ username: uv.username, nickname, passHash: newPassHash, role: b.role === 'admin' ? 'admin' : 'user' });
@@ -2591,6 +2598,7 @@ async function handleApi(req, res, url) {
         if (!requireAdminSudo(a, res)) return;
         const pv = validatePassword(b.newPassword, { username: target.username, nickname: target.nickname });
         if (pv.error) return sendJson(res, 400, { ok: false, msg: pv.error });
+        if (target.role === 'admin' && pv.password.length < 12) return sendJson(res, 400, { ok: false, msg: '管理员密码至少 12 位，建议混合大小写字母、数字和符号' });
         target.passHash = await hashPasswordAsync(pv.password);
         revokeUserSessions(target.id);
         addAudit(admin, 'user.reset_password', 'user', target.id, target.nickname, '重置密码并强制下线');
