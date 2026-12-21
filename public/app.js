@@ -137,12 +137,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.0.0';
+      l.href = 'liquid-dock.css?v=3.1.0';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.0.0';
+    s.src = 'liquid-dock.js?v=3.1.0';
     s.async = true;
     s.dataset.liquidDock = '1';
     s.addEventListener('load', () => {
@@ -231,6 +231,11 @@
     mediaBusy: false,
     voiceMode: false,
     recording: null,
+    notifications: [],
+    notifyUnread: 0,
+    bottleDraft: null,
+    bottleRecorder: null,
+    quiet: store.get('xy_quiet', '0') === '1',
   };
 
   async function api(path, opts = {}) {
@@ -277,6 +282,7 @@
   /* ================= 轻提示 ================= */
   let lastToastAt = 0, lastToastText = '';
   function toast(text, kind = '') {
+    if (state.quiet) return;
     const now = Date.now();
     if (text === lastToastText && now - lastToastAt < 700) return;
     lastToastAt = now; lastToastText = text;
@@ -291,7 +297,7 @@
   }
 
   /* ================= 弹层 ================= */
-  const modals = ['#modalProfile', '#modalUser', '#modalRoom', '#modalSearch', '#modalConfirm', '#modalMusic', '#modalViewer'].map((s) => $(s));
+  const modals = ['#modalProfile', '#modalUser', '#modalRoom', '#modalSearch', '#modalConfirm', '#modalMusic', '#modalViewer', '#modalNotify'].map((s) => $(s));
   function openModal(m, focusSel) {
     if (confirmPending && m && m.id !== 'modalConfirm') settleConfirm(false);
     for (const x of modals) if (x !== m) x.hidden = true;
@@ -347,6 +353,32 @@
   }
   // 给游戏厅等模块复用应用内确认弹窗，避免安卓 WebView 弹出 file:// 原生框
   window.LHAskConfirm = askConfirm;
+
+  // 应用内密码输入弹窗（房间密码）：同样避免 Android WebView 的原生 file:// 输入框
+  window.LHPromptPassword = function (opts) {
+    opts = opts || {};
+    return new Promise((resolve) => {
+      const overlay = document.createElement('div');
+      overlay.className = 'xy-prompt-overlay';
+      overlay.innerHTML = '<div class="xy-prompt-card" role="dialog" aria-modal="true" aria-label="' + String(opts.title || '输入房间密码').replace(/"/g, '&quot;') + '">'
+        + '<h3>' + String(opts.title || '输入房间密码').replace(/</g, '&lt;') + '</h3>'
+        + '<p>' + String(opts.desc || '这个房间需要密码才能进入').replace(/</g, '&lt;') + '</p>'
+        + '<input class="input" type="password" maxlength="12" autocomplete="off" placeholder="' + String(opts.placeholder || '输入房间密码').replace(/"/g, '&quot;') + '" aria-label="房间密码">'
+        + '<div class="xy-prompt-actions"><button type="button" class="btn btn-ghost" data-p-cancel>取消</button><button type="button" class="btn btn-primary" data-p-ok>确认进入</button></div>'
+        + '</div>';
+      document.body.appendChild(overlay);
+      const input = overlay.querySelector('input');
+      const done = (val) => { try { overlay.remove(); } catch {} resolve(val); };
+      overlay.querySelector('[data-p-cancel]').addEventListener('click', () => done(null));
+      overlay.querySelector('[data-p-ok]').addEventListener('click', () => done(input.value.trim()));
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) done(null); });
+      overlay.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); done(null); }
+        else if (e.key === 'Enter') { e.preventDefault(); done(input.value.trim()); }
+      });
+      setTimeout(() => { try { input.focus(); } catch {} }, 40);
+    });
+  };
 
   document.addEventListener('click', (e) => {
     const closer = e.target.closest('[data-close]');
@@ -519,6 +551,7 @@
     loadFriends(true).catch(() => {});
     loadMineBottles(true).catch(() => {});
     loadConversations(true).catch(() => {});
+    loadNotifications(true);
     checkPendingGameInvites();
   }
 
@@ -644,6 +677,7 @@
           if (d.theme) state.me.theme = d.theme;
           if (d.frame) state.me.frame = d.frame;
           if (d.bubble) state.me.bubble = d.bubble;
+          if (typeof d.wallpaper === 'string') state.me.wallpaper = d.wallpaper;
         }
         if (typeof window.xyApplyDress === 'function') { try { window.xyApplyDress(d); } catch {} }
         renderMe();
@@ -667,6 +701,23 @@
     es.addEventListener('room', (e) => { try { const d = JSON.parse(e.data); if (d.room && !state.rooms.some((r) => r.id === d.room.id)) { state.rooms.push(d.room); renderRooms(); } } catch {} });
     es.addEventListener('message', (e) => { try { const d = JSON.parse(e.data); onIncomingMessage(d.roomId, d.message); } catch {} });
     es.addEventListener('message:delete', (e) => { try { const d = JSON.parse(e.data); onMessageDeleted(d.roomId, d.id); } catch {} });
+    es.addEventListener('message:reaction', (e) => { try { const d = JSON.parse(e.data); if (d && d.messageId) applyReactionUpdate(d.messageId, d.reactions); } catch {} });
+    es.addEventListener('notify:new', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        if (d && d.notification) {
+          const n = d.notification;
+          if (!state.notifications.some((x) => x.id === n.id)) state.notifications.unshift(n);
+          state.notifyUnread = Number.isFinite(d.unread) ? d.unread : (state.notifyUnread + 1);
+          renderNotifyBadges();
+          if (!$('#modalNotify').hidden) renderNotifications();
+          toast(n.title + (n.body ? ' · ' + n.body : ''));
+        }
+      } catch {}
+    });
+    es.addEventListener('notify:read', (e) => {
+      try { const d = JSON.parse(e.data); if (d && Number.isFinite(d.unread)) { state.notifyUnread = d.unread; renderNotifyBadges(); } } catch {}
+    });
     es.addEventListener('messages:bulk-delete', (e) => { try { const d = JSON.parse(e.data); onMessagesBulkDeleted(d.ids || [], d.roomId || null); } catch {} });
     es.addEventListener('typing', (e) => { try { onTyping(JSON.parse(e.data)); } catch {} });
     es.addEventListener('bottle:update', () => { loadMineBottles(true).catch(() => {}); if (state.view === 'bottles') loadPlaza(true).catch(() => {}); });
@@ -707,7 +758,7 @@
       applyDressFromUser();
       renderMe(); applySettings(); renderRooms(); renderMembers(); repaintAvatars();
       if (state.currentRoomId) { const msgs = await api('/api/rooms/' + encodeURIComponent(state.currentRoomId) + '/messages?limit=300'); if (state.view === 'chat') { state.messages = msgs.messages || []; renderMessages(); } }
-      loadFriends(true).catch(() => {}); loadMineBottles(true).catch(() => {}); loadConversations(true).catch(() => {}); checkPendingGameInvites();
+      loadFriends(true).catch(() => {}); loadMineBottles(true).catch(() => {}); loadConversations(true).catch(() => {}); loadNotifications(true); checkPendingGameInvites();
     } catch {}
   }
 
@@ -717,11 +768,22 @@
     document.documentElement.dataset.bubble = b;
     store.set(BUBBLE_KEY, b);
   }
+  function applyWallpaper(url) {
+    const u = typeof url === 'string' ? url : '';
+    if (u) {
+      document.documentElement.dataset.wall = '1';
+      document.documentElement.style.setProperty('--custom-wall', 'url("' + apiUrl(u).replace(/"/g, '') + '")');
+    } else {
+      document.documentElement.dataset.wall = '';
+      document.documentElement.style.removeProperty('--custom-wall');
+    }
+  }
   function applyDressFromUser() {
     if (!state.me) return;
     applyTheme(state.me.theme || store.get(THEME_KEY, 'mist'));
     document.documentElement.dataset.frame = state.me.frame || 'none';
     applyBubble(state.me.bubble || store.get(BUBBLE_KEY, 'classic'));
+    applyWallpaper(state.me.wallpaper || '');
   }
   function syncThemeToServer(theme) {
     if (!state.me || typeof api !== 'function') return;
@@ -734,6 +796,7 @@
     if (d.theme && THEME_COLORS[d.theme]) { applyTheme(d.theme); state.me.theme = d.theme; }
     if (d.frame) { state.me.frame = d.frame; document.documentElement.dataset.frame = d.frame; repaintAvatars(); renderMembers(); }
     if (d.bubble) { applyBubble(d.bubble); state.me.bubble = d.bubble; }
+    if (typeof d.wallpaper === 'string') { state.me.wallpaper = d.wallpaper; applyWallpaper(d.wallpaper); }
   };
   applyBubble(store.get(BUBBLE_KEY, 'classic'));
 
@@ -1136,7 +1199,7 @@
     else if (b.dataset.view === 'listen') setView('listen');
     else if (b.dataset.view === 'points') setView('points');
     else if (b.dataset.view === 'dress') setView('dress');
-    else showFriends();
+    else if (b.dataset.view === 'friends') showFriends();
   }));
   const mobileTabsEl = $('#mobileTabs');
   let suppressMobileTabClick = false;
@@ -1281,8 +1344,52 @@
       acts.appendChild(db);
     }
     body.appendChild(acts);
+    if (!m._pending) body.appendChild(buildReactionsEl(m));
     row.appendChild(body);
     return row;
+  }
+  const REACTION_EMOJIS = ['👍', '😂', '❤️', '🔥', '😮', '🎉'];
+  function buildReactionsEl(m) {
+    const wrap = el('div', 'msg-reactions');
+    wrap.dataset.reactionsFor = m.id;
+    renderReactionsInto(wrap, m);
+    return wrap;
+  }
+  function renderReactionsInto(wrap, m) {
+    if (!wrap || !m) return;
+    const data = (m.reactions && typeof m.reactions === 'object') ? m.reactions : {};
+    const myId = state.me && state.me.id;
+    const frag = document.createDocumentFragment();
+    REACTION_EMOJIS.forEach((em) => {
+      const users = Array.isArray(data[em]) ? data[em] : [];
+      if (!users.length) return;
+      const b = el('button', 'react-chip' + (users.includes(myId) ? ' is-mine' : ''));
+      b.type = 'button'; b.dataset.reactEmoji = em; b.title = users.length + ' 人回应';
+      b.appendChild(document.createTextNode(em));
+      if (users.length > 1) b.appendChild(el('span', '', String(users.length)));
+      frag.appendChild(b);
+    });
+    const add = el('button', 'react-add'); add.type = 'button'; add.setAttribute('aria-label', '添加表情回应'); add.title = '表情回应';
+    add.appendChild(icon('i-smile'));
+    frag.appendChild(add);
+    wrap.replaceChildren(frag);
+  }
+  function applyReactionUpdate(messageId, reactions) {
+    const m = state.messages.find((x) => x.id === messageId);
+    if (!m) return;
+    m.reactions = reactions && typeof reactions === 'object' ? reactions : {};
+    const wrap = state.msgEls.get(messageId) && state.msgEls.get(messageId).querySelector('.msg-reactions');
+    if (wrap) renderReactionsInto(wrap, m);
+  }
+  function toggleReactionPicker(addBtn) {
+    const wrap = addBtn.closest('.msg-reactions'); if (!wrap) return;
+    const old = wrap.querySelector('.react-picker');
+    if (old) { old.remove(); return; }
+    const picker = el('div', 'react-picker');
+    REACTION_EMOJIS.forEach((em) => {
+      const b = el('button', 'react-pick-item', em); b.type = 'button'; b.dataset.reactEmoji = em; picker.appendChild(b);
+    });
+    wrap.appendChild(picker);
   }
   function appendMessageDom(m, prevTs) {
     if (state.msgEls.has(m.id)) return;
@@ -1354,6 +1461,20 @@
   msgList.addEventListener('click', async (e) => {
     const avatarHit = e.target.closest('.avatar[data-avatar-user]');
     if (avatarHit) { openUserProfile(avatarHit.dataset.avatarUser, avatarHit.dataset.avatarName || ''); return; }
+    const reactHit = e.target.closest('.react-chip, .react-pick-item');
+    if (reactHit) {
+      const wrap = reactHit.closest('.msg-reactions'); const msgRow = reactHit.closest('.msg');
+      if (!wrap || !msgRow) return;
+      const mid = wrap.dataset.reactionsFor || msgRow.dataset.id;
+      const emoji = reactHit.dataset.reactEmoji;
+      try {
+        const d = await api('/api/messages/' + encodeURIComponent(mid) + '/react', { method: 'POST', body: { emoji } });
+        applyReactionUpdate(mid, d.reactions || {});
+      } catch (err) { toast(err.message || '回应失败', 'warn'); }
+      return;
+    }
+    const reactAdd = e.target.closest('.react-add');
+    if (reactAdd) { toggleReactionPicker(reactAdd); return; }
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
     const row = btn.closest('.msg'); if (!row) return;
@@ -1852,21 +1973,42 @@
     }
     const frag = document.createDocumentFragment();
     state.plazaBottles.forEach((b) => {
-      const card = el('button', 'plaza-card'); card.type = 'button'; card.dataset.plazaId = b.id; card.dataset.mood = b.mood || '日常';
+      const card = el('div', 'plaza-card'); card.tabIndex = 0; card.setAttribute('role', 'button'); card.dataset.plazaId = b.id; card.dataset.mood = b.mood || '日常';
       const top = el('div', 'plaza-top');
       top.appendChild(el('span', 'bottle-mood-badge', b.mood || '日常'));
       top.appendChild(el('span', '', b.mine ? '我的瓶子' : b.author.name));
       const text = el('div', 'plaza-text', b.text);
+      card.append(top);
+      if (b.media && b.media.url) card.appendChild(buildBottleMediaEl(b, true));
+      card.appendChild(text);
       const foot = el('div', 'plaza-foot');
       foot.appendChild(el('span', '', (b.replyCount || 0) + ' 回复 · ' + (b.likedCount || 0) + ' 共鸣'));
       foot.appendChild(el('span', '', fmtTime(b.ts)));
-      card.append(top, text, foot);
+      card.appendChild(foot);
       frag.appendChild(card);
     });
     box.replaceChildren(frag);
   }
   $('#btnRefreshPlaza') && $('#btnRefreshPlaza').addEventListener('click', () => loadPlaza(false));
+  function buildBottleMediaEl(b, compact) {
+    const media = b && b.media;
+    if (!media || !media.url) return document.createDocumentFragment();
+    if (b.kind === 'image' || media.kind === 'image') {
+      const wrap = el('div', 'bottle-media bottle-media-img' + (compact ? ' is-compact' : ''));
+      const img = el('img'); img.loading = 'lazy'; img.decoding = 'async'; img.alt = '漂流瓶图片'; img.src = mediaSrc(media);
+      img.addEventListener('error', () => { wrap.classList.add('is-missing'); wrap.textContent = '图片已过期或未缓存'; }, { once: true });
+      wrap.appendChild(img);
+      return wrap;
+    }
+    const wrap = el('div', 'bottle-media bottle-media-audio' + (compact ? ' is-compact' : ''));
+    const label = el('span', 'bottle-audio-tag', '🎙 语音瓶' + (media.duration ? ' · ' + Math.max(1, Math.round(media.duration)) + '″' : ''));
+    const audio = el('audio'); audio.controls = true; audio.preload = 'metadata'; audio.src = mediaSrc(media);
+    audio.addEventListener('error', () => { wrap.classList.add('is-missing'); wrap.textContent = '语音已过期或未缓存'; }, { once: true });
+    wrap.append(label, audio);
+    return wrap;
+  }
   $('#bottlePlaza') && $('#bottlePlaza').addEventListener('click', (e) => {
+    if (e.target.closest('audio,video')) return;
     const card = e.target.closest('[data-plaza-id]'); if (!card) return;
     const b = state.plazaBottles.find((x) => x.id === card.dataset.plazaId); if (!b) return;
     state.currentBottle = b;
@@ -1951,15 +2093,105 @@
     }
   });
   $('#bottleInput').addEventListener('input', (e) => { $('#bottleCount').textContent = e.target.value.length + ' / 300'; });
+  function clearBottleDraft() {
+    if (state.bottleRecorder && state.bottleRecorder.state === 'recording') { try { state.bottleRecorder.stop(); } catch {} }
+    state.bottleRecorder = null;
+    if (state.bottleDraft && state.bottleDraft.preview && String(state.bottleDraft.preview).startsWith('blob:')) { try { URL.revokeObjectURL(state.bottleDraft.preview); } catch {} }
+    state.bottleDraft = null;
+    renderBottleDraft();
+  }
+  function renderBottleDraft() {
+    const box = $('#bottleMediaPrev'); if (!box) return;
+    const d = state.bottleDraft;
+    const ab = $('#btnBottleAudio'); if (ab) { ab.classList.toggle('is-on', !!(state.bottleRecorder && state.bottleRecorder.state === 'recording')); ab.textContent = (state.bottleRecorder && state.bottleRecorder.state === 'recording') ? '⏹ 点这里停止录音' : '🎙 录段语音'; }
+    if (!d) { box.hidden = true; box.replaceChildren(); return; }
+    box.hidden = false;
+    const frag = document.createDocumentFragment();
+    if (d.kind === 'image') {
+      const img = el('img'); img.alt = '待上传图片'; img.src = d.preview || d.url || ''; frag.appendChild(img);
+      frag.appendChild(el('span', 'bottle-draft-info', '图片已准备好，扔出去后别人就能看到'));
+    } else {
+      const ic = el('span', 'bottle-draft-mic', '🎙'); frag.appendChild(ic);
+      frag.appendChild(el('span', 'bottle-draft-info', '语音 ' + Math.max(1, Math.round(d.duration || 1)) + '″ 已准备好'));
+      const audio = el('audio'); audio.controls = true; audio.src = d.preview || d.url || ''; frag.appendChild(audio);
+    }
+    const rm = el('button', 'bottle-draft-remove', '移除'); rm.type = 'button'; rm.addEventListener('click', clearBottleDraft); frag.appendChild(rm);
+    box.replaceChildren(frag);
+  }
+  function compressBottleImage(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(); const u = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(u);
+        const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        if (!w || !h) { reject(new Error('图片读取失败，换一张试试')); return; }
+        const maxSide = 1440; const scale = Math.min(1, maxSide / Math.max(w, h));
+        const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas'); canvas.width = cw; canvas.height = ch;
+        const ctx = canvas.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cw, ch); ctx.drawImage(img, 0, 0, cw, ch);
+        canvas.toBlob((blob) => blob ? resolve({ blob, width: cw, height: ch }) : reject(new Error('图片处理失败，换一张试试')), 'image/jpeg', 0.84);
+      };
+      img.onerror = () => { URL.revokeObjectURL(u); reject(new Error('图片读取失败，换一张试试')); };
+      img.src = u;
+    });
+  }
+  $('#btnBottleImage') && $('#btnBottleImage').addEventListener('click', () => { const inp = $('#bottleImageInput'); if (inp) inp.click(); });
+  $('#bottleImageInput') && $('#bottleImageInput').addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      toast('图片处理中…');
+      const { blob, width, height } = await compressBottleImage(f);
+      const up = await uploadMediaBlob(blob, 'image/jpeg');
+      clearBottleDraft();
+      state.bottleDraft = { kind: 'image', mediaId: up.mediaId, url: up.url, preview: URL.createObjectURL(blob), width, height };
+      renderBottleDraft();
+      toast('图片准备好了，可以扔进海里');
+    } catch (err) { toast(err.message || '图片上传失败', 'warn'); }
+  });
+  $('#btnBottleAudio') && $('#btnBottleAudio').addEventListener('click', async () => {
+    if (state.bottleRecorder && state.bottleRecorder.state === 'recording') { try { state.bottleRecorder.stop(); } catch {} return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') { toast('当前设备不支持录音，可以用文字漂流瓶', 'warn'); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks = []; const started = Date.now();
+      let mime = '';
+      try { mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : ''); } catch {}
+      const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      state.bottleRecorder = rec;
+      const autoStop = setTimeout(() => { try { if (rec.state === 'recording') rec.stop(); } catch {} }, 60000);
+      rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+      rec.onstop = async () => {
+        clearTimeout(autoStop);
+        (stream.getTracks() || []).forEach((t) => { try { t.stop(); } catch {} });
+        state.bottleRecorder = null; renderBottleDraft();
+        const blob = new Blob(chunks, { type: (rec.mimeType || mime || 'audio/webm').split(';')[0] });
+        if (!blob.size) { toast('没有录到声音，再试一次', 'warn'); return; }
+        try {
+          const up = await uploadMediaBlob(blob, blob.type);
+          const duration = Math.max(1, Math.min(60, Math.round((Date.now() - started) / 1000)));
+          clearBottleDraft();
+          state.bottleDraft = { kind: 'audio', mediaId: up.mediaId, url: up.url, preview: URL.createObjectURL(blob), duration };
+          renderBottleDraft(); toast('语音准备好了，可以扔进海里');
+        } catch (err) { toast(err.message || '语音上传失败', 'warn'); }
+      };
+      rec.onerror = () => { toast('录音出错了，再试一次', 'warn'); state.bottleRecorder = null; renderBottleDraft(); };
+      rec.start();
+      renderBottleDraft(); toast('开始录音，再点一次停止（最长 60 秒）');
+    } catch (err) { toast('麦克风没有授权或不可用，无法录音', 'warn'); }
+  });
   $('#formBottle').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const input = $('#bottleInput'); const text = input.value.trim();
-    if (!text) return toast('先写一句想说的话吧', 'warn');
+    const input = $('#bottleInput'); const text = input.value.trim(); const draft = state.bottleDraft;
+    if (!text && !draft) return toast('写一句话，或者放张图片/录段语音吧', 'warn');
+    if (state.bottleRecorder && state.bottleRecorder.state === 'recording') return toast('先把语音录完再扔出去吧', 'warn');
     const btn = $('#btnThrowBottle'); btn.disabled = true;
     try {
       const ttlDays = Number(($('#bottleTtl') && $('#bottleTtl').value) || 3);
-      const d = await api('/api/bottles', { method: 'POST', body: { text, mood: state.throwMood, ttlDays } });
-      input.value = ''; $('#bottleCount').textContent = '0 / 300';
+      const body = { text, mood: state.throwMood, ttlDays };
+      if (draft) { body.mediaId = draft.mediaId; body.kind = draft.kind; body.duration = draft.duration || 0; body.width = draft.width || 0; body.height = draft.height || 0; }
+      const d = await api('/api/bottles', { method: 'POST', body });
+      input.value = ''; $('#bottleCount').textContent = '0 / 300'; clearBottleDraft();
       if (d.bottle) {
         state.currentBottle = d.bottle;
         state.mineBottles.unshift(d.bottle);
@@ -2011,6 +2243,7 @@
     top.appendChild(el('span', 'when', fmtDateTime(b.ts)));
     if (!b.mine) { const fb = addFriendButton(b.author.id, b.author.name); if (fb) top.appendChild(fb); }
     card.appendChild(top);
+    if (b.media && b.media.url) card.appendChild(buildBottleMediaEl(b, false));
     card.appendChild(el('div', 'bottle-text', b.text));
     const meta = el('div', 'bottle-meta');
     const metaLeft = el('div', 'bottle-meta-left');
@@ -3561,7 +3794,123 @@
     });
   }
 
+
+  /* ================= 系统通知中心 ================= */
+  function renderNotifyBadges() {
+    const n = Math.max(0, Number(state.notifyUnread) || 0);
+    const text = n > 99 ? '99+' : String(n);
+    ['#notifyBadge', '#notifyBadgeHead'].forEach((sel) => {
+      const b = $(sel); if (!b) return;
+      b.hidden = n <= 0; b.textContent = text;
+    });
+  }
+  function renderNotifications() {
+    const box = $('#notifyList'); if (!box) return;
+    const list = state.notifications || [];
+    if (!list.length) { box.replaceChildren(el('div', 'mini-empty', '暂时没有通知。好友申请、组队邀请和漂流瓶消息会出现在这里。')); return; }
+    const frag = document.createDocumentFragment();
+    list.forEach((n) => {
+      const item = el('button', 'notify-item' + (n.read ? '' : ' is-unread'));
+      item.type = 'button'; item.dataset.notifyId = n.id;
+      const ico = el('span', 'notify-ico');
+      const kind = n.type || 'system';
+      ico.textContent = kind === 'friend' ? '👥' : (kind === 'invite' ? '🎮' : (kind.startsWith('bottle') ? '🍾' : '🔔'));
+      const main = el('div', 'notify-main');
+      const head = el('div', 'notify-item-head');
+      head.appendChild(el('b', '', n.title || '通知'));
+      head.appendChild(el('span', '', fmtDateTime(n.ts)));
+      main.appendChild(head);
+      if (n.body) main.appendChild(el('p', '', n.body));
+      item.append(ico, main);
+      if (!n.read) item.appendChild(el('i', 'notify-dot'));
+      frag.appendChild(item);
+    });
+    box.replaceChildren(frag);
+  }
+  async function loadNotifications(silent) {
+    try {
+      const d = await api('/api/notifications');
+      state.notifications = d.notifications || [];
+      state.notifyUnread = Number(d.unread) || 0;
+      renderNotifyBadges();
+      if ($('#modalNotify') && !$('#modalNotify').hidden) renderNotifications();
+    } catch (err) {
+      if (!silent && err && err.status !== 404) toast(err.message || '加载通知失败', 'warn');
+      if (err && err.status === 404) { state.notifications = []; state.notifyUnread = 0; renderNotifyBadges(); }
+    }
+  }
+  async function openNotify() {
+    openModal($('#modalNotify'));
+    renderNotifications();
+    await loadNotifications(true);
+    renderNotifications();
+  }
+  async function markNotificationsRead(body, okMsg) {
+    try {
+      const d = await api('/api/notifications/read', { method: 'POST', body: body || { all: true } });
+      state.notifications = d.notifications || state.notifications;
+      state.notifyUnread = Number(d.unread) || 0;
+      renderNotifyBadges(); renderNotifications();
+      if (okMsg) toast(okMsg);
+    } catch (err) { toast(err.message || '操作失败', 'warn'); }
+  }
+  function bindNotifyUI() {
+    const side = $('#btnNotifySide'); if (side) side.addEventListener('click', openNotify);
+    const head = $('#btnNotifyHead'); if (head) head.addEventListener('click', openNotify);
+    const readAll = $('#btnNotifyReadAll'); if (readAll) readAll.addEventListener('click', () => markNotificationsRead({ all: true }, '通知已全部标为已读'));
+    const clearBtn = $('#btnNotifyClear');
+    if (clearBtn) clearBtn.addEventListener('click', async () => {
+      try {
+        const d = await api('/api/notifications/clear', { method: 'POST', body: { readOnly: true } });
+        state.notifications = d.notifications || [];
+        state.notifyUnread = Number(d.unread) || 0;
+        renderNotifyBadges(); renderNotifications(); toast('已清空已读通知');
+      } catch (err) { toast(err.message || '清空失败', 'warn'); }
+    });
+    const list = $('#notifyList');
+    if (list) list.addEventListener('click', async (e) => {
+      const item = e.target.closest('[data-notify-id]'); if (!item) return;
+      const n = state.notifications.find((x) => x.id === item.dataset.notifyId); if (!n) return;
+      if (!n.read) await markNotificationsRead({ ids: [n.id] });
+      closeModal($('#modalNotify'));
+      const data = n.data || {};
+      if (data.view === 'bottles') { await showBottles(); if (data.bottleId) { const mine = state.mineBottles.find((b) => b.id === data.bottleId); if (mine) { state.currentBottle = mine; renderBottleDetail(mine); } } }
+      else if (data.view === 'friends') showFriends();
+      else if (data.view === 'game') setView('game');
+      else if (data.view === 'chat') setView('chat');
+    });
+    renderNotifyBadges();
+  }
+
+  /* ================= 夜间静音模式 ================= */
+  function applyQuiet(on, opts = {}) {
+    state.quiet = !!on;
+    document.documentElement.classList.toggle('xy-quiet', state.quiet);
+    store.set('xy_quiet', state.quiet ? '1' : '0');
+    const cb = $('#quietToggle'); if (cb) cb.checked = state.quiet;
+    const quick = $('#btnQuietQuick');
+    if (quick) {
+      quick.textContent = state.quiet ? '夜间静音 · 已开' : '夜间静音';
+      quick.setAttribute('aria-pressed', state.quiet ? 'true' : 'false');
+      quick.classList.toggle('is-on', state.quiet);
+    }
+    if (state.quiet) {
+      const audioEl = document.getElementById('localAudio');
+      if (audioEl && !audioEl.paused) { try { audioEl.pause(); } catch {} }
+      const box = $('#toasts'); if (box) box.replaceChildren();
+    }
+    if (!opts.silent && state.quiet) { /* 开启时静默，避免额外弹窗 */ }
+  }
+  function bindQuietUI() {
+    const cb = $('#quietToggle');
+    if (cb) cb.addEventListener('change', () => { applyQuiet(cb.checked); if (!state.quiet) toast('夜间静音已关闭'); });
+    const quick = $('#btnQuietQuick');
+    if (quick) quick.addEventListener('click', () => { applyQuiet(!state.quiet); if (!state.quiet) toast('夜间静音已关闭'); });
+    applyQuiet(state.quiet, { silent: true });
+  }
+
   /* ================= 启动 ================= */
   window.addEventListener('beforeunload', () => { try { if (state.es) state.es.close(); } catch {} });
+  try { bindNotifyUI(); bindQuietUI(); } catch (e) { console.warn('notify/quiet init', e); }
   boot();
 })();

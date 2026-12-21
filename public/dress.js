@@ -9,9 +9,10 @@
   const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } } };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const apiUrl = (p) => API_BASE + p;
-  let data = null, active = false, started = false, busy = false;
+  let data = null, active = false, started = false, busy = false, wallBusy = false;
 
   function notify(msg) {
+    if (document.documentElement.classList.contains('xy-quiet')) return;
     let box = document.getElementById('drToastBox');
     if (!box) { box = document.createElement('div'); box.id = 'drToastBox'; box.className = 'dr-toast-box'; document.body.appendChild(box); }
     const el = document.createElement('div'); el.className = 'dr-toast'; el.textContent = msg; box.appendChild(el);
@@ -33,7 +34,7 @@
 
   function applyToApp(d) {
     if (!d || typeof window.xyApplyDress !== 'function') return;
-    try { window.xyApplyDress({ theme: d.theme, frame: d.frame, bubble: d.bubble }); } catch {}
+    try { window.xyApplyDress({ theme: d.theme, frame: d.frame, bubble: d.bubble, wallpaper: d.wallpaper || '' }); } catch {}
   }
 
   async function load(silent) {
@@ -91,6 +92,7 @@
           ${actionBtn('bubble', b)}
         </div>
       </div>`).join('');
+    const wallUrl = data.wallpaper ? apiUrl(data.wallpaper) : '';
     root.innerHTML = `<div class="dr-shell">
       <section class="dr-hero">
         <div>
@@ -103,6 +105,23 @@
       <section class="dr-section">
         <div class="dr-sec-head"><h3>主题</h3><span>整站配色和壁纸氛围</span></div>
         <div class="dr-grid dr-grid-theme">${themeCards}</div>
+      </section>
+      <section class="dr-section">
+        <div class="dr-sec-head"><h3>自定义壁纸</h3><span>上传一张自己的聊天背景，所有设备同步</span></div>
+        <div class="dr-wall-card">
+          <div class="dr-wall-prev ${wallUrl ? 'has-wall' : ''}" id="drWallPrev" style="${wallUrl ? `background-image:url('${esc(wallUrl)}')` : ''}">
+            ${wallUrl ? '' : '<span>当前使用主题自带壁纸</span>'}
+          </div>
+          <div class="dr-wall-main">
+            <b>${wallUrl ? '正在使用自定义壁纸' : '还没有自定义壁纸'}</b>
+            <p>支持 JPG / PNG / WebP，上传后会自动压缩，只对自己的账号生效；想换回主题壁纸随时可以恢复。</p>
+            <div class="dr-wall-actions">
+              <button type="button" class="dr-btn dr-btn-primary" data-wallpick ${wallBusy ? 'disabled' : ''}>${wallBusy ? '上传中…' : (wallUrl ? '更换壁纸' : '上传壁纸')}</button>
+              ${wallUrl ? '<button type="button" class="dr-btn dr-btn-ghost" data-wallclear>恢复主题壁纸</button>' : ''}
+            </div>
+            <input type="file" id="drWallInput" accept="image/jpeg,image/png,image/webp" hidden>
+          </div>
+        </div>
       </section>
       <section class="dr-section">
         <div class="dr-sec-head"><h3>头像框</h3><span>戴在头像外圈的小装饰</span></div>
@@ -127,13 +146,58 @@
     finally { busy = false; }
   }
 
+  function compressWallpaper(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !(file.type || '').startsWith('image/')) { reject(new Error('请选择一张图片')); return; }
+      const img = new Image(); const u = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(u);
+        const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        if (!w || !h) { reject(new Error('图片读取失败，换一张试试')); return; }
+        const maxSide = 1440; const scale = Math.min(1, maxSide / Math.max(w, h));
+        const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas'); canvas.width = cw; canvas.height = ch;
+        const ctx = canvas.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cw, ch); ctx.drawImage(img, 0, 0, cw, ch);
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('壁纸处理失败，换一张试试')), 'image/jpeg', 0.84);
+      };
+      img.onerror = () => { URL.revokeObjectURL(u); reject(new Error('图片读取失败，换一张试试')); };
+      img.src = u;
+    });
+  }
+  async function uploadWallpaper(file) {
+    if (wallBusy) return;
+    wallBusy = true; render();
+    try {
+      const blob = await compressWallpaper(file);
+      const headers = { 'Content-Type': 'image/jpeg' };
+      if (IS_WEB) headers['X-Requested-With'] = 'liaohuier-web';
+      const token = store.get('lh_token'); if (token) headers.Authorization = 'Bearer ' + token;
+      const res = await fetch(apiUrl('/api/upload'), { method: 'POST', headers, body: blob, cache: 'no-store', credentials: IS_WEB ? 'same-origin' : 'omit' });
+      let up = null; try { up = await res.json(); } catch {}
+      if (!res.ok || !up || up.ok === false) throw new Error((up && (up.msg || up.error)) || ('上传失败 ' + res.status));
+      const d = await api('/api/dress/wallpaper', { method: 'POST', body: { mediaId: up.mediaId } });
+      data = d; applyToApp(d); render(); notify('自定义壁纸已生效');
+    } catch (e) { notify(e.message || '壁纸上传失败'); }
+    finally { wallBusy = false; if (active) render(); }
+  }
   root.addEventListener('click', (e) => {
+    const wp = e.target.closest('[data-wallpick]');
+    if (wp) { const inp = root.querySelector('#drWallInput'); if (inp) inp.click(); return; }
+    const wc = e.target.closest('[data-wallclear]');
+    if (wc) { act('/api/dress/wallpaper', { mediaId: '' }, wc, '已恢复主题壁纸'); return; }
     const eq = e.target.closest('[data-equip]');
     if (eq) { act('/api/dress/equip', { type: eq.dataset.equip, id: eq.dataset.id }, eq, '已切换'); return; }
     const buy = e.target.closest('[data-buy]');
     if (buy) { act('/api/dress/buy', { type: buy.dataset.buy, id: buy.dataset.id }, buy, '兑换成功'); }
   });
 
+  root.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'drWallInput') {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) uploadWallpaper(f);
+    }
+  });
   function init() { if (started) return; started = true; load(false); }
   window.xyDressOpen = function () { active = true; if (!started) init(); else load(true); };
   window.xyDressBlur = function () { active = false; };

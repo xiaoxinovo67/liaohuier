@@ -71,6 +71,23 @@
   let inviteModal = null;
   let ruleModal = null;
   let pendingRule = null;
+  let funModal = null;
+  let funType = 'dice';
+  let funBusy = false;
+  let funResult = null;
+  let funOptions = ['吃火锅', '看电影', '散步', '打游戏'];
+  const FUN_TRUTHS = [
+    '你最想删掉的一段聊天记录是什么？', '最近一次偷偷笑出声是因为什么？', '你手机里最舍不得删的一张照片是什么？',
+    '如果明天醒来会一项技能，你选什么？', '你最近一次说谎是对谁说的？', '你理想中的周末是怎么过的？',
+    '你做过最勇敢的一件事是什么？', '你最近单曲循环最多的是哪首歌？', '你最喜欢自己身上的哪个优点？',
+    '如果只能带一样东西去荒岛，你带什么？', '你最近一次被感动是什么时候？', '你最想对一年前的自己说什么？',
+  ];
+  const FUN_DARES = [
+    '用最夸张的语气念一句“今天也要开心呀”。', '给聊天列表里的第三个人发一句“在吗”。', '模仿一种动物叫三秒钟。',
+    '用五个词形容你现在的心情。', '对着镜子夸自己三句。', '唱出你最近最常听的一句歌词。',
+    '用方言说一句“我喜欢你”。', '摆一个你自认为最帅/最美的姿势保持五秒。', '把输入法第一页的第三个词念出来。',
+    '给身边最近的人一个真诚的赞美。', '用播音腔说“晚安，好梦”。', '闭眼十秒，然后说出你最先想到的一个名字。',
+  ];
   /* 游戏房连麦（WebRTC mesh） */
   let voiceOn = false;
   let voicePending = false;
@@ -244,6 +261,7 @@
     active = false;
     stopStream();
     clearTimeout(lobbyTimer);
+    closeFunModal();
   }
   window.xyGamesOpen = xyGamesOpen;
   window.xyGamesBlur = xyGamesBlur;
@@ -329,6 +347,7 @@
     if (event === 'game:state') applyRoom(data);
     else if (event === 'game:signal') handleVoiceSignal(data);
     else if (event === 'game:draw') handleIncomingStroke(data && data.stroke);
+    else if (event === 'game:fun') handleFunBroadcast(data);
   }
 
   function applyRoom(r) {
@@ -504,18 +523,28 @@
       if (d.room) applyRoom(d.room);
     } catch (e) { notify(e.message || '开始失败'); }
   }
-  async function joinRoom(code) {
+  async function joinRoom(code, password) {
     const id = String(code || '').trim();
     if (!/^\d{4,10}$/.test(id)) { notify('请输入正确的房间号'); return; }
     try {
-      const d = await api('/api/games/rooms/' + id + '/join', { method: 'POST', body: {} });
+      const d = await api('/api/games/rooms/' + id + '/join', { method: 'POST', body: password ? { password } : {} });
       stopStream();
       enterRoom(d.room);
-    } catch (e) { notify(e.message || '加入失败'); }
+    } catch (e) {
+      if (e && e.code === 'ROOM_LOCKED' && password === undefined) {
+        const pw = await window.LHPromptPassword({ title: '输入游戏房密码', desc: '房间 ' + id + ' 是密码房，输入密码后才能加入', placeholder: '4–12 位字母或数字' });
+        if (pw === null) return;
+        if (!pw) { notify('密码不能为空'); return; }
+        return joinRoom(id, pw);
+      }
+      notify(e.message || '加入失败');
+    }
   }
-  async function createRoom(game, rules) {
+  async function createRoom(game, rules, password) {
     try {
-      const d = await api('/api/games/rooms', { method: 'POST', body: { game, rules: rules || {} } });
+      const body = { game, rules: rules || {} };
+      if (password) body.password = password;
+      const d = await api('/api/games/rooms', { method: 'POST', body });
       closeRuleModal();
       stopStream();
       enterRoom(d.room);
@@ -549,7 +578,11 @@
               ${def.options.map((opt) => `<button type="button" class="og-rule-opt ${Number(opt.value) === Number(def.default) ? 'is-on' : ''}" data-rule-key="${esc(def.key)}" data-rule-value="${opt.value}">${esc(opt.label)}</button>`).join('')}
             </div>
           </div>`).join('')}
-        <p class="og-rule-tip">创建后所有进入房间的玩家都会按这套规则进行游戏，房间列表中也会显示规则。</p>
+        <div class="og-rule-row">
+          <b>房间密码（选填）</b>
+          <input id="ogRoomPass" class="og-pass-input" type="password" maxlength="12" placeholder="4–12 位字母或数字；留空为公开房" autocomplete="off">
+        </div>
+        <p class="og-rule-tip">创建后所有进入房间的玩家都会按这套规则进行游戏；设置了密码就只有输入正确密码的人才能加入。</p>
         <div class="og-rule-actions">
           <button type="button" class="og-btn og-btn-ghost" data-rule-act="cancel">取消</button>
           <button type="button" class="og-btn og-btn-primary" data-rule-act="confirm">按这套规则创建房间</button>
@@ -572,10 +605,103 @@
       if (act.dataset.ruleAct === 'confirm' && pendingRule) {
         const gameId = pendingRule.game;
         const values = { ...pendingRule.values };
+        const passEl = ruleModal && ruleModal.querySelector('#ogRoomPass');
+        const pass = passEl ? passEl.value.trim() : '';
+        if (pass && !/^[A-Za-z0-9]{4,12}$/.test(pass)) { notify('房间密码需要 4–12 位字母或数字'); return; }
         closeRuleModal();
-        createRoom(gameId, values);
+        createRoom(gameId, values, pass);
       }
     });
+  }
+
+  /* ---------------- 休闲小游戏：骰子 / 转盘 / 真心话 / 大冒险 ---------------- */
+  function closeFunModal() {
+    if (funModal) { try { funModal.remove(); } catch {} funModal = null; }
+  }
+  function dieFace(n) { return ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'][Math.max(1, Math.min(6, Number(n) || 1)) - 1] || '🎲'; }
+  function funResultHtml() {
+    if (!funResult) {
+      if (funType === 'dice') return '<div class="og-fun-stage"><div class="og-fun-die">🎲</div><p>点下面的按钮掷一颗骰子</p></div>';
+      if (funType === 'wheel') return '<div class="og-fun-stage"><div class="og-fun-wheel"><i></i><b>转</b></div><p>写好选项，点“转一下”让转盘帮你决定</p></div>';
+      if (funType === 'truth') return '<div class="og-fun-stage"><div class="og-fun-card-mark">💭</div><p>抽一张真心话问题，认真回答它</p></div>';
+      return '<div class="og-fun-stage"><div class="og-fun-card-mark">🔥</div><p>抽一张大冒险挑战，不要逃避哦</p></div>';
+    }
+    const f = funResult, t = f.type || funType;
+    const by = f.byName ? '<small>' + esc(f.byName) + ' 的结果</small>' : '';
+    if (t === 'dice') return '<div class="og-fun-stage is-result"><div class="og-fun-die is-live">' + dieFace(f.result) + '</div><b class="og-fun-result-text">掷出了 ' + esc(String(f.result)) + ' 点</b>' + by + '</div>';
+    if (t === 'wheel') return '<div class="og-fun-stage is-result"><div class="og-fun-wheel is-result"><i></i><b>✓</b></div><b class="og-fun-result-text">转到：' + esc(String(f.result || '')) + '</b>' + by + '<p class="og-fun-opts-line">' + esc((f.options || funOptions).join(' · ')) + '</p></div>';
+    return '<div class="og-fun-stage is-result"><div class="og-fun-card-mark">' + (t === 'truth' ? '💭' : '🔥') + '</div><b class="og-fun-result-text">' + (t === 'truth' ? '真心话' : '大冒险') + '</b><p class="og-fun-question">' + esc(String(f.result || '')) + '</p>' + by + '</div>';
+  }
+  function renderFunModal() {
+    if (!funModal) return;
+    const inRoom = !!room;
+    const tabs = [['dice', '🎲 骰子'], ['wheel', '🎡 转盘'], ['truth', '💭 真心话'], ['dare', '🔥 大冒险']].map(([id, label]) => `<button type="button" class="og-fun-tab ${funType === id ? 'is-on' : ''}" data-fun-tab="${id}">${label}</button>`).join('');
+    const actionLabel = funBusy ? '发送中…' : (inRoom ? '开始并同步给房间' : '开始');
+    const optsRow = funType === 'wheel' ? `<div class="og-fun-opts"><label for="ogFunOpts">转盘选项（用逗号分隔，2–8 个）</label><input id="ogFunOpts" value="${esc(funOptions.join('，'))}" maxlength="120" autocomplete="off"></div>` : '';
+    funModal.innerHTML = `<div class="og-fun-modal" role="dialog" aria-modal="true" aria-label="休闲小游戏">
+      <div class="og-rule-head">
+        <div><p class="eyebrow">MINI GAMES</p><h3>休闲小游戏</h3></div>
+        <button type="button" class="og-btn og-btn-ghost og-btn-sm" data-fun-close>关闭</button>
+      </div>
+      <div class="og-fun-tabs">${tabs}</div>
+      ${optsRow}
+      ${funResultHtml()}
+      <p class="og-fun-hint">${inRoom ? '结果会实时广播给房间里的所有人，大家都能看到。' : '当前在大厅，结果只显示给你；进入游戏房间后玩会自动广播给队友。'}</p>
+      <div class="og-rule-actions">
+        <button type="button" class="og-btn og-btn-ghost" data-fun-close>收起</button>
+        <button type="button" class="og-btn og-btn-primary" data-fun-run ${funBusy ? 'disabled' : ''}>${actionLabel}</button>
+      </div>
+    </div>`;
+  }
+  function openFunModal(type) {
+    if (['dice', 'wheel', 'truth', 'dare'].includes(type)) funType = type;
+    funResult = null; funBusy = false;
+    if (!funModal) {
+      funModal = document.createElement('div');
+      funModal.className = 'og-rule-overlay';
+      document.body.appendChild(funModal);
+      funModal.addEventListener('click', (e) => {
+        if (e.target === funModal) { closeFunModal(); return; }
+        const tab = e.target.closest('[data-fun-tab]');
+        if (tab) { funType = tab.dataset.funTab; funResult = null; renderFunModal(); return; }
+        if (e.target.closest('[data-fun-close]')) { closeFunModal(); return; }
+        if (e.target.closest('[data-fun-run]')) { runFun(); return; }
+      });
+    }
+    renderFunModal();
+  }
+  async function runFun() {
+    if (funBusy) return;
+    if (funType === 'wheel') {
+      const inp = funModal && funModal.querySelector('#ogFunOpts');
+      const raw = inp ? inp.value : funOptions.join(',');
+      const opts = raw.split(/[,，、\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 8);
+      if (opts.length < 2) { notify('转盘至少需要 2 个选项'); return; }
+      funOptions = opts;
+    }
+    funBusy = true; funResult = null; renderFunModal();
+    try {
+      if (room) {
+        const d = await api('/api/games/rooms/' + room.id + '/fun', { method: 'POST', body: { type: funType, options: funType === 'wheel' ? funOptions : undefined } });
+        if (d && d.fun) { funResult = d.fun; renderFunModal(); }
+      } else {
+        let result = '';
+        if (funType === 'dice') result = String(1 + Math.floor(Math.random() * 6));
+        else if (funType === 'wheel') result = funOptions[Math.floor(Math.random() * funOptions.length)];
+        else if (funType === 'truth') result = FUN_TRUTHS[Math.floor(Math.random() * FUN_TRUTHS.length)];
+        else result = FUN_DARES[Math.floor(Math.random() * FUN_DARES.length)];
+        funResult = { type: funType, result, options: funType === 'wheel' ? [...funOptions] : null, byName: '我' };
+        renderFunModal();
+      }
+    } catch (e) { notify(e.message || '小游戏启动失败'); }
+    finally { funBusy = false; renderFunModal(); }
+  }
+  function handleFunBroadcast(data) {
+    if (!data || !data.type) return;
+    funResult = data; funType = data.type;
+    if (funModal) renderFunModal();
+    const label = data.type === 'dice' ? '掷出了 ' + data.result + ' 点' : (data.type === 'wheel' ? '转到了「' + data.result + '」' : (data.type === 'truth' ? '真心话：' + data.result : '大冒险：' + data.result));
+    notify((data.byName || '有人') + ' ' + label);
   }
 
   function closeInviteModal() {
@@ -637,7 +763,7 @@
       </div>`).join('');
     const list = lobbyRooms.length ? lobbyRooms.map((r) => `
       <div class="og-room-row">
-        <div><b>${esc(r.gameName)}</b><span>房间 ${esc(r.id)} · ${r.playerCount}/${r.maxPlayers} 人 · 房主 ${esc(r.hostName)}${r.rulesText ? ' · ' + esc(r.rulesText) : ''}</span></div>
+        <div><b>${esc(r.gameName)}</b><span>房间 ${esc(r.id)} · ${r.playerCount}/${r.maxPlayers} 人 · 房主 ${esc(r.hostName)}${r.locked ? ' · 🔒 密码房' : ''}${r.rulesText ? ' · ' + esc(r.rulesText) : ''}</span></div>
         <button class="og-btn og-btn-ghost og-btn-sm" data-action="join-code" data-code="${esc(r.id)}">加入</button>
       </div>`).join('') : '<div class="og-empty">还没有活跃房间，选一个游戏开一桌吧。</div>';
     root.innerHTML = `
@@ -661,6 +787,15 @@
           <div class="og-join-row">
             <input id="ogJoinCode" inputmode="numeric" maxlength="8" placeholder="6 位房间号" autocomplete="off">
             <button class="og-btn og-btn-primary" data-action="join-code">加入房间</button>
+          </div>
+        </div>
+        <div class="og-fun-card">
+          <div class="og-fun-head"><div><b>休闲小游戏</b><span>不用开局也能玩；在房间里玩会自动把结果同步给所有人</span></div></div>
+          <div class="og-fun-grid">
+            <button type="button" class="og-fun-tile" data-action="fun" data-fun="dice"><em>🎲</em><b>掷骰子</b><span>随机 1–6 点</span></button>
+            <button type="button" class="og-fun-tile" data-action="fun" data-fun="wheel"><em>🎡</em><b>转盘决定</b><span>纠结吃什么就转它</span></button>
+            <button type="button" class="og-fun-tile" data-action="fun" data-fun="truth"><em>💭</em><b>真心话</b><span>抽一张随机问题</span></button>
+            <button type="button" class="og-fun-tile" data-action="fun" data-fun="dare"><em>🔥</em><b>大冒险</b><span>抽一张随机挑战</span></button>
           </div>
         </div>
         <div class="og-lobby-list">
@@ -728,6 +863,7 @@
         <div class="og-code-big">房间号 <strong>${esc(r.id)}</strong></div>
         <p class="og-sub">${activePlayers}/${r.maxPlayers} 人 · 至少 ${r.minPlayers} 人开始</p>
         ${r.rulesText ? `<p class="og-rule-line">房间规则：${esc(r.rulesText)}</p>` : ''}
+        ${r.locked ? `<p class="og-rule-line">🔒 密码房 · 把房间号和密码一起告诉朋友</p>` : ''}
         <div class="og-wait-actions">
           ${isHost
             ? `<button class="og-btn og-btn-primary" data-action="start" ${enough ? '' : 'disabled'}>${isFinished ? '开始新一局' : '开始游戏'}</button>`
@@ -737,6 +873,12 @@
         <div class="og-invite-row">
           <button class="og-btn og-btn-ghost og-btn-sm" type="button" data-action="invite-friends">＋ 邀请好友组队</button>
           <span class="og-hint">好友收到邀请后点一下就能进房间</span>
+        </div>
+        <div class="og-room-fun-row">
+          <button class="og-btn og-btn-ghost og-btn-sm" type="button" data-action="fun" data-fun="dice">🎲 骰子</button>
+          <button class="og-btn og-btn-ghost og-btn-sm" type="button" data-action="fun" data-fun="wheel">🎡 转盘</button>
+          <button class="og-btn og-btn-ghost og-btn-sm" type="button" data-action="fun" data-fun="truth">💭 真心话</button>
+          <button class="og-btn og-btn-ghost og-btn-sm" type="button" data-action="fun" data-fun="dare">🔥 大冒险</button>
         </div>
         <p class="og-tip">同房间玩家进入后会同时自动刷新，不用手动刷新页面。</p>
       </div>`;
@@ -1171,6 +1313,7 @@
     if (!btn) return;
     const action = btn.dataset.action;
     if (action === 'refresh') { loadLobby(); return; }
+    if (action === 'fun') { openFunModal(btn.dataset.fun || 'dice'); return; }
     if (action === 'invite-friends') { openInviteModal(); return; }
     if (action === 'create') { openRuleModal(btn.dataset.game); return; }
     if (action === 'join-code') {

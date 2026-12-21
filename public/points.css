@@ -75,3 +75,28 @@
 .profile-points-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:7px 0 0!important;font-size:11.5px;color:var(--accent);font-weight:650}
 .profile-title-badge{padding:3px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:10.5px}
 .me-name em{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-style:normal;font-size:9.5px;font-weight:650;vertical-align:1px}
+
+/* 幸运积分转盘 */
+.pt-wheel-card{overflow:hidden}
+.pt-wheel-wrap{display:flex;align-items:center;gap:24px;padding:6px 4px 4px}
+.pt-wheel-stage{position:relative;width:220px;height:220px;flex:none;display:flex;align-items:center;justify-content:center}
+.pt-wheel-pin{position:absolute;left:50%;top:-3px;transform:translateX(-50%);width:0;height:0;border-left:10px solid transparent;border-right:10px solid transparent;border-top:18px solid var(--accent);z-index:4;filter:drop-shadow(0 3px 5px rgba(0,0,0,.18))}
+.pt-wheel-dial{width:100%;height:100%;border-radius:50%;border:6px solid var(--panel);box-shadow:0 10px 28px rgba(20,50,80,.16),inset 0 0 0 2px rgba(255,255,255,.6);background:conic-gradient(#8fd3ff 0deg 45deg,#ffd6e4 45deg 90deg,#fff0b8 90deg 135deg,#c7f0dc 135deg 180deg,#c9d8ff 180deg 225deg,#ffd9b8 225deg 270deg,#d9c9ff 270deg 315deg,#b8f0f2 315deg 360deg);will-change:transform}
+.pt-wheel-hub{position:absolute;width:72px;height:72px;border-radius:50%;background:var(--panel);border:3px solid var(--panel-3);box-shadow:0 6px 16px rgba(20,50,80,.18);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:3}
+.pt-wheel-hub b{font-family:var(--font-serif);font-size:22px;line-height:1;color:var(--accent)}
+.pt-wheel-hub span{font-size:8.5px;color:var(--ink-3);margin-top:2px}
+.pt-wheel-side{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.pt-wheel-desc{margin:0;font-size:11.5px;line-height:1.7;color:var(--ink-2)}
+.pt-wheel-prizes{display:flex;flex-wrap:wrap;gap:6px}
+.pt-wheel-prize{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:var(--panel-2);border:1px solid var(--line-2);font-size:10.5px;color:var(--ink-2);font-weight:600}
+.pt-wheel-prize i{width:8px;height:8px;border-radius:50%;background:#8fd3ff}
+.pt-wheel-prize.p1 i{background:#ffd6e4}.pt-wheel-prize.p2 i{background:#fff0b8}.pt-wheel-prize.p3 i{background:#c7f0dc}
+.pt-wheel-prize.p4 i{background:#c9d8ff}.pt-wheel-prize.p5 i{background:#ffd9b8}.pt-wheel-prize.p6 i{background:#d9c9ff}.pt-wheel-prize.p7 i{background:#b8f0f2}
+.pt-wheel-btn{align-self:flex-start;height:38px;padding:0 18px;border-radius:12px;font-size:12.5px}
+@media(max-width:760px){
+  .pt-wheel-wrap{flex-direction:column;gap:14px}
+  .pt-wheel-stage{width:210px;height:210px}
+  .pt-wheel-side{align-items:center;text-align:center}
+  .pt-wheel-prizes{justify-content:center}
+  .pt-wheel-btn{width:100%}
+}

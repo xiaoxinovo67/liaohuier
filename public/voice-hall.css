@@ -162,3 +162,7 @@
   .vh-seat-tag{font-size:8.5px;padding:1px 4px}
   .vh-seat-no{display:none}
 }
+/* 密码房 */
+.vh-pass-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.vh-pass-row .vh-input{flex:1;min-width:180px;height:36px;font-size:12px}
+.vh-pass-row span{font-size:10.5px;color:var(--ink-3)}

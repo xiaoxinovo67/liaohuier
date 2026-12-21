@@ -244,3 +244,42 @@
 .og-invite-item span:not(.og-invite-av){font-size:10.5px;color:var(--ink-3)}
 .og-invite-av{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700;flex:none;overflow:hidden}
 .og-invite-av img{width:100%;height:100%;object-fit:cover}
+
+/* 密码房 + 小游戏 */
+.og-pass-input{width:100%;height:38px;padding:0 12px;border-radius:11px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);font-size:12.5px;box-sizing:border-box}
+.og-pass-input:focus{outline:none;border-color:var(--accent)}
+
+/* 休闲小游戏 */
+.og-fun-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 15px;display:flex;flex-direction:column;gap:10px}
+.og-fun-head b{font-size:14px}
+.og-fun-head span{display:block;font-size:11px;color:var(--ink-3);margin-top:3px}
+.og-fun-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.og-fun-tile{display:flex;flex-direction:column;align-items:center;gap:3px;padding:11px 6px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(180deg,#ffffff,#f4f9fe);color:var(--ink);transition:transform .14s,border-color .15s;box-shadow:0 3px 8px rgba(20,50,90,.05)}
+.og-fun-tile:hover{border-color:var(--accent);transform:translateY(-1px)}
+.og-fun-tile em{font-style:normal;font-size:22px;line-height:1.1}
+.og-fun-tile b{font-size:12px}
+.og-fun-tile span{font-size:9.5px;color:var(--ink-3);text-align:center}
+.og-room-fun-row{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.og-fun-modal{width:min(460px,100%);max-height:88dvh;overflow-y:auto;background:linear-gradient(180deg,#ffffff,#f5faff);border:1px solid rgba(255,255,255,.92);border-radius:22px;padding:18px;box-shadow:0 28px 64px -20px rgba(14,48,100,.55),inset 0 1px 0 #fff}
+.og-fun-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 12px}
+.og-fun-tab{height:32px;padding:0 11px;border-radius:999px;border:1px solid #dbe6f0;background:#f4f8fc;color:#4a6076;font-size:11.5px;font-weight:650}
+.og-fun-tab.is-on{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.og-fun-opts{margin-bottom:10px}
+.og-fun-opts label{display:block;font-size:10.5px;color:var(--ink-3);margin-bottom:5px}
+.og-fun-opts input{width:100%;height:38px;padding:0 11px;border-radius:11px;border:1px solid #d3e0ec;background:#fff;color:#203245;font-size:12.5px;box-sizing:border-box}
+.og-fun-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:180px;padding:14px 10px;border-radius:16px;background:linear-gradient(155deg,#e4f2ff,#f8fbff);border:1px solid #dce9f5;text-align:center}
+.og-fun-stage p{margin:0;font-size:11.5px;color:var(--ink-2);line-height:1.6}
+.og-fun-die{width:96px;height:96px;border-radius:24px;background:#fff;border:1px solid #d6e2ee;display:flex;align-items:center;justify-content:center;font-size:66px;line-height:1;color:#203245;box-shadow:0 12px 24px -10px rgba(20,40,70,.28)}
+.og-fun-die.is-live{animation:ogDiePop .4s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes ogDiePop{0%{transform:scale(.7) rotate(-14deg)}100%{transform:scale(1) rotate(0)}}
+.og-fun-wheel{position:relative;width:118px;height:118px;border-radius:50%;background:conic-gradient(#8fd3ff 0deg 90deg,#ffd6e4 90deg 180deg,#fff0b8 180deg 270deg,#c7f0dc 270deg 360deg);border:5px solid var(--panel);box-shadow:0 10px 22px -8px rgba(20,40,70,.3);display:flex;align-items:center;justify-content:center}
+.og-fun-wheel::before{content:"";position:absolute;left:50%;top:-12px;transform:translateX(-50%);border-left:8px solid transparent;border-right:8px solid transparent;border-top:14px solid var(--accent)}
+.og-fun-wheel b{width:40px;height:40px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--accent);box-shadow:0 3px 8px rgba(0,0,0,.14)}
+.og-fun-wheel i{position:absolute;inset:-5px;border-radius:50%;border:2px dashed var(--panel);pointer-events:none}
+.og-fun-card-mark{width:78px;height:78px;border-radius:22px;background:#fff;border:1px solid #d6e2ee;display:flex;align-items:center;justify-content:center;font-size:36px;box-shadow:0 10px 20px -10px rgba(20,40,70,.25)}
+.og-fun-result-text{font-family:var(--font-serif);font-size:17px;color:var(--ink)}
+.og-fun-question{font-size:13.5px!important;line-height:1.75!important;color:var(--ink)!important;max-width:340px}
+.og-fun-stage small{font-size:10px;color:var(--ink-3)}
+.og-fun-opts-line{margin:0;font-size:10.5px!important;color:var(--ink-3)!important}
+.og-fun-hint{margin:10px 0 0;font-size:10.5px;line-height:1.6;color:var(--ink-3)}
+@media(max-width:560px){.og-fun-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.og-fun-modal{width:100%;border-radius:24px 24px 0 0;max-height:90dvh;padding:18px 16px calc(16px + env(safe-area-inset-bottom))}}

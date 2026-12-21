@@ -33,7 +33,7 @@
     if (opts.body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
     const res = await fetch(apiUrl(path), init);
     let data = null; try { data = await res.json(); } catch {}
-    if (!res.ok || !data || data.ok === false) { const err = new Error((data && (data.msg || data.error)) || ('请求失败 ' + res.status)); err.status = res.status; throw err; }
+    if (!res.ok || !data || data.ok === false) { const err = new Error((data && (data.msg || data.error)) || ('请求失败 ' + res.status)); err.code = data && data.code; err.status = res.status; throw err; }
     return data;
   }
 
@@ -80,7 +80,7 @@
         <div class="lt-lobby-cover" style="${coverStyle(t)}"><span class="${r.playing ? 'is-spin' : ''}">♪</span></div>
         <div class="lt-lobby-info">
           <b>${esc(r.title)}</b>
-          <span>房间 ${esc(r.id)} · 房主 ${esc(r.hostName)} · ${r.memberCount}/${r.maxMembers || 24} 人</span>
+          <span>房间 ${esc(r.id)} · 房主 ${esc(r.hostName)} · ${r.memberCount}/${r.maxMembers || 24} 人${r.locked ? ' · 🔒 密码房' : ''}</span>
           <em>${t ? (r.playing ? '正在播放 · ' : '已暂停 · ') + esc(t.title) + ' - ' + esc(t.artist) : '还没有选歌'}</em>
         </div>
         <button type="button" class="lt-btn lt-btn-primary lt-btn-sm" data-act="join-room" data-id="${esc(r.id)}">加入</button>
@@ -98,6 +98,7 @@
           <form class="lt-create" id="ltCreateForm">
             <label for="ltTitle">给你的房间起个名字</label>
             <div class="lt-create-row"><input id="ltTitle" maxlength="24" placeholder="例如：深夜一起听民谣" autocomplete="off"><button class="lt-btn lt-btn-primary" type="submit">创建房间</button></div>
+            <div class="lt-pass-row"><input id="ltPassword" type="password" maxlength="12" placeholder="房间密码（选填，4–12 位字母或数字）" autocomplete="off"><span>设了密码就是私密房，留空为公开房</span></div>
           </form>
         </div>
         <div class="lt-join-row">
@@ -108,20 +109,30 @@
         <div class="lt-lobby-list">${cards}</div>
       </div>`;
     const form = root.querySelector('#ltCreateForm');
-    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); const inp = root.querySelector('#ltTitle'); createRoom(inp ? inp.value.trim() : ''); });
+    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); const inp = root.querySelector('#ltTitle'); const pw = root.querySelector('#ltPassword'); createRoom(inp ? inp.value.trim() : '', pw ? pw.value.trim() : ''); });
   }
 
-  async function createRoom(title) {
+  async function createRoom(title, password) {
+    const pw = password || '';
+    if (pw && !/^[A-Za-z0-9]{4,12}$/.test(pw)) { notify('房间密码需要 4–12 位字母或数字'); return; }
     try {
-      const d = await api('/api/listen/rooms', { method: 'POST', body: { title } });
+      const d = await api('/api/listen/rooms', { method: 'POST', body: { title, password: pw } });
       enterRoom(d.room);
     } catch (e) { notify(e.message || '创建失败'); }
   }
-  async function joinRoom(id) {
+  async function joinRoom(id, password) {
     const code = String(id || '').trim();
     if (!/^\d{4,10}$/.test(code)) { notify('请输入正确的房间号'); return; }
-    try { const d = await api('/api/listen/rooms/' + code + '/join', { method: 'POST', body: {} }); enterRoom(d.room); }
-    catch (e) { notify(e.message || '加入失败'); loadRooms(true); }
+    try { const d = await api('/api/listen/rooms/' + code + '/join', { method: 'POST', body: password ? { password } : {} }); enterRoom(d.room); }
+    catch (e) {
+      if (e && e.code === 'ROOM_LOCKED' && password === undefined) {
+        const pw = await window.LHPromptPassword({ title: '输入一起听房间密码', desc: '房间 ' + code + ' 是密码房，输入密码后才能进去一起听', placeholder: '4–12 位字母或数字' });
+        if (pw === null) return;
+        if (!pw) { notify('密码不能为空'); return; }
+        return joinRoom(code, pw);
+      }
+      notify(e.message || '加入失败'); loadRooms(true);
+    }
   }
 
   /* ---------------- 房间 ---------------- */

@@ -10,9 +10,10 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const apiUrl = (p) => API_BASE + p;
 
-  let data = null, active = false, started = false, busy = false;
+  let data = null, active = false, started = false, busy = false, wheelBusy = false, wheelRot = 0;
 
   function notify(msg) {
+    if (document.documentElement.classList.contains('xy-quiet')) return;
     let box = document.getElementById('ptToastBox');
     if (!box) { box = document.createElement('div'); box.id = 'ptToastBox'; box.className = 'pt-toast-box'; document.body.appendChild(box); }
     const el = document.createElement('div'); el.className = 'pt-toast'; el.textContent = msg; box.appendChild(el);
@@ -110,6 +111,8 @@
         ${action}
       </div>`;
     }).join('');
+    const wheel = data.wheel || { cost: 20, canSpin: data.points >= 20, prizes: [] };
+    const wheelPrizes = (wheel.prizes || []).map((w, i) => `<span class="pt-wheel-prize p${i % 8}"><i></i>${esc(w.short || w.label)}</span>`).join('');
     root.innerHTML = `<div class="pt-shell">
       <section class="pt-hero">
         <div class="pt-balance">
@@ -129,6 +132,21 @@
               : `<button type="button" class="pt-btn pt-btn-primary pt-checkin-btn" data-checkin>立即签到 +${nextReward}</button>`}
           </div>
           <div class="pt-week">${days}</div>
+        </div>
+      </section>
+      <section class="pt-card pt-wheel-card" id="ptWheelCard">
+        <div class="pt-card-head"><h3>幸运积分转盘</h3><span>每次 ${wheel.cost || 20} 积分 · 必得积分或道具</span></div>
+        <div class="pt-wheel-wrap">
+          <div class="pt-wheel-stage">
+            <div class="pt-wheel-pin" aria-hidden="true"></div>
+            <div class="pt-wheel-dial" id="ptWheelDial" style="transform:rotate(${wheelRot}deg)"></div>
+            <div class="pt-wheel-hub"><b>${wheel.cost || 20}</b><span>积分 / 次</span></div>
+          </div>
+          <div class="pt-wheel-side">
+            <p class="pt-wheel-desc">转盘里有积分、双倍积分卡、连续签到保护卡，还有机会抽到「海风听众」称号。抽到的道具和称号会直接放进背包。</p>
+            <div class="pt-wheel-prizes">${wheelPrizes}</div>
+            <button type="button" class="pt-btn ${wheel.canSpin ? 'pt-btn-primary' : 'pt-btn-ghost'} pt-wheel-btn" data-wheel ${wheel.canSpin && !wheelBusy ? '' : 'disabled'}>${wheelBusy ? '转盘转动中…' : (wheel.canSpin ? '花 ' + (wheel.cost || 20) + ' 积分抽一次' : '积分不足，先去做任务')}</button>
+          </div>
         </div>
       </section>
       <div class="pt-grid">
@@ -154,10 +172,37 @@
       notify(e.message || '操作失败');
       if (e.data && e.data.summary) { data = e.data.summary; render(); refreshBadge(); }
     }
-    finally { busy = false; }
+    finally { busy = false; wheelBusy = false; }
   }
 
   root.addEventListener('click', (e) => {
+    const wheelBtn = e.target.closest('[data-wheel]');
+    if (wheelBtn) {
+      if (busy || wheelBusy) return;
+      wheelBusy = true; if (wheelBtn) wheelBtn.disabled = true;
+      const card = root.querySelector('#ptWheelCard');
+      if (card) card.classList.add('is-spinning');
+      if (wheelBtn) wheelBtn.textContent = '转盘转动中…';
+      act(async () => {
+        const d = await api('/api/points/wheel', { method: 'POST', body: {} });
+        const r = d.result || { index: 0 };
+        const idx = Number(r.index) || 0;
+        wheelRot = Math.floor(wheelRot / 360) * 360 + 360 * 5 + (360 - (idx * 45 + 22.5));
+        const dial = root.querySelector('#ptWheelDial');
+        const quiet = document.documentElement.classList.contains('xy-quiet');
+        const wait = quiet ? 80 : 2600;
+        if (dial) {
+          dial.style.transition = quiet ? 'none' : 'transform 2.5s cubic-bezier(.14,.82,.16,1)';
+          requestAnimationFrame(() => { dial.style.transform = 'rotate(' + wheelRot + 'deg)'; });
+        }
+        await new Promise((res) => setTimeout(res, wait));
+        wheelBusy = false;
+        data = d; render(); refreshBadge();
+        const label = r.label || '奖励';
+        notify('抽中了：' + label + (r.note ? '（' + r.note + '）' : '') + ' · 剩余 ' + d.points + ' 积分');
+      }, null).catch(() => { wheelBusy = false; });
+      return;
+    }
     const checkBtn = e.target.closest('[data-checkin]');
     if (checkBtn) {
       act(async () => {

@@ -157,6 +157,10 @@
               <input class="vh-input" id="vhTitle" maxlength="24" placeholder="给语音厅起个名字，比如：周五闲聊局" autocomplete="off">
               <button type="button" class="vh-btn vh-btn-primary vh-btn-lg" data-act="create">创建语音厅</button>
             </div>
+            <div class="vh-pass-row">
+              <input class="vh-input" id="vhPassword" type="password" maxlength="12" placeholder="房间密码（选填，4–12 位字母或数字）" autocomplete="off">
+              <span>留空就是公开房，设了密码只有输入正确的人才能进</span>
+            </div>
             <p class="vh-create-tip">房主默认坐 1 号麦（静音），进入后点“开麦”就能说话；可禁麦、请下麦、请出房间或关闭房间。</p>
           </div>
           <div class="vh-card">
@@ -201,7 +205,7 @@
           <div class="vh-room-orb">${esc((r.title || '厅').slice(0, 1))}</div>
           <div class="vh-room-card-info">
             <b>${esc(r.title)}</b>
-            <span>房间 ${esc(r.id)} · 房主 ${esc(r.hostName)} · 麦位 ${r.speakerCount}/${r.seatCount}</span>
+            <span>房间 ${esc(r.id)} · 房主 ${esc(r.hostName)} · 麦位 ${r.speakerCount}/${r.seatCount}${r.locked ? ' · 🔒 密码房' : ''}</span>
           </div>
         </div>
         <div class="vh-room-card-side">
@@ -214,8 +218,11 @@
   async function createRoom() {
     const input = root.querySelector('#vhTitle');
     const title = input ? input.value.trim() : '';
+    const pwInput = root.querySelector('#vhPassword');
+    const password = pwInput ? pwInput.value.trim() : '';
+    if (password && !/^[A-Za-z0-9]{4,12}$/.test(password)) { notify('房间密码需要 4–12 位字母或数字'); return; }
     try {
-      const d = await api('/api/voice/rooms', { method: 'POST', body: { title } });
+      const d = await api('/api/voice/rooms', { method: 'POST', body: { title, password } });
       enterRoom(d.room);
       // 创建按钮本身是用户手势：尝试直接申请麦克风并开麦
       try {
@@ -233,13 +240,20 @@
     }
   }
 
-  async function joinRoom(id) {
+  async function joinRoom(id, password) {
     const code = String(id || '').trim();
     if (!/^\d{4,10}$/.test(code)) { notify('请输入正确的房间号'); return; }
     try {
-      const d = await api('/api/voice/rooms/' + code + '/join', { method: 'POST', body: {} });
+      const body = password ? { password } : {};
+      const d = await api('/api/voice/rooms/' + code + '/join', { method: 'POST', body });
       enterRoom(d.room);
     } catch (e) {
+      if (e && e.code === 'ROOM_LOCKED' && password === undefined) {
+        const pw = await window.LHPromptPassword({ title: '输入语音厅密码', desc: '房间 ' + code + ' 是密码房，输入密码后才能进入', placeholder: '4–12 位字母或数字' });
+        if (pw === null) return;
+        if (!pw) { notify('密码不能为空'); return; }
+        return joinRoom(code, pw);
+      }
       notify(e.message || '加入失败');
       loadRooms(true);
     }

@@ -9,15 +9,15 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https://xiaoxinovo.cc.cd https://xinyu.pc.ci; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.0.0" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.0.0">
-<link rel="stylesheet" href="glass.css?v=3.0.0">
-<link rel="stylesheet" href="wallpapers.css?v=3.0.0">
-<link rel="stylesheet" href="games-online.css?v=3.0.0">
-<link rel="stylesheet" href="voice-hall.css?v=3.0.0">
-<link rel="stylesheet" href="listen-room.css?v=3.0.0">
-<link rel="stylesheet" href="points.css?v=3.0.0">
-<link rel="stylesheet" href="dress.css?v=3.0.0">
+<link rel="icon" href="favicon.svg?v=3.1.0" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.1.0">
+<link rel="stylesheet" href="glass.css?v=3.1.0">
+<link rel="stylesheet" href="wallpapers.css?v=3.1.0">
+<link rel="stylesheet" href="games-online.css?v=3.1.0">
+<link rel="stylesheet" href="voice-hall.css?v=3.1.0">
+<link rel="stylesheet" href="listen-room.css?v=3.1.0">
+<link rel="stylesheet" href="points.css?v=3.1.0">
+<link rel="stylesheet" href="dress.css?v=3.1.0">
 </head>
 <body>
 
@@ -174,6 +174,9 @@
       <nav class="rooms" id="roomList" aria-label="房间列表"></nav>
       <p class="sb-label">玩法 <span>EXPLORE</span></p>
       <nav class="side-nav" aria-label="特色玩法">
+        <button class="side-link" type="button" id="btnNotifySide">
+          <svg class="ico"><use href="#i-bell"/></svg><span>通知中心</span><b class="nav-badge" id="notifyBadge" hidden>0</b>
+        </button>
         <button class="side-link" type="button" data-view="bottles">
           <svg class="ico"><use href="#i-bottle"/></svg><span>漂流瓶</span><b class="nav-badge" id="bottleBadge" hidden>0</b>
         </button>
@@ -215,6 +218,7 @@
     <div class="sb-foot">
       <span><i class="dot"></i><b id="onlineFoot">0</b> 人在线</span>
       <button class="link-btn" type="button" id="btnThemeQuick">换肤</button>
+      <button class="link-btn" type="button" id="btnQuietQuick" aria-pressed="false">夜间静音</button>
     </div>
   </aside>
 
@@ -234,6 +238,7 @@
         <button class="pill-btn" id="btnMembers" type="button" aria-label="查看在线成员"><span class="online-dot"></span><span id="whoText">0 在线</span></button>
         <button class="icon-btn only-mobile" id="btnMobileMusic" type="button" aria-label="打开电台"><svg class="ico"><use href="#i-music"/></svg></button>
         <button class="icon-btn only-mobile" id="btnMembersMobile" type="button" aria-label="在线成员与皮肤"><svg class="ico"><use href="#i-users"/></svg></button>
+        <button class="icon-btn notify-head-btn" id="btnNotifyHead" type="button" aria-label="通知中心" title="通知中心"><svg class="ico"><use href="#i-bell"/></svg><b class="icon-badge" id="notifyBadgeHead" hidden>0</b></button>
         <button class="icon-btn" id="btnSearch" type="button" aria-label="搜索消息" title="搜索消息 Ctrl K"><svg class="ico"><use href="#i-search"/></svg></button>
         <button class="icon-btn only-desktop" id="btnThemeHead" type="button" aria-label="切换主题" title="切换主题"><svg class="ico"><use href="#i-palette"/></svg></button>
       </div>
@@ -347,6 +352,13 @@
         </div>
         <form class="bottle-throw" id="formBottle">
           <textarea id="bottleInput" rows="2" maxlength="300" placeholder="写一句想被陌生人捡到的话…"></textarea>
+          <div class="bottle-media-row">
+            <button type="button" class="mood-chip bottle-media-btn" id="btnBottleImage">＋ 放张图片</button>
+            <button type="button" class="mood-chip bottle-media-btn" id="btnBottleAudio">🎙 录段语音</button>
+            <input type="file" id="bottleImageInput" accept="image/jpeg,image/png,image/webp" hidden>
+            <input type="file" id="bottleAudioInput" accept="audio/*" hidden>
+          </div>
+          <div class="bottle-media-prev" id="bottleMediaPrev" hidden></div>
           <div class="bottle-mood-row" id="throwMoodRow" role="group" aria-label="选择瓶子心情">
             <span>此刻心情</span>
             <button type="button" class="mood-chip is-on" data-throw-mood="日常">日常</button>
@@ -554,6 +566,17 @@
       <div class="modal-actions"><button class="btn btn-ghost" type="submit" id="btnChangePwd">修改密码</button></div>
     </form>
     <div class="divider"></div>
+    <label class="nav-switch-card quiet-card" for="quietToggle">
+      <span class="nav-switch-copy">
+        <b>夜间静音模式</b>
+        <em>一键关闭动画、弹窗提示和提示音，省电省流量；消息仍会正常接收</em>
+      </span>
+      <span class="nav-switch">
+        <input type="checkbox" id="quietToggle">
+        <i aria-hidden="true"></i>
+      </span>
+    </label>
+    <div class="divider"></div>
     <div class="local-store" id="localStore">
       <p class="section-title">本机聊天记录</p>
       <p class="hint">云端只保留最近 48 小时的消息；更早的消息、图片、视频和语音会自动归档在这台设备上，只占本机空间，不会上传。</p>
@@ -568,6 +591,20 @@
       <button class="btn btn-ghost" type="button" id="btnAdminPanel" hidden><svg class="ico"><use href="#i-shield"/></svg>管理后台</button>
       <button class="btn btn-danger" type="button" id="btnLogout"><svg class="ico"><use href="#i-logout"/></svg>退出登录</button>
     </div>
+  </div>
+</div>
+
+<!-- 系统通知中心 -->
+<div class="modal" id="modalNotify" hidden role="dialog" aria-modal="true" aria-labelledby="notifyTitle">
+  <div class="modal-scrim" data-close></div>
+  <div class="modal-card notify-card">
+    <button class="icon-btn modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
+    <div class="modal-head"><h2 id="notifyTitle">通知中心</h2><p>好友申请、组队邀请、漂流瓶被捞到或收到回复，都会收在这里。</p></div>
+    <div class="notify-toolbar">
+      <button class="btn btn-ghost btn-sm" type="button" id="btnNotifyReadAll">全部标为已读</button>
+      <button class="btn btn-ghost btn-sm" type="button" id="btnNotifyClear">清空已读</button>
+    </div>
+    <div class="notify-list" id="notifyList"><div class="mini-empty">正在加载通知…</div></div>
   </div>
 </div>
 
@@ -728,12 +765,12 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.0.0"></script>
-<script src="app.js?v=3.0.0" defer></script>
-<script src="games-online.js?v=3.0.0" defer></script>
-<script src="voice-hall.js?v=3.0.0" defer></script>
-<script src="listen-room.js?v=3.0.0" defer></script>
-<script src="points.js?v=3.0.0" defer></script>
-<script src="dress.js?v=3.0.0" defer></script>
+<script src="config.js?v=3.1.0"></script>
+<script src="app.js?v=3.1.0" defer></script>
+<script src="games-online.js?v=3.1.0" defer></script>
+<script src="voice-hall.js?v=3.1.0" defer></script>
+<script src="listen-room.js?v=3.1.0" defer></script>
+<script src="points.js?v=3.1.0" defer></script>
+<script src="dress.js?v=3.1.0" defer></script>
 </body>
 </html>

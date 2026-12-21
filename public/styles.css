@@ -911,3 +911,84 @@ textarea.input{height:auto;padding:10px 14px;resize:vertical}
   .friend-item{flex-wrap:wrap}
   .friend-actions{order:3;width:100%;justify-content:flex-end;padding-top:2px}
 }
+
+/* ================= v3.1.0 聊天气泡回应 ================= */
+.msg-reactions{position:relative;display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px;justify-content:flex-start}
+.msg.self .msg-reactions{justify-content:flex-end}
+.react-chip{display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 8px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-size:12px;line-height:1;color:var(--ink-2);box-shadow:0 2px 6px rgba(20,40,60,.05);transition:transform .12s,border-color .15s}
+.react-chip:active{transform:scale(.94)}
+.react-chip.is-mine{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.react-chip span{font-size:9.5px;font-weight:700}
+.react-add{width:24px;height:24px;border-radius:50%;border:1px dashed var(--line);background:transparent;color:var(--ink-3);display:inline-flex;align-items:center;justify-content:center;opacity:.55;transition:opacity .15s,background .15s}
+.react-add .ico{width:13px;height:13px}
+.msg:hover .react-add,.react-add:focus-visible{opacity:1}
+.react-add:hover{background:var(--chip);color:var(--accent)}
+.react-picker{position:absolute;bottom:calc(100% + 5px);left:0;z-index:30;display:flex;gap:2px;padding:5px 6px;border-radius:999px;border:1px solid var(--line);background:var(--panel);box-shadow:0 10px 24px rgba(15,35,55,.18)}
+.msg.self .react-picker{left:auto;right:0}
+.react-pick-item{width:30px;height:30px;border-radius:50%;border:0;background:transparent;font-size:16px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.react-pick-item:hover{background:var(--chip);transform:scale(1.12)}
+@media(max-width:760px){.react-add{opacity:.9;width:26px;height:26px}.react-pick-item{width:34px;height:34px;font-size:18px}}
+
+/* ================= v3.1.0 系统通知中心 ================= */
+.notify-head-btn{position:relative}
+.icon-badge{position:absolute;top:1px;right:1px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:#e0574b;color:#fff;font-style:normal;font-size:9px;font-weight:700;line-height:15px;text-align:center;box-shadow:0 0 0 2px var(--panel);pointer-events:none}
+.notify-card{width:min(520px,100%)}
+.notify-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 12px}
+.notify-toolbar .btn{height:30px;padding:0 11px;font-size:11px;border-radius:9px}
+.notify-list{display:flex;flex-direction:column;gap:7px;max-height:52vh;overflow-y:auto;padding-right:2px;scrollbar-width:thin}
+.notify-item{position:relative;width:100%;display:flex;align-items:flex-start;gap:10px;text-align:left;padding:11px 12px;border-radius:13px;border:1px solid var(--line-2);background:var(--panel-2);transition:border-color .15s,background .15s}
+.notify-item:hover{border-color:var(--line);background:var(--panel)}
+.notify-item.is-unread{border-color:color-mix(in srgb,var(--accent) 34%,var(--line));background:color-mix(in srgb,var(--accent-soft) 48%,var(--panel))}
+.notify-ico{width:34px;height:34px;flex:none;border-radius:11px;background:var(--panel);border:1px solid var(--line-2);display:inline-flex;align-items:center;justify-content:center;font-size:16px}
+.notify-main{flex:1;min-width:0}
+.notify-item-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.notify-item-head b{font-size:12.5px;color:var(--ink)}
+.notify-item-head span{font-size:9.5px;color:var(--ink-3);flex:none}
+.notify-main p{margin:3px 0 0;font-size:11.5px;line-height:1.55;color:var(--ink-2);word-break:break-word}
+.notify-dot{position:absolute;top:11px;right:10px;width:7px;height:7px;border-radius:50%;background:#e0574b;box-shadow:0 0 0 2px var(--panel)}
+@media(max-width:760px){.notify-card{padding-bottom:calc(16px + env(safe-area-inset-bottom))}.notify-list{max-height:56dvh}.notify-item-head{flex-direction:column;gap:2px;align-items:flex-start}.notify-dot{top:14px;right:12px}}
+
+/* ================= v3.1.0 夜间静音模式 ================= */
+html.xy-quiet *,html.xy-quiet *::before,html.xy-quiet *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+.quiet-card{margin:0 0 14px;padding:11px 12px;border-radius:13px;border:1px solid var(--line);background:var(--panel-2);display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
+.quiet-card .nav-switch-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.quiet-card .nav-switch-copy b{font-size:12.5px;color:var(--ink)}
+.quiet-card .nav-switch-copy em{font-style:normal;font-size:10.5px;line-height:1.5;color:var(--ink-3)}
+.quiet-card .nav-switch{position:relative;width:42px;height:24px;flex:none;display:inline-block}
+.quiet-card .nav-switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:2}
+.quiet-card .nav-switch i{position:absolute;inset:0;border-radius:999px;background:var(--line);transition:background .18s}
+.quiet-card .nav-switch i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.18);transition:transform .18s}
+.quiet-card .nav-switch input:checked + i{background:var(--accent)}
+.quiet-card .nav-switch input:checked + i::after{transform:translateX(18px)}
+#btnQuietQuick.is-on{color:var(--accent);font-weight:700}
+
+/* ================= v3.1.0 语音 / 图片漂流瓶 ================= */
+.bottle-media-row{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+.bottle-media-btn{font-size:11px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink-2)}
+.bottle-media-btn.is-on{background:#d9534f;color:#fff;border-color:transparent}
+.bottle-media-prev{display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);flex-wrap:wrap}
+.bottle-media-prev[hidden]{display:none}
+.bottle-media-prev img{width:78px;height:60px;object-fit:cover;border-radius:9px;flex:none}
+.bottle-draft-mic{width:42px;height:42px;border-radius:12px;background:var(--accent-soft);display:inline-flex;align-items:center;justify-content:center;font-size:19px;flex:none}
+.bottle-draft-info{font-size:11px;color:var(--ink-2);flex:1;min-width:120px}
+.bottle-media-prev audio{height:32px;max-width:190px;flex:none}
+.bottle-draft-remove{border:0;background:transparent;color:var(--danger);font-size:11px;font-weight:650;padding:4px 6px;flex:none}
+.bottle-media{margin:8px 0 2px;border-radius:12px;overflow:hidden;background:var(--panel-2);border:1px solid var(--line-2)}
+.bottle-media.is-missing{padding:14px;text-align:center;font-size:11.5px;color:var(--ink-3)}
+.bottle-media-img img{display:block;width:100%;max-height:300px;object-fit:cover}
+.bottle-media-img.is-compact img{max-height:124px}
+.bottle-media-audio{display:flex;align-items:center;gap:8px;padding:7px 9px;flex-wrap:wrap}
+.bottle-media-audio audio{flex:1;min-width:160px;height:32px}
+.bottle-media-audio.is-compact audio{min-width:130px}
+.bottle-audio-tag{font-size:10.5px;font-weight:650;color:var(--accent);flex:none}
+.plaza-card{cursor:pointer}
+
+/* 应用内密码输入弹窗（房间密码） */
+.xy-prompt-overlay{position:fixed;inset:0;z-index:420;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,30,45,.36);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.xy-prompt-card{width:min(340px,100%);padding:20px 18px 16px;border-radius:22px;background:var(--panel);border:1px solid var(--line);box-shadow:0 24px 60px rgba(15,30,50,.28);animation:modalIn .16s var(--ease) both}
+.xy-prompt-card h3{margin:0 0 5px;font-family:var(--font-serif);font-size:17px;color:var(--ink)}
+.xy-prompt-card p{margin:0 0 12px;font-size:11.5px;line-height:1.6;color:var(--ink-3)}
+.xy-prompt-card .input{width:100%;height:42px;box-sizing:border-box}
+.xy-prompt-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.xy-prompt-actions .btn{height:36px;padding:0 15px;font-size:12.5px;border-radius:11px}
+@media(max-width:480px){.xy-prompt-overlay{align-items:flex-end;padding:0}.xy-prompt-card{width:100%;border-radius:24px 24px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom))}}
