@@ -9,15 +9,16 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https://xiaoxinovo.cc.cd https://xinyu.pc.ci; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.1.0" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.1.0">
-<link rel="stylesheet" href="glass.css?v=3.1.0">
-<link rel="stylesheet" href="wallpapers.css?v=3.1.0">
-<link rel="stylesheet" href="games-online.css?v=3.1.0">
-<link rel="stylesheet" href="voice-hall.css?v=3.1.0">
-<link rel="stylesheet" href="listen-room.css?v=3.1.0">
-<link rel="stylesheet" href="points.css?v=3.1.0">
-<link rel="stylesheet" href="dress.css?v=3.1.0">
+<link rel="icon" href="favicon.svg?v=3.2.0" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.2.0">
+<link rel="stylesheet" href="glass.css?v=3.2.0">
+<link rel="stylesheet" href="wallpapers.css?v=3.2.0">
+<link rel="stylesheet" href="games-online.css?v=3.2.0">
+<link rel="stylesheet" href="voice-hall.css?v=3.2.0">
+<link rel="stylesheet" href="listen-room.css?v=3.2.0">
+<link rel="stylesheet" href="points.css?v=3.2.0">
+<link rel="stylesheet" href="dress.css?v=3.2.0">
+<link rel="stylesheet" href="v32.css?v=3.2.0">
 </head>
 <body>
 
@@ -218,6 +219,7 @@
     <div class="sb-foot">
       <span><i class="dot"></i><b id="onlineFoot">0</b> 人在线</span>
       <button class="link-btn" type="button" id="btnThemeQuick">换肤</button>
+      <button class="link-btn" type="button" id="btnModeQuick" aria-label="切换深色模式">深色</button>
       <button class="link-btn" type="button" id="btnQuietQuick" aria-pressed="false">夜间静音</button>
     </div>
   </aside>
@@ -281,6 +283,7 @@
           <p>发第一句话，破个冰吧。</p>
         </div>
       </div>
+      <div class="drop-hint" id="dropHint" hidden><svg class="ico"><use href="#i-image"/></svg><b>松开鼠标，发送图片</b><span>也可以直接按 Ctrl + V 粘贴图片</span></div>
       <div class="typing-line" id="typingLine" hidden></div>
       <button class="jump-new" id="btnJumpNew" type="button" hidden><svg class="ico"><use href="#i-arrow-down"/></svg><span id="jumpNewText">1 条新消息</span></button>
 
@@ -311,7 +314,7 @@
               <b>语音</b><em>按住说话</em>
             </button>
           </div>
-          <div class="attach-foot">图片自动压缩 · 视频最长 10 秒 · 云端保留 48 小时</div>
+          <div class="attach-foot">图片自动压缩 · 支持粘贴 / 拖拽发图 · 视频最长 10 秒</div>
         </div>
 
         <div class="composer-row composer-v4" id="composerRow">
@@ -332,6 +335,7 @@
         </div>
 
         <div class="voice-hint" id="voiceHint" hidden>松开发送 · 上滑取消</div>
+        <div class="mention-pop" id="mentionPop" hidden role="listbox" aria-label="选择要 @ 的人"></div>
         <div class="emoji-pop" id="emojiPop" hidden role="menu" aria-label="表情与贴纸">
           <div class="pop-tabs"><button class="is-on" type="button" data-pop="emoji">表情</button><button type="button" data-pop="sticker">贴纸</button></div>
           <div class="pop-grid" id="popGrid"></div>
@@ -566,6 +570,18 @@
       <div class="modal-actions"><button class="btn btn-ghost" type="submit" id="btnChangePwd">修改密码</button></div>
     </form>
     <div class="divider"></div>
+    <div class="mode-card">
+      <div class="mode-card-copy">
+        <b>外观模式</b>
+        <em>选择浅色或深色，也可以跟随系统自动切换</em>
+      </div>
+      <div class="mode-seg" id="colorModeSeg" role="group" aria-label="外观模式">
+        <button type="button" data-color-mode="light">浅色</button>
+        <button type="button" data-color-mode="dark">深色</button>
+        <button type="button" data-color-mode="system">跟随系统</button>
+      </div>
+    </div>
+    <div class="divider"></div>
     <label class="nav-switch-card quiet-card" for="quietToggle">
       <span class="nav-switch-copy">
         <b>夜间静音模式</b>
@@ -665,7 +681,12 @@
   <div class="modal-scrim" data-close></div>
   <div class="modal-card">
     <button class="icon-btn modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
-    <div class="modal-head"><h2 id="searchTitle">搜索消息</h2><p>在当前频道已加载的消息里直接找，不经过服务器。</p></div>
+    <div class="modal-head"><h2 id="searchTitle">搜索与收藏</h2><p id="searchHint">在当前频道已加载的消息里直接找，输入关键词就能定位。</p></div>
+    <div class="search-scope-tabs" id="searchScopeTabs" role="tablist" aria-label="搜索范围">
+      <button type="button" class="is-on" data-search-scope="room" role="tab" aria-selected="true">当前频道</button>
+      <button type="button" data-search-scope="all" role="tab" aria-selected="false">全部频道</button>
+      <button type="button" data-search-scope="fav" role="tab" aria-selected="false">我的收藏</button>
+    </div>
     <div class="search-box"><svg class="ico"><use href="#i-search"/></svg><input id="inputSearch" type="search" placeholder="搜索消息内容或发言人…" autocomplete="off" aria-label="搜索关键词"><kbd>Esc</kbd></div>
     <div class="search-results" id="searchResults"></div>
   </div>
@@ -765,12 +786,12 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.1.0"></script>
-<script src="app.js?v=3.1.0" defer></script>
-<script src="games-online.js?v=3.1.0" defer></script>
-<script src="voice-hall.js?v=3.1.0" defer></script>
-<script src="listen-room.js?v=3.1.0" defer></script>
-<script src="points.js?v=3.1.0" defer></script>
-<script src="dress.js?v=3.1.0" defer></script>
+<script src="config.js?v=3.2.0"></script>
+<script src="app.js?v=3.2.0" defer></script>
+<script src="games-online.js?v=3.2.0" defer></script>
+<script src="voice-hall.js?v=3.2.0" defer></script>
+<script src="listen-room.js?v=3.2.0" defer></script>
+<script src="points.js?v=3.2.0" defer></script>
+<script src="dress.js?v=3.2.0" defer></script>
 </body>
 </html>
