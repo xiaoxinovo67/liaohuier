@@ -46,8 +46,10 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '3.1.0';
+const VERSION = '3.2.0';
 const MAX_BODY = 64 * 1024;
+const MAX_FAVORITES = 100;
+const RECALL_WINDOW_MS = 2 * 60 * 1000;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
 const MAX_ROOM_NAME = 20;
@@ -157,6 +159,8 @@ function loadDb() {
     for (const u of d.users) {
       if (!u || typeof u !== 'object') continue;
       if (u.totp && (!u.totp.enabled || typeof u.totp.secret !== 'string' || !u.totp.secret)) u.totp = null;
+      if (!Array.isArray(u.favorites)) u.favorites = [];
+      u.favorites = u.favorites.filter((f) => f && typeof f === 'object' && typeof f.id === 'string' && f.id && f.roomId && typeof f.ts === 'number').slice(0, MAX_FAVORITES);
     }
     // v2.5.9 安全升级：管理员会话全部重新登录，并强制绑定两步验证
     d.securityRev = Number(d.securityRev) || 0;
@@ -506,12 +510,64 @@ function publicReactions(m) {
   return out;
 }
 function publicMessage(m) {
+  const recalled = !!m.recalled;
   return {
     id: m.id, roomId: m.roomId, seq: m.seq, userId: m.userId,
-    name: m.name, text: m.text, ts: m.ts, replyTo: m.replyTo || null,
-    kind: m.kind || 'text', media: m.media || null,
-    reactions: publicReactions(m),
+    name: m.name, text: recalled ? '消息已撤回' : m.text, ts: m.ts, replyTo: recalled ? null : (m.replyTo || null),
+    kind: recalled ? 'text' : (m.kind || 'text'), media: recalled ? null : (m.media || null),
+    reactions: recalled ? {} : publicReactions(m),
+    mentions: !recalled && Array.isArray(m.mentions)
+      ? m.mentions.filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string').slice(0, 10).map((x) => ({ id: x.id, name: x.name }))
+      : [],
+    recalled, recalledAt: recalled ? (Number(m.recalledAt) || 0) : 0,
   };
+}
+function userFavoritesOf(u) {
+  if (!u) return [];
+  if (!Array.isArray(u.favorites)) u.favorites = [];
+  return u.favorites;
+}
+function sortedFavorites(u) {
+  return userFavoritesOf(u).slice().sort((a, b) => (Number(b.savedAt) || 0) - (Number(a.savedAt) || 0));
+}
+function favoriteSnapshot(m, room) {
+  return {
+    id: m.id, roomId: m.roomId, roomName: room ? room.name : '', userId: m.userId, name: m.name,
+    text: m.text || '', ts: m.ts, kind: m.kind || 'text', media: m.media || null,
+    mentions: Array.isArray(m.mentions) ? m.mentions.slice(0, 10) : [], savedAt: Date.now(),
+    recalled: !!m.recalled, recalledAt: Number(m.recalledAt) || 0,
+  };
+}
+function maskRecalledInFavorites(msg) {
+  if (!msg || !msg.recalled) return;
+  for (const u of db.users) {
+    const arr = Array.isArray(u && u.favorites) ? u.favorites : null;
+    if (!arr) continue;
+    for (const f of arr) {
+      if (!f || f.id !== msg.id) continue;
+      f.text = '消息已撤回'; f.kind = 'text'; f.media = null; f.mentions = [];
+      f.recalled = true; f.recalledAt = Number(msg.recalledAt) || Date.now();
+    }
+  }
+}
+function resolveMentions(rawIds, text, selfId) {
+  const out = [], seen = new Set();
+  const push = (u) => {
+    if (!u || u.id === selfId || seen.has(u.id) || out.length >= 10) return;
+    seen.add(u.id); out.push({ id: u.id, name: u.nickname || u.username });
+  };
+  if (Array.isArray(rawIds)) {
+    for (const id of rawIds.slice(0, 20)) if (typeof id === 'string') push(findUserById(id));
+  }
+  const raw = String(text || '');
+  if (raw.includes('@')) {
+    for (const u of db.users) {
+      if (out.length >= 10) break;
+      const nm = u && (u.nickname || u.username);
+      if (nm && raw.includes('@' + nm)) push(u);
+    }
+  }
+  return out.slice(0, 10);
 }
 
 /* ---------------- 媒体上传 / 保留策略 ---------------- */
@@ -560,6 +616,7 @@ function mediaInUse(name) {
   if (db.messages.some((m) => m.media && m.media.url === u)) return true;
   if ((db.bottles || []).some((b) => b && b.media && b.media.url === u)) return true;
   if ((db.users || []).some((x) => x && x.wallpaper === u)) return true;
+  if ((db.users || []).some((x) => x && Array.isArray(x.favorites) && x.favorites.some((f) => f && f.media && f.media.url === u))) return true;
   return false;
 }
 function removeMediaByName(name) {
@@ -2270,6 +2327,7 @@ async function handleApi(req, res, url) {
         if (src) replyTo = { id: src.id, name: src.name, text: String(src.text || '[消息]').slice(0, 80) };
       }
 
+      const mentions = resolveMentions(b.mentions, text, a.user.id);
       const msg = {
         id: rid('m'),
         roomId: room.id,
@@ -2282,6 +2340,7 @@ async function handleApi(req, res, url) {
         replyTo,
         kind: media ? media.kind : 'text',
         media,
+        mentions,
       };
       db.messages.push(msg);
 
@@ -2302,9 +2361,97 @@ async function handleApi(req, res, url) {
       }
 
       broadcast('message', { roomId: room.id, message: publicMessage(msg) });
+      for (const mention of mentions) {
+        if (!mention || mention.id === a.user.id) continue;
+        notifyUser(mention.id, {
+          type: 'mention',
+          title: '有人 @ 了你',
+          body: (a.user.nickname || a.user.username) + ' 在 #' + room.name + ' 提到了你：' + String(text || '').slice(0, 80),
+          data: { view: 'chat', roomId: room.id, messageId: msg.id },
+        });
+      }
       try { pointsApi.recordTask(a.user.id, 'chat', 1); } catch {}
       return sendJson(res, 200, { ok: true, message: publicMessage(msg) });
     }
+  }
+
+  // 全局 / 单房间消息搜索（只搜未撤回的消息）
+  if (m === 'GET' && p === '/api/search/messages') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const q = String(url.searchParams.get('q') || '').trim().slice(0, 80);
+    if (!q) return sendJson(res, 200, { ok: true, results: [], total: 0 });
+    const roomId = url.searchParams.get('roomId') || '';
+    const limit = Math.min(60, Math.max(1, parseInt(url.searchParams.get('limit') || '50', 10) || 50));
+    const needle = q.toLowerCase();
+    const all = db.messages.filter((x) => x && !x.recalled && (!roomId || x.roomId === roomId)
+      && (String(x.text || '').toLowerCase().includes(needle) || String(x.name || '').toLowerCase().includes(needle)));
+    const results = all.slice(-limit).reverse().map((x) => ({ ...publicMessage(x), roomName: (roomById(x.roomId) || {}).name || '' }));
+    return sendJson(res, 200, { ok: true, results, total: all.length });
+  }
+
+  // 我的收藏（保存消息快照，原消息过期后也能查看）
+  if (m === 'GET' && p === '/api/favorites') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    return sendJson(res, 200, { ok: true, favorites: sortedFavorites(a.user) });
+  }
+  let mf = p.match(/^\/api\/messages\/([A-Za-z0-9_\-]+)\/favorite$/);
+  if (mf && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const msg = db.messages.find((x) => x.id === mf[1]);
+    if (!msg) return sendJson(res, 404, { ok: false, msg: '消息不存在或已被删除' });
+    if (msg.recalled) return sendJson(res, 400, { ok: false, msg: '撤回的消息不能收藏' });
+    const arr = userFavoritesOf(a.user);
+    const idx = arr.findIndex((f) => f && f.id === msg.id);
+    let favorited;
+    if (idx >= 0) { arr.splice(idx, 1); favorited = false; }
+    else {
+      arr.unshift(favoriteSnapshot(msg, roomById(msg.roomId)));
+      if (arr.length > MAX_FAVORITES) arr.length = MAX_FAVORITES;
+      favorited = true;
+    }
+    saveDb();
+    return sendJson(res, 200, { ok: true, favorited, favorites: sortedFavorites(a.user) });
+  }
+  let mfd = p.match(/^\/api\/favorites\/([A-Za-z0-9_\-]+)$/);
+  if (mfd && m === 'DELETE') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const arr = userFavoritesOf(a.user);
+    const idx = arr.findIndex((f) => f && f.id === mfd[1]);
+    if (idx >= 0) { arr.splice(idx, 1); saveDb(); }
+    return sendJson(res, 200, { ok: true, favorites: sortedFavorites(a.user) });
+  }
+
+  // 撤回自己的消息（发送后 2 分钟内）
+  let mc = p.match(/^\/api\/messages\/([A-Za-z0-9_\-]+)\/recall$/);
+  if (mc && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const msg = db.messages.find((x) => x.id === mc[1]);
+    if (!msg) return sendJson(res, 404, { ok: false, msg: '消息不存在或已被删除' });
+    if (msg.userId !== a.user.id) return sendJson(res, 403, { ok: false, msg: '只能撤回自己的消息' });
+    if (msg.recalled) return sendJson(res, 200, { ok: true, message: publicMessage(msg) });
+    if (Date.now() - (Number(msg.ts) || 0) > RECALL_WINDOW_MS) {
+      return sendJson(res, 400, { ok: false, code: 'RECALL_EXPIRED', msg: '超过 2 分钟就不能撤回了' });
+    }
+    const oldMedia = msg.media || null;
+    msg.recalled = true;
+    msg.recalledAt = Date.now();
+    msg.media = null;
+    msg.kind = 'text';
+    msg.text = '消息已撤回';
+    msg.replyTo = null;
+    msg.reactions = {};
+    msg.mentions = [];
+    maskRecalledInFavorites(msg);
+    if (oldMedia) cleanupMediaFromMessages([{ media: oldMedia }]);
+    saveDb();
+    const pub = publicMessage(msg);
+    broadcast('message:recall', { roomId: msg.roomId, id: msg.id, message: pub });
+    return sendJson(res, 200, { ok: true, message: pub });
   }
 
   // 消息表情回应（同一人点同一表情＝取消）
@@ -2314,6 +2461,7 @@ async function handleApi(req, res, url) {
     if (!a) return;
     const msg = db.messages.find((x) => x.id === mr[1]);
     if (!msg) return sendJson(res, 404, { ok: false, msg: '消息不存在或已被删除' });
+    if (msg.recalled) return sendJson(res, 400, { ok: false, msg: '撤回的消息不能回应' });
     const b = await readBody(req);
     const emoji = typeof b.emoji === 'string' ? b.emoji : '';
     if (!MSG_REACTIONS.includes(emoji)) return sendJson(res, 400, { ok: false, msg: '不支持这个表情回应' });
