@@ -597,10 +597,23 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error('当前浏览器不支持麦克风采集');
     }
-    const s = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-      video: false,
-    });
+    ensureAudioCtx();
+    let s;
+    try {
+      s = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+        video: false,
+      });
+    } catch (e) {
+      if (e && e.name === 'NotAllowedError') throw new Error('需要麦克风权限，请在系统弹窗点“允许”后重试');
+      if (e && (e.name === 'NotReadableError' || e.name === 'OverconstrainedError' || e.name === 'TypeError' || e.name === 'AbortError')) {
+        try { s = await navigator.mediaDevices.getUserMedia({ audio: true, video: false }); }
+        catch (e2) {
+          if (e2 && e2.name === 'NotAllowedError') throw new Error('需要麦克风权限，请在系统弹窗点“允许”后重试');
+          throw new Error('麦克风被占用或系统未放行，请检查昕屿的麦克风权限后重试');
+        }
+      } else throw e;
+    }
     localStream = s;
     const seat = selfSeatObj();
     applyLocalMute(!!(seat && seat.muted));

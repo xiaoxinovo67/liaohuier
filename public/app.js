@@ -279,7 +279,7 @@
     notifications: [],
     notifyUnread: 0,
     bottleDraft: null,
-    bottleRecorder: null,
+    bottleRecorder: null, bottleNativeRec: false, bottleNativeTimer: null, bottleNativeStartedAt: 0,
     quiet: store.get('xy_quiet', '0') === '1',
     favorites: [],
     favoriteIds: new Set(),
@@ -2484,7 +2484,45 @@
     }
   });
   $('#bottleInput').addEventListener('input', (e) => { $('#bottleCount').textContent = e.target.value.length + ' / 300'; });
+  /* ---- 安卓原生录音兜底（App 内 WebView getUserMedia 报 Could not start audio source 时使用） ---- */
+  function nativeAudioBridge() { try { return (typeof window !== 'undefined' && window.XinyuNativeAudio) || null; } catch { return null; } }
+  function nativeAudioAvailable() { const b = nativeAudioBridge(); return !!(b && typeof b.startRecording === 'function' && typeof b.stopRecording === 'function'); }
+  function nativeAudioStart() { try { const b = nativeAudioBridge(); if (!b) return false; const ok = b.startRecording(); return ok === true || ok === 'true' || ok === 1; } catch { return false; } }
+  function nativeAudioStopBlob() {
+    try {
+      const b = nativeAudioBridge(); if (!b || typeof b.stopRecording !== 'function') return null;
+      const b64 = b.stopRecording();
+      if (!b64 || typeof b64 !== 'string') return null;
+      const bin = atob(b64); if (!bin.length) return null;
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: 'audio/mp4' });
+    } catch { return null; }
+  }
+  function micPermissionHint() { return '需要麦克风权限：请在系统弹窗点“允许”，或到手机设置 → 应用 → 昕屿 → 权限 打开麦克风'; }
+  async function finishBottleNativeRecording() {
+    if (!state.bottleNativeRec) return;
+    state.bottleNativeRec = false;
+    if (state.bottleNativeTimer) { clearTimeout(state.bottleNativeTimer); state.bottleNativeTimer = null; }
+    const started = state.bottleNativeStartedAt || Date.now(); state.bottleNativeStartedAt = 0;
+    renderBottleDraft();
+    const blob = nativeAudioStopBlob();
+    if (!blob || !blob.size) { toast('没有录到声音，再试一次', 'warn'); return; }
+    try {
+      const up = await uploadMediaBlob(blob, 'audio/mp4');
+      const duration = Math.max(1, Math.min(60, Math.round((Date.now() - started) / 1000)));
+      clearBottleDraft();
+      state.bottleDraft = { kind: 'audio', mediaId: up.mediaId, url: up.url, preview: URL.createObjectURL(blob), duration };
+      renderBottleDraft(); toast('语音准备好了，可以扔进海里');
+    } catch (err) { toast(err.message || '语音上传失败', 'warn'); }
+  }
   function clearBottleDraft() {
+    if (state.bottleNativeRec) {
+      try { const b = nativeAudioBridge(); if (b) b.stopRecording(); } catch {}
+      state.bottleNativeRec = false;
+      if (state.bottleNativeTimer) { clearTimeout(state.bottleNativeTimer); state.bottleNativeTimer = null; }
+      state.bottleNativeStartedAt = 0;
+    }
     if (state.bottleRecorder && state.bottleRecorder.state === 'recording') { try { state.bottleRecorder.stop(); } catch {} }
     state.bottleRecorder = null;
     if (state.bottleDraft && state.bottleDraft.preview && String(state.bottleDraft.preview).startsWith('blob:')) { try { URL.revokeObjectURL(state.bottleDraft.preview); } catch {} }
@@ -2494,7 +2532,8 @@
   function renderBottleDraft() {
     const box = $('#bottleMediaPrev'); if (!box) return;
     const d = state.bottleDraft;
-    const ab = $('#btnBottleAudio'); if (ab) { ab.classList.toggle('is-on', !!(state.bottleRecorder && state.bottleRecorder.state === 'recording')); ab.textContent = (state.bottleRecorder && state.bottleRecorder.state === 'recording') ? '⏹ 点这里停止录音' : '🎙 录段语音'; }
+    const recOn = !!((state.bottleRecorder && state.bottleRecorder.state === 'recording') || state.bottleNativeRec);
+    const ab = $('#btnBottleAudio'); if (ab) { ab.classList.toggle('is-on', recOn); ab.textContent = recOn ? '⏹ 点这里停止录音' : '🎙 录段语音'; }
     if (!d) { box.hidden = true; box.replaceChildren(); return; }
     box.hidden = false;
     const frag = document.createDocumentFragment();
@@ -2541,7 +2580,17 @@
     } catch (err) { toast(err.message || '图片上传失败', 'warn'); }
   });
   $('#btnBottleAudio') && $('#btnBottleAudio').addEventListener('click', async () => {
+    if (state.bottleNativeRec) { await finishBottleNativeRecording(); return; }
     if (state.bottleRecorder && state.bottleRecorder.state === 'recording') { try { state.bottleRecorder.stop(); } catch {} return; }
+    if (nativeAudioAvailable()) {
+      if (!nativeAudioStart()) { toast(micPermissionHint(), 'warn'); return; }
+      state.bottleNativeRec = true; state.bottleNativeStartedAt = Date.now();
+      state.bottleNativeTimer = setTimeout(() => {
+        if (state.bottleNativeRec) { toast('语音最长 60 秒，已自动停止', 'warn'); finishBottleNativeRecording(); }
+      }, 60000);
+      renderBottleDraft(); toast('开始录音，再点一次停止（最长 60 秒）');
+      return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') { toast('当前设备不支持录音，可以用文字漂流瓶', 'warn'); return; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -2575,7 +2624,7 @@
     e.preventDefault();
     const input = $('#bottleInput'); const text = input.value.trim(); const draft = state.bottleDraft;
     if (!text && !draft) return toast('写一句话，或者放张图片/录段语音吧', 'warn');
-    if (state.bottleRecorder && state.bottleRecorder.state === 'recording') return toast('先把语音录完再扔出去吧', 'warn');
+    if ((state.bottleRecorder && state.bottleRecorder.state === 'recording') || state.bottleNativeRec) return toast('先把语音录完再扔出去吧', 'warn');
     const btn = $('#btnThrowBottle'); btn.disabled = true;
     try {
       const ttlDays = Number(($('#bottleTtl') && $('#bottleTtl').value) || 3);
@@ -3996,6 +4045,15 @@
     if (hint) { hint.hidden = true; hint.classList.remove('is-cancel'); }
     const cleanup = () => { try { if (rs.stream) rs.stream.getTracks().forEach((t) => t.stop()); } catch {} };
     if (!rs.started) { cleanup(); return; }
+    if (rs.native) {
+      const blob = nativeAudioStopBlob();
+      const dur = (Date.now() - (rs.startedAt || Date.now())) / 1000;
+      if (cancel) return;
+      if (!blob || !blob.size) { toast('没有录到声音，再试一次', 'warn'); return; }
+      if (dur < 0.6) { toast('说话时间太短啦', 'warn'); return; }
+      sendMediaMessage({ blob, mime: 'audio/mp4', kind: 'audio', caption: '', duration: Math.round(dur * 10) / 10 });
+      return;
+    }
     try {
       const mr = rs.mr;
       mr.onstop = () => {
@@ -4011,8 +4069,32 @@
       if (mr.state !== 'inactive') mr.stop(); else cleanup();
     } catch { cleanup(); }
   }
+  function showRecordingUI(st) {
+    const btn = $('#btnTalk'), hint = $('#voiceHint');
+    if (btn) { btn.classList.add('is-recording'); btn.textContent = '松开 发送'; }
+    if (hint) { hint.hidden = false; hint.classList.remove('is-cancel'); hint.textContent = '松开发送 · 上滑取消 · 0s / 60s'; }
+    st.tickTimer = setInterval(() => {
+      if (recState !== st) return;
+      const sec = Math.min(60, Math.max(0, Math.floor((Date.now() - st.startedAt) / 1000)));
+      const h = $('#voiceHint');
+      if (h && !st.cancelled) h.textContent = '松开发送 · 上滑取消 · ' + sec + 's / 60s';
+    }, 250);
+    st.maxTimer = setTimeout(() => {
+      if (recState !== st) return;
+      toast('语音最长 60 秒，已自动发送', 'warn');
+      st.released = true;
+      endRecording(false);
+    }, 60000);
+  }
   async function beginRecording(st) {
     try {
+      if (nativeAudioAvailable()) {
+        if (!nativeAudioStart()) throw new Error(micPermissionHint());
+        if (recState !== st || st.released || st.cancelled) { nativeAudioStopBlob(); return; }
+        st.native = true; st.startedAt = Date.now(); st.started = true;
+        showRecordingUI(st);
+        return;
+      }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { throw new Error('这台设备不支持录音'); }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
       if (recState !== st || st.released || st.cancelled) { try { stream.getTracks().forEach((t) => t.stop()); } catch {} return; }
@@ -4023,24 +4105,11 @@
       mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
       st.stream = stream; st.mr = mr; st.chunks = chunks; st.startedAt = Date.now(); st.started = true;
       mr.start(200);
-      const btn = $('#btnTalk'), hint = $('#voiceHint');
-      if (btn) { btn.classList.add('is-recording'); btn.textContent = '松开 发送'; }
-      if (hint) { hint.hidden = false; hint.classList.remove('is-cancel'); hint.textContent = '松开发送 · 上滑取消 · 0s / 60s'; }
-      st.tickTimer = setInterval(() => {
-        if (recState !== st) return;
-        const sec = Math.min(60, Math.max(0, Math.floor((Date.now() - st.startedAt) / 1000)));
-        const h = $('#voiceHint');
-        if (h && !st.cancelled) h.textContent = '松开发送 · 上滑取消 · ' + sec + 's / 60s';
-      }, 250);
-      st.maxTimer = setTimeout(() => {
-        if (recState !== st) return;
-        toast('语音最长 60 秒，已自动发送', 'warn');
-        st.released = true;
-        endRecording(false);
-      }, 60000);
+      showRecordingUI(st);
     } catch (err) {
       if (recState === st) { recState = null; const btn = $('#btnTalk'); if (btn) { btn.classList.remove('is-recording', 'is-cancel'); btn.textContent = '按住 说话'; } const hint = $('#voiceHint'); if (hint) hint.hidden = true; }
-      toast((err && err.name === 'NotAllowedError') ? '需要麦克风权限才能发语音' : ('无法使用麦克风：' + ((err && err.message) || '未知错误')), 'warn');
+      const raw = (err && err.message) || '未知错误';
+      toast(raw.indexOf('需要麦克风权限') >= 0 ? raw : (err && err.name === 'NotAllowedError' ? micPermissionHint() : ('无法使用麦克风：' + raw)), 'warn');
     }
   }
   function bindTalkButton() {

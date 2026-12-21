@@ -475,7 +475,15 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { notify('这台设备不支持语音连麦'); return; }
     voicePending = true;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      } catch (e) {
+        if (e && e.name === 'NotAllowedError') throw e;
+        if (e && (e.name === 'NotReadableError' || e.name === 'OverconstrainedError' || e.name === 'TypeError' || e.name === 'AbortError')) {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        } else throw e;
+      }
       if (!room) { try { stream.getTracks().forEach((t) => t.stop()); } catch {} voicePending = false; return; }
       voiceStream = stream; voiceOn = true; voiceRoomId = room.id; voiceNeedsUnlock = false;
       const d = await api('/api/games/rooms/' + room.id + '/voice', { method: 'POST', body: { on: true } });
@@ -486,7 +494,7 @@
       voicePending = false;
       if (voiceStream) { try { voiceStream.getTracks().forEach((t) => t.stop()); } catch {} }
       voiceStream = null; voiceOn = false;
-      const msg = (e && e.name === 'NotAllowedError') ? '需要麦克风权限才能语音连麦' : '语音连麦开启失败' + (e && e.message ? '：' + e.message : '');
+      const msg = (e && e.name === 'NotAllowedError') ? '需要麦克风权限，请在系统弹窗点“允许”后重试' : ('语音连麦开启失败' + (e && e.message ? '：' + e.message : ''));
       notify(msg);
     }
   }
