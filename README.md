@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.2.0）
+# 昕屿 XIN ISLE · 聊天室（v3.2.1）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -25,12 +25,16 @@ liaohuier/
 │   ├── sync-assets.sh         # 把 public/ 聊天前端同步到 assets/www 并写入线上地址
 │   └── app/src/main/assets/www/
 ├── dist/
-│   └── xinyu-v3.2.0.apk       # 可直接安装的安卓安装包（debug 签名）
+│   └── xinyu-v3.2.1.apk       # 可直接安装的安卓安装包（debug 签名）
 ├── Dockerfile                 # Railway 容器部署
 ├── package.json
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.2.1 修复安卓语音
+
+- 修复安卓 App 里语音厅上麦提示 `Could not start audio source`、聊天语音 / 漂流瓶语音提示“麦克风没有授权或不可用”的问题：补充 `MODIFY_AUDIO_SETTINGS` 权限，启动时先申请麦克风权限再创建页面，并在 App 内新增原生 `MediaRecorder` 录音兜底，聊天语音与漂流瓶语音直接走系统录音；语音厅连麦增加简化约束重试与中文错误提示。
 
 ## v3.2.0 新增功能
 
