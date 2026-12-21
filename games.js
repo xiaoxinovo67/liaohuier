@@ -11,6 +11,27 @@ const crypto = require('node:crypto');
 
 class GameError extends Error {}
 
+function hashRoomPass(pw) {
+  return crypto.createHash('sha256').update('xy-room:' + String(pw || '')).digest('hex').slice(0, 32);
+}
+function normRoomPass(raw) {
+  const v = String(raw == null ? '' : raw).trim();
+  if (!v) return '';
+  return /^[A-Za-z0-9]{4,12}$/.test(v) ? v : null;
+}
+const FUN_TRUTHS = [
+  '你最想删掉的一段聊天记录是什么？', '最近一次偷偷笑出声是因为什么？', '你手机里最舍不得删的一张照片是什么？',
+  '如果明天醒来会一项技能，你选什么？', '你最近一次说谎是对谁说的？', '你理想中的周末是怎么过的？',
+  '你做过最勇敢的一件事是什么？', '你最近单曲循环最多的是哪首歌？', '你最喜欢自己身上的哪个优点？',
+  '如果只能带一样东西去荒岛，你带什么？', '你最近一次被感动是什么时候？', '你最想对一年前的自己说什么？',
+];
+const FUN_DARES = [
+  '用最夸张的语气念一句“今天也要开心呀”。', '给聊天列表里的第三个人发一句“在吗”。', '模仿一种动物叫三秒钟。',
+  '用五个词形容你现在的心情。', '对着镜子夸自己三句。', '唱出你最近最常听的一句歌词。',
+  '用方言说一句“我喜欢你”。', '摆一个你自认为最帅/最美的姿势保持五秒。', '把输入法第一页的第三个词念出来。',
+  '给身边最近的人一个真诚的赞美。', '用播音腔说“晚安，好梦”。', '闭眼十秒，然后说出你最先想到的一个名字。',
+];
+
 const META = {
   gomoku: { name: '五子棋', min: 2, max: 2, desc: '双人在线对弈 · 15×15 棋盘' },
   doudizhu: { name: '斗地主', min: 3, max: 3, desc: '三人斗地主 · 叫分抢地主' },
@@ -161,7 +182,7 @@ function comboBeats(a, b) {
 }
 
 module.exports = function initGames(opts) {
-  const { DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS, sendToUser, areFriends, findUser } = opts;
+  const { DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS, sendToUser, areFriends, findUser, notify } = opts;
   const rooms = new Map();
   const roomSse = new Map(); // roomId -> Set<{res,userId}>
   const actionHits = new Map();
@@ -228,6 +249,7 @@ module.exports = function initGames(opts) {
       status: room.status, players: publicPlayers(room), myId: userId, mySeat: me ? me.seat : -1,
       minPlayers: META[room.game].min, maxPlayers: META[room.game].max,
       rules: normalizeRules(room.game, room.rules), rulesText: ruleTextFor(room.game, room.rules),
+      locked: !!room.passHash, isHost: room.hostId === userId,
     };
     if (!me) return { ...base, left: true };
     const d = room.data || {};
@@ -293,7 +315,7 @@ module.exports = function initGames(opts) {
     roomSse.delete(id);
   }
   function roomSummary(room) {
-    return { id: room.id, game: room.game, gameName: META[room.game].name, status: room.status, playerCount: room.players.length, maxPlayers: META[room.game].max, hostName: playerName(room, room.players.find((p) => p.id === room.hostId)?.seat ?? 0), rules: normalizeRules(room.game, room.rules), rulesText: ruleTextFor(room.game, room.rules) };
+    return { id: room.id, game: room.game, gameName: META[room.game].name, status: room.status, playerCount: room.players.length, maxPlayers: META[room.game].max, hostName: playerName(room, room.players.find((p) => p.id === room.hostId)?.seat ?? 0), rules: normalizeRules(room.game, room.rules), rulesText: ruleTextFor(room.game, room.rules), locked: !!room.passHash };
   }
   function leaveOtherRooms(userId, exceptId) {
     for (const room of [...rooms.values()]) {
@@ -774,12 +796,15 @@ module.exports = function initGames(opts) {
         const b = await readBody(req);
         const game = String(b.game || '');
         if (!META[game]) { sendJson(res, 400, { ok: false, msg: '没有这个游戏' }); return true; }
+        const pw = normRoomPass(b.password);
+        if (pw === null) { sendJson(res, 400, { ok: false, msg: '房间密码需要 4–12 位字母或数字' }); return true; }
         leaveOtherRooms(a.user.id, null);
         const id = makeRoomId();
         const u = okUser(a.user);
         const room = {
           id, game, hostId: a.user.id, status: 'waiting', players: [],
           rules: normalizeRules(game, b.rules),
+          passHash: pw ? hashRoomPass(pw) : '',
           createdAt: Date.now(), updatedAt: Date.now(), data: {},
         };
         room.players.push({ id: u.id, nickname: u.name, seat: 0, online: true, left: false, score: 0, voiceOn: false });
@@ -790,7 +815,7 @@ module.exports = function initGames(opts) {
       }
     }
 
-    const match = /^\/api\/games\/rooms\/([A-Za-z0-9]{4,10})(?:\/(events|join|leave|start|action|invite|voice|signal))?$/.exec(p);
+    const match = /^\/api\/games\/rooms\/([A-Za-z0-9]{4,10})(?:\/(events|join|leave|start|action|invite|voice|signal|fun))?$/.exec(p);
     if (!match) { sendJson(res, 404, { ok: false, msg: '接口不存在' }); return true; }
     const id = match[1], sub = match[2] || '';
 
@@ -841,6 +866,10 @@ module.exports = function initGames(opts) {
     }
     if (m === 'POST' && sub === 'join') {
       if (player && !player.left) { sendJson(res, 200, { ok: true, room: stateFor(room, a.user.id) }); return true; }
+      if (room.passHash) {
+        let jb = {}; try { jb = await readBody(req); } catch {}
+        if (hashRoomPass(jb && jb.password) !== room.passHash) { sendJson(res, 403, { ok: false, code: 'ROOM_LOCKED', msg: '这个房间需要密码，密码不对进不去' }); return true; }
+      }
       if (room.status === 'playing') { sendJson(res, 409, { ok: false, msg: '游戏已经开始了，等下一局吧' }); return true; }
       if (room.players.filter((x) => !x.left).length >= META[room.game].max) { sendJson(res, 409, { ok: false, msg: '房间人数已满' }); return true; }
       leaveOtherRooms(a.user.id, room.id);
@@ -887,7 +916,28 @@ module.exports = function initGames(opts) {
       list.push(invite);
       pendingInvites.set(targetId, list.slice(-20));
       if (typeof sendToUser === 'function') sendToUser(targetId, 'game:invite', { invite });
+      if (typeof notify === 'function') notify(targetId, { type: 'invite', title: '组队邀请', body: fromName + ' 邀请你加入「' + META[room.game].name + '」房间 ' + room.id, data: { roomId: room.id, game: room.game, view: 'game' } });
       sendJson(res, 200, { ok: true, invite, msg: '已邀请 ' + (target.nickname || target.username) + ' 加入房间' });
+      return true;
+    }
+    if (m === 'POST' && sub === 'fun') {
+      if (!player || player.left) { sendJson(res, 403, { ok: false, msg: '你不在房间里' }); return true; }
+      const b = await readBody(req);
+      const type = ['dice', 'wheel', 'truth', 'dare'].includes(b.type) ? b.type : '';
+      if (!type) { sendJson(res, 400, { ok: false, msg: '不支持的小游戏类型' }); return true; }
+      let result = '', options = null;
+      if (type === 'dice') result = String(crypto.randomInt(1, 7));
+      else if (type === 'truth') result = FUN_TRUTHS[crypto.randomInt(FUN_TRUTHS.length)];
+      else if (type === 'dare') result = FUN_DARES[crypto.randomInt(FUN_DARES.length)];
+      else {
+        options = Array.isArray(b.options) ? b.options.map((x) => String(x || '').trim().slice(0, 16)).filter(Boolean).slice(0, 8) : [];
+        if (options.length < 2) { sendJson(res, 400, { ok: false, msg: '转盘至少需要 2 个选项' }); return true; }
+        result = options[crypto.randomInt(options.length)];
+      }
+      const u = okUser(a.user);
+      const fun = { id: 'fun' + Date.now().toString(36), type, result, options, byId: u.id, byName: u.name, ts: Date.now() };
+      broadcastEvent(room, 'game:fun', fun);
+      sendJson(res, 200, { ok: true, fun });
       return true;
     }
     if (m === 'POST' && sub === 'voice') {

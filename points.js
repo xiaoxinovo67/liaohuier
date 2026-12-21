@@ -24,6 +24,18 @@ const SHOP = [
 ];
 const SHOP_MAP = new Map(SHOP.map((x) => [x.id, x]));
 
+const WHEEL_COST = 20;
+const WHEEL = [
+  { id: 'p5', label: '5 积分', short: '5 分', kind: 'points', value: 5, weight: 26 },
+  { id: 'p10', label: '10 积分', short: '10 分', kind: 'points', value: 10, weight: 22 },
+  { id: 'double', label: '双倍积分卡 ×1', short: '双倍卡', kind: 'item', value: 'double_card', weight: 11 },
+  { id: 'p30', label: '30 积分', short: '30 分', kind: 'points', value: 30, weight: 8 },
+  { id: 'shell', label: '1 积分安慰奖', short: '1 分', kind: 'points', value: 1, weight: 18 },
+  { id: 'shield', label: '连续签到保护卡 ×1', short: '保护卡', kind: 'item', value: 'streak_shield', weight: 8 },
+  { id: 'p50', label: '50 积分', short: '50 分', kind: 'points', value: 50, weight: 3 },
+  { id: 'title_wave', label: '称号 · 海风听众', short: '海风称号', kind: 'title', value: 'title_wave', weight: 4 },
+];
+
 function initPoints({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sendToUser }) {
   function ensureUser(u) {
     if (!u || typeof u !== 'object') return u;
@@ -91,6 +103,11 @@ function initPoints({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, se
       tasks,
       shop,
       inventory: Object.assign({}, u.inventory),
+      wheel: {
+        cost: WHEEL_COST,
+        canSpin: u.points >= WHEEL_COST,
+        prizes: WHEEL.map((w, i) => ({ index: i, id: w.id, label: w.label, short: w.short, kind: w.kind })),
+      },
     };
   }
 
@@ -202,6 +219,31 @@ function initPoints({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, se
       return sendJson(res, 200, Object.assign(summaryOf(u), { result }));
     }
 
+    if (m === 'POST' && p === '/api/points/wheel') {
+      req.resume && req.resume();
+      if (u.points < WHEEL_COST) return sendJson(res, 400, { ok: false, msg: '积分不够抽一次啦（每次 ' + WHEEL_COST + ' 积分），去做任务或签到攒一点吧', summary: summaryOf(u) });
+      u.points -= WHEEL_COST;
+      const total = WHEEL.reduce((n, w) => n + w.weight, 0);
+      let roll = Math.random() * total, idx = WHEEL.length - 1;
+      for (let i = 0; i < WHEEL.length; i++) { roll -= WHEEL[i].weight; if (roll < 0) { idx = i; break; } }
+      const prize = WHEEL[idx];
+      let label = prize.label, note = '';
+      if (prize.kind === 'points') {
+        u.points += prize.value;
+      } else if (prize.kind === 'item') {
+        const cur = Math.max(0, Math.floor(Number(u.inventory[prize.value]) || 0));
+        if (cur >= 99) { u.points += 20; note = '道具已满，折算为 20 积分'; } else u.inventory[prize.value] = cur + 1;
+      } else if (prize.kind === 'title') {
+        const owned = Math.max(0, Math.floor(Number(u.inventory[prize.value]) || 0));
+        if (owned > 0) { u.points += 30; label = '30 积分（称号已拥有）'; note = '这个称号已经有了，自动换成 30 积分'; }
+        else u.inventory[prize.value] = 1;
+      }
+      saveDbNow();
+      const result = { cost: WHEEL_COST, prizeId: prize.id, label, kind: prize.kind, value: prize.value, index: idx, note };
+      pushUpdate(u, { result });
+      return sendJson(res, 200, Object.assign(summaryOf(u), { result }));
+    }
+
     if (m === 'POST' && p === '/api/points/title') {
       const b = await readBody(req);
       const id = typeof b.itemId === 'string' ? b.itemId : '';
@@ -223,7 +265,7 @@ function initPoints({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, se
     return sendJson(res, 404, { ok: false, msg: '接口不存在' });
   }
 
-  return { handleApi, recordTask, ensureUser, summaryOf, _tasks: TASKS, _shop: SHOP };
+  return { handleApi, recordTask, ensureUser, summaryOf, _tasks: TASKS, _shop: SHOP, _wheel: WHEEL };
 }
 
 module.exports = initPoints;

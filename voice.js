@@ -8,6 +8,10 @@
    · 零依赖 Node 18+，内存态（服务重启房间自动解散）
    ============================================================ */
 
+const crypto = require('node:crypto');
+function hashRoomPass(pw) { return crypto.createHash('sha256').update('xy-room:' + String(pw || '')).digest('hex').slice(0, 32); }
+function normRoomPass(raw) { const v = String(raw == null ? '' : raw).trim(); if (!v) return ''; return /^[A-Za-z0-9]{4,12}$/.test(v) ? v : null; }
+
 module.exports = function initVoice(opts) {
   const { sendJson, readBody, requireAuth, COMMON_SEC_HEADERS } = opts;
 
@@ -76,6 +80,7 @@ module.exports = function initVoice(opts) {
       title: room.title,
       hostId: room.hostId,
       hostName: room.hostName,
+      locked: !!room.passHash,
       seatCount: SEAT_COUNT,
       maxMembers: MAX_MEMBERS,
       seats: room.seats.map((s, i) => publicSeat(s, i)),
@@ -104,6 +109,7 @@ module.exports = function initVoice(opts) {
       title: room.title,
       hostId: room.hostId,
       hostName: room.hostName,
+      locked: !!room.passHash,
       memberCount: room.members.size,
       seatCount: SEAT_COUNT,
       speakerCount: room.seats.filter(Boolean).length,
@@ -327,6 +333,8 @@ module.exports = function initVoice(opts) {
       let body;
       try { body = await readBody(req); } catch (e) { return sendJson(res, e.status || 400, { ok: false, msg: e.message || '请求格式不对' }), true; }
       const title = cleanText(body.title, 24) || (me.name + '的语音厅');
+      const pw = normRoomPass(body.password);
+      if (pw === null) return sendJson(res, 400, { ok: false, msg: '房间密码需要 4–12 位字母或数字' }), true;
       leaveOtherRooms(me.id, null);
       const id = makeRoomId();
       const now = Date.now();
@@ -335,6 +343,7 @@ module.exports = function initVoice(opts) {
         title,
         hostId: me.id,
         hostName: me.name,
+        passHash: pw ? hashRoomPass(pw) : '',
         seats: new Array(SEAT_COUNT).fill(null),
         members: new Map(),
         messages: [],
@@ -371,6 +380,10 @@ module.exports = function initVoice(opts) {
     if (m === 'POST' && sub === 'join') {
       let existing = room.members.get(me.id);
       if (!existing) {
+        if (room.passHash) {
+          let jb = {}; try { jb = await readBody(req); } catch {}
+          if (hashRoomPass(jb && jb.password) !== room.passHash) return sendJson(res, 403, { ok: false, code: 'ROOM_LOCKED', msg: '这个语音厅需要密码，密码不对进不去' }), true;
+        }
         if (room.members.size >= MAX_MEMBERS) {
           return sendJson(res, 409, { ok: false, msg: '语音厅满员了（最多 ' + MAX_MEMBERS + ' 人）' }), true;
         }

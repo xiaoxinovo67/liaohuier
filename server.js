@@ -26,6 +26,7 @@ const initVoice = require('./voice');
 const initListen = require('./listen');
 const initPoints = require('./points');
 const initDress = require('./dress');
+const initNotify = require('./notify');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -45,7 +46,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '3.0.0';
+const VERSION = '3.1.0';
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 2000;
 const MAX_NAME = 16;
@@ -494,11 +495,22 @@ function roomPublic(room) {
 }
 
 // 普通聊天接口不暴露账号用户名 username，只保留展示用昵称与消息归属 userId（后台接口仍可审计）
+const MSG_REACTIONS = ['👍', '😂', '❤️', '🔥', '😮', '🎉'];
+function publicReactions(m) {
+  const src = (m && m.reactions && typeof m.reactions === 'object') ? m.reactions : {};
+  const out = {};
+  for (const em of MSG_REACTIONS) {
+    const arr = Array.isArray(src[em]) ? [...new Set(src[em].filter((x) => typeof x === 'string'))] : [];
+    if (arr.length) out[em] = arr;
+  }
+  return out;
+}
 function publicMessage(m) {
   return {
     id: m.id, roomId: m.roomId, seq: m.seq, userId: m.userId,
     name: m.name, text: m.text, ts: m.ts, replyTo: m.replyTo || null,
     kind: m.kind || 'text', media: m.media || null,
+    reactions: publicReactions(m),
   };
 }
 
@@ -543,10 +555,17 @@ function mediaFileByName(name) {
   if (!MEDIA_NAME_RE.test(name)) return '';
   return path.join(UPLOAD_DIR, name);
 }
+function mediaInUse(name) {
+  const u = '/media/' + name;
+  if (db.messages.some((m) => m.media && m.media.url === u)) return true;
+  if ((db.bottles || []).some((b) => b && b.media && b.media.url === u)) return true;
+  if ((db.users || []).some((x) => x && x.wallpaper === u)) return true;
+  return false;
+}
 function removeMediaByName(name) {
   const fp = mediaFileByName(name);
   if (!fp) return false;
-  if (db.messages.some((m) => m.media && m.media.url === '/media/' + name)) return false;
+  if (mediaInUse(name)) return false;
   try { fs.unlinkSync(fp); return true; } catch { return false; }
 }
 function cleanupMediaFromMessages(removed) {
@@ -565,7 +584,7 @@ function cleanupOrphanUploads(maxAgeMs = MESSAGE_RETENTION_MS) {
   try { names = fs.readdirSync(UPLOAD_DIR); } catch { return 0; }
   for (const name of names) {
     if (!MEDIA_NAME_RE.test(name)) continue;
-    if (db.messages.some((m) => m.media && m.media.url === '/media/' + name)) continue;
+    if (mediaInUse(name)) continue;
     const fp = path.join(UPLOAD_DIR, name);
     try {
       const st = fs.statSync(fp);
@@ -629,6 +648,8 @@ function publicBottle(b, viewerId) {
     liked: likedBy.includes(viewerId),
     mine: b.userId === viewerId,
     author: { id: b.userId, name: b.name },
+    kind: b.kind || 'text',
+    media: b.media || null,
     replies,
     replyCount: Array.isArray(b.replies) ? b.replies.length : 0,
   };
@@ -858,6 +879,7 @@ function publicUser(u) {
     theme: ['mist', 'peach', 'ocean', 'lavender'].includes(u.theme) ? u.theme : 'mist',
     frame: ['none', 'glow', 'star', 'wave'].includes(u.frame) ? u.frame : 'none',
     bubble: ['classic', 'cloud', 'note'].includes(u.bubble) ? u.bubble : 'classic',
+    wallpaper: (typeof u.wallpaper === 'string' && /^\/media\/[iva]_[a-f0-9]{24}\.[a-z0-9]{2,5}$/.test(u.wallpaper)) ? u.wallpaper : '',
   };
 }
 
@@ -1749,11 +1771,13 @@ function aiFindingPublic(f) {
 }
 
 /* ---------------- API 路由 ---------------- */
-const games = initGames({ DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS, sendToUser, areFriends, findUser: findUserById });
+const notifyApi = initNotify({ db, saveDb, sendJson, readBody, requireAuth, sendToUser });
+const notifyUser = (userId, item) => { try { return notifyApi.push(userId, item); } catch { return null; } };
+const games = initGames({ DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS, sendToUser, areFriends, findUser: findUserById, notify: notifyUser });
 const voice = initVoice({ DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS });
 const listen = initListen({ DATA_DIR, sendJson, readBody, requireAuth, COMMON_SEC_HEADERS });
 const pointsApi = initPoints({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sendToUser });
-const dressApi = initDress({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sendToUser });
+const dressApi = initDress({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sendToUser, uploadDir: UPLOAD_DIR });
 
 async function handleApi(req, res, url) {
   const p = url.pathname;
@@ -1796,6 +1820,11 @@ async function handleApi(req, res, url) {
   /* ================= 一起听 ================= */
   if (p.startsWith('/api/listen')) {
     return listen.handleApi(req, res, url);
+  }
+
+  /* ================= 系统通知中心 ================= */
+  if (p.startsWith('/api/notifications')) {
+    return notifyApi.handleApi(req, res, url);
   }
 
   /* ================= 签到 / 任务 / 积分商城 ================= */
@@ -2278,6 +2307,27 @@ async function handleApi(req, res, url) {
     }
   }
 
+  // 消息表情回应（同一人点同一表情＝取消）
+  let mr = p.match(/^\/api\/messages\/([A-Za-z0-9_\-]+)\/react$/);
+  if (mr && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const msg = db.messages.find((x) => x.id === mr[1]);
+    if (!msg) return sendJson(res, 404, { ok: false, msg: '消息不存在或已被删除' });
+    const b = await readBody(req);
+    const emoji = typeof b.emoji === 'string' ? b.emoji : '';
+    if (!MSG_REACTIONS.includes(emoji)) return sendJson(res, 400, { ok: false, msg: '不支持这个表情回应' });
+    if (!msg.reactions || typeof msg.reactions !== 'object' || Array.isArray(msg.reactions)) msg.reactions = {};
+    const arr = Array.isArray(msg.reactions[emoji]) ? msg.reactions[emoji] : [];
+    const i = arr.indexOf(a.user.id);
+    if (i >= 0) arr.splice(i, 1); else arr.push(a.user.id);
+    if (arr.length) msg.reactions[emoji] = arr; else delete msg.reactions[emoji];
+    saveDb();
+    const reactions = publicReactions(msg);
+    broadcast('message:reaction', { roomId: msg.roomId, messageId: msg.id, reactions });
+    return sendJson(res, 200, { ok: true, messageId: msg.id, reactions });
+  }
+
   // 删除消息（自己的，或管理员）
   let md = p.match(/^\/api\/messages\/([A-Za-z0-9_\-]+)$/);
   if (md && m === 'DELETE') {
@@ -2355,6 +2405,11 @@ async function handleApi(req, res, url) {
     if (!pool.length) return sendJson(res, 200, { ok: true, bottle: null });
     const b = pool[crypto.randomInt(pool.length)];
     try { pointsApi.recordTask(a.user.id, 'bottle', 1); } catch {}
+    try {
+      const picker = a.user.nickname || a.user.username || '有人';
+      const preview = b.kind === 'image' ? '一张图片' : b.kind === 'audio' ? '一段语音' : ('“' + String(b.text || '').slice(0, 28) + '”');
+      notifyUser(b.userId, { type: 'bottle_pick', title: '有人捞到了你的漂流瓶', body: picker + ' 捡到了你的瓶子：' + preview, data: { bottleId: b.id, view: 'bottles' } });
+    } catch {}
     return sendJson(res, 200, { ok: true, bottle: publicBottle(b, a.user.id) });
   }
 
@@ -2386,14 +2441,26 @@ async function handleApi(req, res, url) {
     if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '发得太快啦，歇两秒再扔' });
     const b = await readBody(req);
     const text = clean(b.text, MAX_BOTTLE_TEXT + 1);
-    if (!text) return sendJson(res, 400, { ok: false, msg: '漂流瓶里总得写点什么' });
+    let media = null, kind = 'text';
+    if (b.mediaId) {
+      const name = String(b.mediaId || '');
+      const mk = uploadKindFromName(name);
+      if (mk !== 'image' && mk !== 'audio') return sendJson(res, 400, { ok: false, msg: '漂流瓶只支持图片或语音' });
+      const fp = mediaFileByName(name);
+      let st; try { st = fs.statSync(fp); } catch { return sendJson(res, 400, { ok: false, msg: '媒体文件已过期或不存在，请重新上传' }); }
+      if (!st.isFile() || st.size <= 0) return sendJson(res, 400, { ok: false, msg: '媒体文件不可用' });
+      const num = (v, max) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(max, Math.round(n * 10) / 10)) : 0; };
+      media = { url: '/media/' + name, mime: uploadMimeFromName(name), size: st.size, kind: mk, width: num(b.width, 10000), height: num(b.height, 10000), duration: num(b.duration, 120) };
+      kind = mk;
+    }
+    if (!text && !media) return sendJson(res, 400, { ok: false, msg: '漂流瓶里总得写点什么，或者装一张图片/一段语音' });
     if (text.length > MAX_BOTTLE_TEXT) return sendJson(res, 400, { ok: false, msg: `漂流瓶最多 ${MAX_BOTTLE_TEXT} 字` });
     const mood = BOTTLE_MOODS.includes(b.mood) ? b.mood : '日常';
     const ttlDays = BOTTLE_TTL_DAYS.includes(Number(b.ttlDays)) ? Number(b.ttlDays) : 3;
     const mineCount = db.bottles.filter((x) => x.userId === a.user.id && !bottleExpired(x)).length;
     if (mineCount >= MAX_BOTTLES_PER_USER) return sendJson(res, 400, { ok: false, msg: `最多同时保留 ${MAX_BOTTLES_PER_USER} 个漂流瓶，先删掉旧的吧` });
     const nowTs = Date.now();
-    const bottle = { id: rid('b'), userId: a.user.id, name: a.user.nickname || a.user.username, text, ts: nowTs, mood, ttlDays, expireAt: ttlDays > 0 ? nowTs + ttlDays * 86400000 : 0, likedBy: [], replies: [] };
+    const bottle = { id: rid('b'), userId: a.user.id, name: a.user.nickname || a.user.username, text: text || (kind === 'image' ? '[图片漂流瓶]' : '[语音漂流瓶]'), ts: nowTs, mood, ttlDays, expireAt: ttlDays > 0 ? nowTs + ttlDays * 86400000 : 0, media, kind, likedBy: [], replies: [] };
     db.bottles.push(bottle);
     if (db.bottles.length > 1000) db.bottles = db.bottles.slice(-1000);
     saveDb();
@@ -2410,7 +2477,8 @@ async function handleApi(req, res, url) {
     const isAdmin = hasAdminPower(a);
     if (bottle.userId !== a.user.id && !isAdmin) return sendJson(res, 403, { ok: false, msg: '只能删自己的漂流瓶' });
     db.bottles.splice(idx, 1);
-    if (isAdmin && bottle.userId !== a.user.id) addAudit(a.user, 'bottle.delete', 'bottle', bottle.id, bottle.name, '删除漂流瓶：' + bottle.text.slice(0, 80));
+    if (bottle.media && bottle.media.url) removeMediaByName(String(bottle.media.url).replace(/^\/media\//, ''));
+    if (isAdmin && bottle.userId !== a.user.id) addAudit(a.user, 'bottle.delete', 'bottle', bottle.id, bottle.name, '删除漂流瓶：' + String(bottle.text || '').slice(0, 80));
     saveDb();
     return sendJson(res, 200, { ok: true });
   }
@@ -2428,7 +2496,10 @@ async function handleApi(req, res, url) {
     if (i >= 0) { bottle.likedBy.splice(i, 1); liked = false; }
     else { bottle.likedBy.push(a.user.id); liked = true; }
     saveDb();
-    if (liked && bottle.userId !== a.user.id) sendToUser(bottle.userId, 'bottle:update', { bottleId: bottle.id });
+    if (liked && bottle.userId !== a.user.id) {
+      sendToUser(bottle.userId, 'bottle:update', { bottleId: bottle.id });
+      notifyUser(bottle.userId, { type: 'bottle_like', title: '有人和你的漂流瓶共鸣', body: (a.user.nickname || a.user.username) + ' 给你的瓶子点了一个共鸣', data: { bottleId: bottle.id, view: 'bottles' } });
+    }
     return sendJson(res, 200, { ok: true, liked, likedCount: bottle.likedBy.length, bottle: publicBottle(bottle, a.user.id) });
   }
 
@@ -2451,7 +2522,10 @@ async function handleApi(req, res, url) {
     const reply = { id: rid('br'), userId: a.user.id, name: a.user.nickname || a.user.username, text, ts: Date.now() };
     bottle.replies.push(reply);
     saveDb();
-    if (bottle.userId !== a.user.id) sendToUser(bottle.userId, 'bottle:update', { bottleId: bottle.id });
+    if (bottle.userId !== a.user.id) {
+      sendToUser(bottle.userId, 'bottle:update', { bottleId: bottle.id });
+      notifyUser(bottle.userId, { type: 'bottle_reply', title: '漂流瓶收到新回复', body: reply.name + '：' + text.slice(0, 60), data: { bottleId: bottle.id, view: 'bottles' } });
+    }
     return sendJson(res, 200, { ok: true, reply, bottle: publicBottle(bottle, a.user.id) });
   }
 
@@ -2609,6 +2683,7 @@ async function handleApi(req, res, url) {
     db.friendRequests.push(reqObj);
     saveDb();
     sendToUser(target.id, 'friends:update', {});
+    notifyUser(target.id, { type: 'friend', title: '新的好友申请', body: (a.user.nickname || a.user.username) + ' 想加你为好友', data: { fromId: a.user.id, view: 'friends' } });
     return sendJson(res, 200, { ok: true, status: 'pending', requestId: reqObj.id, msg: '好友申请已发出' });
   }
 
@@ -2627,6 +2702,7 @@ async function handleApi(req, res, url) {
       saveDb();
       sendToUser(reqObj.fromId, 'friends:update', {});
       sendToUser(a.user.id, 'friends:update', {});
+      notifyUser(reqObj.fromId, { type: 'friend', title: '好友申请通过了', body: (a.user.nickname || a.user.username) + ' 同意了你的好友申请', data: { userId: a.user.id, view: 'friends' } });
       return sendJson(res, 200, { ok: true, status: 'friend', msg: '已添加好友' });
     }
     db.friendRequests = db.friendRequests.filter((r) => r.id !== reqObj.id);

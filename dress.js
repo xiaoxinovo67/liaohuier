@@ -1,5 +1,7 @@
 'use strict';
-/* 昕屿 · 主题与装扮系统（主题 / 头像框 / 聊天气泡，服务端） */
+/* 昕屿 · 主题与装扮系统（主题 / 头像框 / 聊天气泡 / 自定义壁纸，服务端） */
+const fs = require('fs');
+const path = require('path');
 
 const THEMES = [
   { id: 'mist', name: '蓝白毛绒', desc: '清透蓝白，默认主题，干净又温柔。', price: 0, swatch: ['#DCEAFB', '#FFFFFF', '#3F5F4E'] },
@@ -22,7 +24,7 @@ const KINDS = { theme: THEMES, frame: FRAMES, bubble: BUBBLES };
 const FIELD = { theme: 'theme', frame: 'frame', bubble: 'bubble' };
 const DEFAULTS = { theme: 'mist', frame: 'none', bubble: 'classic' };
 
-function initDress({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sendToUser }) {
+function initDress({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sendToUser, uploadDir }) {
   function findUser(id) { return (db.users || []).find((u) => u && u.id === id) || null; }
   function keyOf(type, id) { return 'dress_' + type + '_' + id; }
   function ensureUser(u) {
@@ -35,6 +37,7 @@ function initDress({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sen
       const valid = KINDS[type].map((x) => x.id);
       if (!valid.includes(u[field])) u[field] = DEFAULTS[type];
     }
+    if (typeof u.wallpaper !== 'string' || (u.wallpaper && !/^\/media\/i_[a-f0-9]{24}\.[a-z0-9]{2,5}$/.test(u.wallpaper))) u.wallpaper = '';
     return u;
   }
   function owns(u, type, item) {
@@ -44,7 +47,7 @@ function initDress({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sen
   }
   function catalog(u) {
     ensureUser(u);
-    const out = { ok: true, points: u.points, theme: u.theme, frame: u.frame, bubble: u.bubble };
+    const out = { ok: true, points: u.points, theme: u.theme, frame: u.frame, bubble: u.bubble, wallpaper: u.wallpaper || '' };
     for (const type of Object.keys(KINDS)) {
       out[type + 's'] = KINDS[type].map((it) => {
         const owned = owns(u, type, it);
@@ -98,6 +101,28 @@ function initDress({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sen
       saveDbNow();
       const result = { equipped: true, type, id, name: item.name };
       const out = Object.assign(catalog(u), { result });
+      pushUpdate(u);
+      return sendJson(res, 200, out);
+    }
+
+    if (m === 'POST' && p === '/api/dress/wallpaper') {
+      const b = await readBody(req);
+      const mediaId = typeof b.mediaId === 'string' ? b.mediaId.trim() : '';
+      if (!mediaId) {
+        u.wallpaper = '';
+        saveDbNow();
+        const out = Object.assign(catalog(u), { result: { wallpaper: true, cleared: true, name: '默认主题壁纸' } });
+        pushUpdate(u);
+        return sendJson(res, 200, out);
+      }
+      if (!/^i_[a-f0-9]{24}\.[a-z0-9]{2,5}$/.test(mediaId)) return sendJson(res, 400, { ok: false, msg: '壁纸文件格式不对，请重新上传图片' });
+      const fp = uploadDir ? path.join(uploadDir, mediaId) : '';
+      let st = null;
+      try { st = fp ? fs.statSync(fp) : null; } catch {}
+      if (!st || !st.isFile() || st.size <= 0) return sendJson(res, 400, { ok: false, msg: '壁纸图片已过期，请重新上传' });
+      u.wallpaper = '/media/' + mediaId;
+      saveDbNow();
+      const out = Object.assign(catalog(u), { result: { wallpaper: true, name: '自定义壁纸', url: u.wallpaper } });
       pushUpdate(u);
       return sendJson(res, 200, out);
     }

@@ -7,6 +7,10 @@
    · 纯内存态，零依赖；SSE 推送房间状态
    ============================================================ */
 
+const crypto = require('node:crypto');
+function hashRoomPass(pw) { return crypto.createHash('sha256').update('xy-room:' + String(pw || '')).digest('hex').slice(0, 32); }
+function normRoomPass(raw) { const v = String(raw == null ? '' : raw).trim(); if (!v) return ''; return /^[A-Za-z0-9]{4,12}$/.test(v) ? v : null; }
+
 module.exports = function initListen(opts) {
   const { sendJson, readBody, requireAuth, COMMON_SEC_HEADERS } = opts;
 
@@ -101,6 +105,7 @@ module.exports = function initListen(opts) {
     const now = Date.now();
     return {
       id: room.id, title: room.title, hostId: room.hostId, hostName: room.hostName,
+      locked: !!room.passHash,
       maxMembers: MAX_MEMBERS,
       members: [...room.members.values()].sort((a, b) => a.joinedAt - b.joinedAt).map((m) => ({ id: m.id, name: m.name, avatar: m.avatar || '', host: m.id === room.hostId, online: !!m.online })),
       memberCount: room.members.size,
@@ -126,6 +131,7 @@ module.exports = function initListen(opts) {
     const now = Date.now();
     return {
       id: room.id, title: room.title, hostName: room.hostName, hostId: room.hostId,
+      locked: !!room.passHash,
       memberCount: room.members.size, maxMembers: MAX_MEMBERS,
       track: publicTrack(room.track), playing: !!room.playing,
       position: Math.round(currentPos(room, now) * 10) / 10, serverNow: now,
@@ -207,11 +213,14 @@ module.exports = function initListen(opts) {
         const b = await readBody(req);
         const u = userOf(a);
         const title = cleanText(b.title || (u.name + ' 的一起听房间'), 24) || '一起听房间';
+        const pw = normRoomPass(b.password);
+        if (pw === null) { sendJson(res, 400, { ok: false, msg: '房间密码需要 4–12 位字母或数字' }); return true; }
         leaveOtherRooms(u.id, null);
         const now = Date.now();
         const id = makeRoomId();
         const room = {
           id, title, hostId: u.id, hostName: u.name, createdAt: now, updatedAt: now,
+          passHash: pw ? hashRoomPass(pw) : '',
           members: new Map([[u.id, { id: u.id, name: u.name, avatar: u.avatar, joinedAt: now, online: true, lastSeen: now }]]),
           track: CATALOG[0], playing: false, positionSec: 0, playStartedAt: now,
           queue: [], chat: [],
@@ -279,6 +288,10 @@ module.exports = function initListen(opts) {
 
     if (m === 'POST' && sub === 'join') {
       if (hit(a.user.id)) { sendJson(res, 429, { ok: false, msg: '操作太快了，慢一点' }); return true; }
+      if (!member && room.passHash) {
+        let jb = {}; try { jb = await readBody(req); } catch {}
+        if (hashRoomPass(jb && jb.password) !== room.passHash) { sendJson(res, 403, { ok: false, code: 'ROOM_LOCKED', msg: '这个一起听房间需要密码，密码不对进不去' }); return true; }
+      }
       if (!member && room.members.size >= MAX_MEMBERS) { sendJson(res, 409, { ok: false, msg: '房间人数已满（最多 ' + MAX_MEMBERS + ' 人）' }); return true; }
       leaveOtherRooms(u.id, id);
       const now = Date.now();
