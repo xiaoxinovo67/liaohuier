@@ -21,6 +21,8 @@ const SHOP = [
   { id: 'streak_shield', name: '连续签到保护卡', icon: '🛡', desc: '漏签 1 天时自动接上连续天数（7 天内有效），签到后自动使用。', price: 80, type: 'consumable' },
   { id: 'title_wave', name: '称号 · 海风听众', icon: '🌊', desc: '永久称号，购买后可以佩戴在个人资料里。', price: 120, type: 'title', title: '海风听众' },
   { id: 'title_bottle', name: '称号 · 漂流瓶收藏家', icon: '🍾', desc: '永久称号，购买后可以佩戴在个人资料里。', price: 160, type: 'title', title: '漂流瓶收藏家' },
+  { id: 'title_star', name: '称号 · 守夜人', icon: '🌙', desc: '永久称号，送给总在深夜出现的人。', price: 200, type: 'title', title: '守夜人' },
+  { id: 'title_whale', name: '称号 · 深海回声', icon: '🐋', desc: '永久称号，安静又有力量。', price: 240, type: 'title', title: '深海回声' },
 ];
 const SHOP_MAP = new Map(SHOP.map((x) => [x.id, x]));
 
@@ -67,7 +69,7 @@ function initPoints({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, se
     const c = u.checkin;
     const daysSet = new Set(c.days || []);
     const week = [];
-    for (let i = 6; i >= 0; i--) {
+    for (let i = 13; i >= 0; i--) {
       const key = new Date(dayMs(today) - i * 86400000).toISOString().slice(0, 10);
       week.push({ date: key, label: weekdayLabel(key), day: Number(key.slice(8, 10)), checked: daysSet.has(key), today: key === today });
     }

@@ -13,7 +13,8 @@ function hashRoomPass(pw) { return crypto.createHash('sha256').update('xy-room:'
 function normRoomPass(raw) { const v = String(raw == null ? '' : raw).trim(); if (!v) return ''; return /^[A-Za-z0-9]{4,12}$/.test(v) ? v : null; }
 
 module.exports = function initVoice(opts) {
-  const { sendJson, readBody, requireAuth, COMMON_SEC_HEADERS } = opts;
+  const { sendJson, readBody, requireAuth, COMMON_SEC_HEADERS, filterText, onAudit } = opts;
+  const FX_EMOJIS = ['👏', '🎉', '❤️', '🔥', '✨', '😂', '🥳', '🌊', '👍', '🎵'];
 
   const SEAT_COUNT = 8;
   const MAX_MEMBERS = 12;
@@ -99,6 +100,9 @@ module.exports = function initVoice(opts) {
           online: !!m.online,
         })),
       messages: room.messages.slice(-40),
+      notice: room.notice || '',
+      hands: (room.hands || []).map((id) => { const m = room.members.get(id); return m ? { id: m.id, name: m.name } : null; }).filter(Boolean),
+      forcedMute: [...(room.forcedMute || [])],
       createdAt: room.createdAt,
     };
   }
@@ -112,6 +116,7 @@ module.exports = function initVoice(opts) {
       locked: !!room.passHash,
       memberCount: room.members.size,
       seatCount: SEAT_COUNT,
+      notice: room.notice || '',
       speakerCount: room.seats.filter(Boolean).length,
       createdAt: room.createdAt,
     };
@@ -197,6 +202,8 @@ module.exports = function initVoice(opts) {
       room.seats[m.seat] = null;
     }
     room.members.delete(userId);
+    if (Array.isArray(room.hands)) room.hands = room.hands.filter((id) => id !== userId);
+    if (room.forcedMute) room.forcedMute.delete(userId);
     clearLeaveTimer(room.id, userId);
 
     if (room.hostId === userId) {
@@ -234,6 +241,8 @@ module.exports = function initVoice(opts) {
       room.seats[seat] = { userId: member.id, name: member.name, avatar: member.avatar || '', muted: false };
     }
     member.seat = seat;
+    if (Array.isArray(room.hands)) room.hands = room.hands.filter((id) => id !== member.id);
+    if (room.forcedMute) room.forcedMute.delete(member.id);
     return { ok: true };
   }
 
@@ -347,6 +356,9 @@ module.exports = function initVoice(opts) {
         seats: new Array(SEAT_COUNT).fill(null),
         members: new Map(),
         messages: [],
+        notice: '',
+        hands: [],
+        forcedMute: new Set(),
         createdAt: now,
       };
       const host = { id: me.id, name: me.name, avatar: me.avatar, seat: 0, online: false, joinedAt: now };
@@ -357,7 +369,7 @@ module.exports = function initVoice(opts) {
       return sendJson(res, 200, { ok: true, room: roomState(room) }), true;
     }
 
-    const mm = /^\/api\/voice\/rooms\/([A-Za-z0-9]{3,12})(?:\/(events|join|leave|seat|seat\/leave|seat\/mute|moderate|signal|chat))?$/.exec(p);
+    const mm = /^\/api\/voice\/rooms\/([A-Za-z0-9]{3,12})(?:\/(events|join|leave|seat|seat\/leave|seat\/mute|moderate|signal|chat|hand|fx))?$/.exec(p);
     if (!mm) return sendJson(res, 404, { ok: false, msg: '接口不存在' }), true;
     const roomId = mm[1];
     const sub = mm[2] || '';
@@ -432,6 +444,7 @@ module.exports = function initVoice(opts) {
       if (member.seat == null) return sendJson(res, 400, { ok: false, msg: '你还没有上麦' }), true;
       const s = room.seats[member.seat];
       if (!s || s.userId !== me.id) return sendJson(res, 400, { ok: false, msg: '麦位状态已变化，请重试' }), true;
+      if (body.muted === false && room.forcedMute && room.forcedMute.has(me.id)) return sendJson(res, 403, { ok: false, msg: '你被房主禁麦了，等房主解除后再开麦' }), true;
       s.muted = !!body.muted;
       broadcastState(room);
       return sendJson(res, 200, { ok: true, room: roomState(room) }), true;
@@ -445,7 +458,16 @@ module.exports = function initVoice(opts) {
       const action = String(body.action || '');
       const targetId = String(body.userId || '');
 
-      if (action === 'close') { closeRoom(room); return sendJson(res, 200, { ok: true }), true; }
+      if (action === 'close') { if (typeof onAudit === 'function') onAudit(me, 'voice.moderate', room.id, room.title, '关闭语音厅'); closeRoom(room); return sendJson(res, 200, { ok: true }), true; }
+
+      if (action === 'notice') {
+        const notice = cleanText(body.notice, 120);
+        room.notice = notice;
+        broadcast(room, 'voice:toast', { msg: notice ? '房主更新了房间公告' : '房主清空了房间公告' });
+        broadcastState(room);
+        if (typeof onAudit === 'function') onAudit(me, 'voice.moderate', room.id, room.title, notice ? ('更新公告：' + notice.slice(0, 60)) : '清空公告');
+        return sendJson(res, 200, { ok: true }), true;
+      }
 
       if (action === 'title') {
         const title = cleanText(body.title, 24);
@@ -460,31 +482,84 @@ module.exports = function initVoice(opts) {
       if (target.id === me.id && action !== 'seatDown') return sendJson(res, 400, { ok: false, msg: '不能对自己执行这个操作' }), true;
       const ts = target.seat != null ? room.seats[target.seat] : null;
 
+      if (action === 'transfer') {
+        room.hostId = target.id;
+        room.hostName = target.name;
+        broadcast(room, 'voice:toast', { msg: '房主已移交给 ' + target.name });
+        broadcastState(room);
+        if (typeof onAudit === 'function') onAudit(me, 'voice.moderate', room.id, room.title, '移交房主给 ' + target.name);
+        return sendJson(res, 200, { ok: true }), true;
+      }
+      if (action === 'approve') {
+        if (!Array.isArray(room.hands) || !room.hands.includes(target.id)) return sendJson(res, 400, { ok: false, msg: '对方没有在举手排麦' }), true;
+        const idx = room.seats.findIndex((x) => !x);
+        if (idx < 0) return sendJson(res, 400, { ok: false, msg: '麦位已经满了' }), true;
+        takeSeatInRoom(room, target, idx);
+        room.hands = room.hands.filter((id) => id !== target.id);
+        notifyUser(room.id, target.id, 'voice:toast', { msg: '房主同意你上麦啦，点开麦就能说话' });
+        broadcastState(room);
+        if (typeof onAudit === 'function') onAudit(me, 'voice.moderate', room.id, room.title, '同意 ' + target.name + ' 上麦');
+        return sendJson(res, 200, { ok: true }), true;
+      }
       if (action === 'mute') {
         if (!ts || ts.userId !== target.id) return sendJson(res, 400, { ok: false, msg: '对方不在麦上' }), true;
         ts.muted = true;
+        room.forcedMute.add(target.id);
         notifyUser(room.id, target.id, 'voice:forceMute', { seat: target.seat });
         broadcastState(room);
+        if (typeof onAudit === 'function') onAudit(me, 'voice.moderate', room.id, room.title, '禁麦 ' + target.name);
         return sendJson(res, 200, { ok: true }), true;
       }
       if (action === 'unmute') {
         if (!ts || ts.userId !== target.id) return sendJson(res, 400, { ok: false, msg: '对方不在麦上' }), true;
         ts.muted = false;
+        room.forcedMute.delete(target.id);
         broadcastState(room);
+        if (typeof onAudit === 'function') onAudit(me, 'voice.moderate', room.id, room.title, '解除禁麦 ' + target.name);
         return sendJson(res, 200, { ok: true }), true;
       }
       if (action === 'seatDown') {
         clearSeat(room, target);
         notifyUser(room.id, target.id, 'voice:toast', { msg: '房主把你请下了麦' });
         broadcastState(room);
+        if (typeof onAudit === 'function') onAudit(me, 'voice.moderate', room.id, room.title, '请下麦 ' + target.name);
         return sendJson(res, 200, { ok: true }), true;
       }
       if (action === 'kick') {
         notifyUser(room.id, target.id, 'voice:kicked', { roomId: room.id, reason: '房主把你请出了语音厅' });
+        if (typeof onAudit === 'function') onAudit(me, 'voice.moderate', room.id, room.title, '请出房间 ' + target.name);
         removeMember(room, target.id);
         return sendJson(res, 200, { ok: true }), true;
       }
       return sendJson(res, 400, { ok: false, msg: '未知操作' }), true;
+    }
+
+    /* 举手排麦 */
+    if (m === 'POST' && sub === 'hand') {
+      let body; try { body = await readBody(req); } catch { body = {}; }
+      if (!Array.isArray(room.hands)) room.hands = [];
+      const has = room.hands.includes(me.id);
+      let up;
+      if (body && body.up === false) up = false;
+      else if (body && body.up === true) up = true;
+      else up = !has;
+      if (up) {
+        if (member.seat != null) return sendJson(res, 400, { ok: false, msg: '你已经在麦上了' }), true;
+        if (!room.hands.includes(me.id)) room.hands.push(me.id);
+      } else room.hands = room.hands.filter((id) => id !== me.id);
+      broadcastState(room);
+      if (up && room.hostId !== me.id) notifyUser(room.id, room.hostId, 'voice:toast', { msg: me.name + ' 举手想上麦' });
+      return sendJson(res, 200, { ok: true, up, room: roomState(room) }), true;
+    }
+
+    /* 房间氛围表情飘屏 */
+    if (m === 'POST' && sub === 'fx') {
+      let body; try { body = await readBody(req); } catch { body = {}; }
+      const emoji = cleanText(body.emoji, 8);
+      if (!FX_EMOJIS.includes(emoji)) return sendJson(res, 400, { ok: false, msg: '这个表情不支持飘屏' }), true;
+      const fx = { id: 'fx_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6), userId: me.id, name: me.name, emoji, ts: Date.now() };
+      broadcast(room, 'voice:fx', fx);
+      return sendJson(res, 200, { ok: true, fx }), true;
     }
 
     /* WebRTC 信令转发 */
@@ -527,7 +602,8 @@ module.exports = function initVoice(opts) {
     if (m === 'POST' && sub === 'chat') {
       let body;
       try { body = await readBody(req); } catch (e) { return sendJson(res, e.status || 400, { ok: false, msg: e.message || '请求格式不对' }), true; }
-      const text = cleanText(body.text, 200);
+      let text = cleanText(body.text, 200);
+      if (text && typeof filterText === 'function') text = filterText(text);
       if (!text) return sendJson(res, 400, { ok: false, msg: '说点什么吧' }), true;
       const msg = {
         id: 'vc_' + Date.now().toString(36) + '_' + (++chatSeq).toString(36),

@@ -8,21 +8,32 @@ const THEMES = [
   { id: 'peach', name: '粉白毛绒', desc: '甜甜的粉白，软萌手账感。', price: 0, swatch: ['#FFE3E9', '#FFF8F7', '#EE7C9D'] },
   { id: 'ocean', name: '海盐汽水', desc: '清爽海盐蓝，像吹着海风聊天。', price: 90, swatch: ['#DDF1FF', '#F7FCFF', '#2B7BA8'] },
   { id: 'lavender', name: '香芋奶盖', desc: '柔和香芋紫，温柔又治愈。', price: 110, swatch: ['#EDE4FF', '#FBF9FF', '#7C5CBF'] },
+  { id: 'mint', name: '薄荷奶绿', desc: '清爽薄荷与奶白，像夏天的一杯冰饮。', price: 120, swatch: ['#DDF8EC', '#F8FFFC', '#2E9C7C'] },
 ];
 const FRAMES = [
   { id: 'none', name: '无框', desc: '简简单单的原生头像。', price: 0 },
   { id: 'glow', name: '柔光', desc: '头像外圈一层柔柔的呼吸光。', price: 0 },
   { id: 'star', name: '星环', desc: '金色星环围绕头像，亮眼不张扬。', price: 80 },
   { id: 'wave', name: '海风花环', desc: '青绿色海浪花环，像把海风戴在头像上。', price: 120 },
+  { id: 'ring', name: '星云光环', desc: '紫粉渐变星云环，转动时像小行星带。', price: 160 },
+  { id: 'aurora', name: '极光边框', desc: '青紫粉流动极光，头像像住在北极夜里。', price: 220 },
 ];
 const BUBBLES = [
   { id: 'classic', name: '经典气泡', desc: '圆润经典，默认样式。', price: 0 },
   { id: 'cloud', name: '云朵气泡', desc: '软绵绵的云朵边，聊天更可爱。', price: 100 },
   { id: 'note', name: '手账气泡', desc: '方角手账便签风，适合慢慢写。', price: 120 },
+  { id: 'ocean', name: '海浪气泡', desc: '蓝色渐变海浪边，像把海风装进消息里。', price: 150 },
+  { id: 'star', name: '星光气泡', desc: '带细闪星点的半透明气泡，亮晶晶但不刺眼。', price: 180 },
 ];
-const KINDS = { theme: THEMES, frame: FRAMES, bubble: BUBBLES };
-const FIELD = { theme: 'theme', frame: 'frame', bubble: 'bubble' };
-const DEFAULTS = { theme: 'mist', frame: 'none', bubble: 'classic' };
+const ENTRANCES = [
+  { id: 'none', name: '普通进场', desc: '安静出现，不打扰别人。', price: 0 },
+  { id: 'wave', name: '海浪进场', desc: '发消息时名字旁泛起一圈海浪波纹。', price: 90 },
+  { id: 'sparkle', name: '星光进场', desc: '发言时头像旁会闪一下星星光点。', price: 140 },
+  { id: 'heart', name: '心动进场', desc: '发言时飘出一颗小爱心特效。', price: 180 },
+];
+const KINDS = { theme: THEMES, frame: FRAMES, bubble: BUBBLES, entrance: ENTRANCES };
+const FIELD = { theme: 'theme', frame: 'frame', bubble: 'bubble', entrance: 'entrance' };
+const DEFAULTS = { theme: 'mist', frame: 'none', bubble: 'classic', entrance: 'none' };
 
 function initDress({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sendToUser, uploadDir }) {
   function findUser(id) { return (db.users || []).find((u) => u && u.id === id) || null; }
@@ -47,7 +58,7 @@ function initDress({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sen
   }
   function catalog(u) {
     ensureUser(u);
-    const out = { ok: true, points: u.points, theme: u.theme, frame: u.frame, bubble: u.bubble, wallpaper: u.wallpaper || '' };
+    const out = { ok: true, points: u.points, theme: u.theme, frame: u.frame, bubble: u.bubble, entrance: u.entrance || 'none', wallpaper: u.wallpaper || '' };
     for (const type of Object.keys(KINDS)) {
       out[type + 's'] = KINDS[type].map((it) => {
         const owned = owns(u, type, it);
@@ -130,7 +141,7 @@ function initDress({ db, saveDb, saveDbNow, sendJson, readBody, requireAuth, sen
     return sendJson(res, 404, { ok: false, msg: '接口不存在' });
   }
 
-  return { handleApi, ensureUser, _themes: THEMES, _frames: FRAMES, _bubbles: BUBBLES };
+  return { handleApi, ensureUser, _themes: THEMES, _frames: FRAMES, _bubbles: BUBBLES, _entrances: ENTRANCES };
 }
 
 module.exports = initDress;

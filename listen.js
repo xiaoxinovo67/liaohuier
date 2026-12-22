@@ -12,7 +12,7 @@ function hashRoomPass(pw) { return crypto.createHash('sha256').update('xy-room:'
 function normRoomPass(raw) { const v = String(raw == null ? '' : raw).trim(); if (!v) return ''; return /^[A-Za-z0-9]{4,12}$/.test(v) ? v : null; }
 
 module.exports = function initListen(opts) {
-  const { sendJson, readBody, requireAuth, COMMON_SEC_HEADERS } = opts;
+  const { sendJson, readBody, requireAuth, COMMON_SEC_HEADERS, filterText } = opts;
 
   const MAX_MEMBERS = 24;
   const MAX_QUEUE = 30;
@@ -231,7 +231,7 @@ module.exports = function initListen(opts) {
       }
     }
 
-    const rm = /^\/api\/listen\/rooms\/(\d{4,10})(?:\/(events|join|leave|play|pause|seek|next|prev|queue|chat|react))?$/.exec(p);
+    const rm = /^\/api\/listen\/rooms\/(\d{4,10})(?:\/(events|join|leave|play|pause|seek|next|prev|queue|chat|react|fx|transfer))?$/.exec(p);
     let qmatch = /^\/api\/listen\/rooms\/(\d{4,10})\/queue\/([A-Za-z0-9_\-]+)$/.exec(p);
     if (!rm && !qmatch) { sendJson(res, 404, { ok: false, msg: '接口不存在' }); return true; }
     const a = requireAuth(req, res, url);
@@ -327,7 +327,7 @@ module.exports = function initListen(opts) {
     const hostOnly = ['play', 'pause', 'seek', 'next', 'prev'];
     if (hostOnly.includes(sub) && room.hostId !== u.id) { sendJson(res, 403, { ok: false, msg: '只有房主可以控制播放哦' }); return true; }
 
-    const b = (m === 'POST' && ['play', 'pause', 'seek', 'next', 'prev', 'queue', 'chat', 'react'].includes(sub)) ? await readBody(req) : {};
+    const b = (m === 'POST' && ['play', 'pause', 'seek', 'next', 'prev', 'queue', 'chat', 'react', 'fx', 'transfer'].includes(sub)) ? await readBody(req) : {};
     const now = Date.now();
 
     if (sub === 'play') {
@@ -375,7 +375,8 @@ module.exports = function initListen(opts) {
       return true;
     }
     if (sub === 'chat') {
-      const text = cleanText(b.text, 200);
+      let text = cleanText(b.text, 200);
+      if (text && typeof filterText === 'function') text = filterText(text);
       if (!text) { sendJson(res, 400, { ok: false, msg: '消息不能为空' }); return true; }
       const msg = { id: rid('lc'), userId: u.id, name: u.name, text, ts: now };
       room.chat.push(msg); if (room.chat.length > MAX_CHAT) room.chat = room.chat.slice(-MAX_CHAT);
@@ -389,6 +390,25 @@ module.exports = function initListen(opts) {
       const react = { id: rid('lr'), userId: u.id, name: u.name, emoji, ts: now };
       sendToRoom(room, 'listen:react', react);
       sendJson(res, 200, { ok: true, react });
+      return true;
+    }
+
+    if (sub === 'fx') {
+      const emoji = String(b.emoji || '');
+      if (!['👏', '🎉', '❤️', '🔥', '✨', '😂', '🥳', '🌊', '👍', '🎵'].includes(emoji)) { sendJson(res, 400, { ok: false, msg: '不支持的表情' }); return true; }
+      const fx = { id: rid('lfx'), userId: u.id, name: u.name, emoji, ts: now };
+      sendToRoom(room, 'listen:fx', fx);
+      sendJson(res, 200, { ok: true, fx });
+      return true;
+    }
+    if (sub === 'transfer') {
+      if (room.hostId !== u.id) { sendJson(res, 403, { ok: false, msg: '只有房主可以交接主持人' }); return true; }
+      const tid = cleanText(b.userId, 64);
+      const target = room.members.get(tid);
+      if (!target || tid === u.id) { sendJson(res, 400, { ok: false, msg: '请选择房间里的其他成员' }); return true; }
+      room.hostId = target.id; room.hostName = target.name; room.updatedAt = now;
+      broadcastState(room);
+      sendJson(res, 200, { ok: true, room: roomState(room, u.id) });
       return true;
     }
 
