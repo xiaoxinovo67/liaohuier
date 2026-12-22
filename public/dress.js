@@ -34,7 +34,7 @@
 
   function applyToApp(d) {
     if (!d || typeof window.xyApplyDress !== 'function') return;
-    try { window.xyApplyDress({ theme: d.theme, frame: d.frame, bubble: d.bubble, wallpaper: d.wallpaper || '' }); } catch {}
+    try { window.xyApplyDress({ theme: d.theme, frame: d.frame, bubble: d.bubble, entrance: d.entrance || 'none', wallpaper: d.wallpaper || '' }); } catch {}
   }
 
   async function load(silent) {
@@ -92,6 +92,15 @@
           ${actionBtn('bubble', b)}
         </div>
       </div>`).join('');
+    const entranceCards = (data.entrances || []).map((en) => `
+      <div class="dr-card ${en.active ? 'is-active' : ''} ${en.owned ? '' : 'is-locked'}">
+        <div class="dr-entrance-prev ent-${esc(en.id)}"><span class="dr-ent-avatar">屿</span><span class="dr-ent-name">发消息时的小特效 ${esc(en.id === 'wave' ? '〰' : en.id === 'sparkle' ? '✨' : en.id === 'heart' ? '💗' : '')}</span></div>
+        <div class="dr-card-main">
+          <b>${esc(en.name)}${en.price > 0 ? `<small>${en.price} 积分</small>` : '<small>免费</small>'}</b>
+          <p>${esc(en.desc)}</p>
+          ${actionBtn('entrance', en)}
+        </div>
+      </div>`).join('');
     const wallUrl = data.wallpaper ? apiUrl(data.wallpaper) : '';
     root.innerHTML = `<div class="dr-shell">
       <section class="dr-hero">
@@ -130,6 +139,10 @@
       <section class="dr-section">
         <div class="dr-sec-head"><h3>聊天气泡</h3><span>换一种气泡形状和质感</span></div>
         <div class="dr-grid">${bubbleCards}</div>
+      </section>
+      <section class="dr-section">
+        <div class="dr-sec-head"><h3>进场特效</h3><span>你发消息时，头像和名字旁的小动画</span></div>
+        <div class="dr-grid">${entranceCards}</div>
       </section>
     </div>`;
   }

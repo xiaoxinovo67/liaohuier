@@ -18,6 +18,8 @@
   let inited = false;
   let initStarted = false;
   let room = null;
+  let roomPass = '';
+  const FX_LIST = ['👏', '🎉', '❤️', '🔥', '✨', '😂', '🥳', '🌊', '👍', '🎵'];
   let stream = null;
   let reconnectTimer = 0;
   let lobbyTimer = 0;
@@ -223,6 +225,7 @@
     if (password && !/^[A-Za-z0-9]{4,12}$/.test(password)) { notify('房间密码需要 4–12 位字母或数字'); return; }
     try {
       const d = await api('/api/voice/rooms', { method: 'POST', body: { title, password } });
+      roomPass = password || '';
       enterRoom(d.room);
       // 创建按钮本身是用户手势：尝试直接申请麦克风并开麦
       try {
@@ -246,6 +249,7 @@
     try {
       const body = password ? { password } : {};
       const d = await api('/api/voice/rooms/' + code + '/join', { method: 'POST', body });
+      roomPass = password || '';
       enterRoom(d.room);
     } catch (e) {
       if (e && e.code === 'ROOM_LOCKED' && password === undefined) {
@@ -283,6 +287,7 @@
     closeAllRtc();
     stopLocalMic();
     room = null;
+    roomPass = '';
     chatMsgs = [];
     if (msg) notify(msg);
     showLobby();
@@ -363,6 +368,7 @@
     else if (event === 'voice:closed') leaveLocal('房主关闭了语音厅');
     else if (event === 'voice:toast') notify(data.msg || '');
     else if (event === 'voice:forceMute') { notify('房主把你静音了'); applyLocalMute(true); }
+    else if (event === 'voice:fx') showVoiceFx(data);
   }
 
   /* ---------------- 房间 DOM ---------------- */
@@ -383,8 +389,11 @@
             <b id="vhStageTitle">麦位</b>
             <span>点空麦位直接上麦 · 戴耳机效果更好 · 切到其他页面也会保持连麦</span>
           </div>
+          <div class="vh-notice" id="vhNotice" hidden><b>📢 房间公告</b><p id="vhNoticeText"></p></div>
           <div class="vh-seats" id="vhSeats"></div>
+          <div class="vh-fx-bar" id="vhFxBar" aria-label="氛围表情">${FX_LIST.map((e) => `<button type="button" class="vh-fx-btn" data-act="fx" data-emoji="${e}" aria-label="发送表情 ${e}">${e}</button>`).join('')}</div>
           <div class="vh-controls" id="vhControls"></div>
+          <div class="vh-fx-layer" id="vhFxLayer" aria-hidden="true"></div>
         </div>
         <div class="vh-room-grid">
           <div class="vh-panel">
@@ -466,7 +475,8 @@
     const members = room.members || [];
     box.innerHTML = members.map((m) => {
       const seat = m.seat != null ? (room.seats || [])[m.seat] : null;
-      const roleText = m.isOwner ? '房主' : (m.seat != null ? (m.seat + 1) + ' 号麦' : '听众');
+      const handUp = Array.isArray(room.hands) && room.hands.some((h) => h && h.id === m.id);
+      const roleText = m.isOwner ? '房主' : (m.seat != null ? (m.seat + 1) + ' 号麦' : (handUp ? '听众 · ✋ 举手排麦中' : '听众'));
       const isSelf = m.id === myId;
       const muted = seat && seat.muted;
       let actions = '';
@@ -477,6 +487,8 @@
             : `<button type="button" class="vh-mini-btn" data-act="mute" data-user="${esc(m.id)}">禁麦</button>`;
           actions += `<button type="button" class="vh-mini-btn" data-act="seatdown" data-user="${esc(m.id)}">下麦</button>`;
         }
+        if (handUp) actions += `<button type="button" class="vh-mini-btn is-ok" data-act="approve" data-user="${esc(m.id)}">同意上麦</button>`;
+        actions += `<button type="button" class="vh-mini-btn" data-act="transfer" data-user="${esc(m.id)}" data-name="${esc(m.name)}">移交房主</button>`;
         actions += `<button type="button" class="vh-mini-btn danger" data-act="kick" data-user="${esc(m.id)}">请出</button>`;
       }
       return `<div class="vh-member-row" data-member-id="${esc(m.id)}">
@@ -493,6 +505,8 @@
     if (st) st.textContent = '麦位 ' + room.seats.filter(Boolean).length + ' / ' + (room.seatCount || 8);
     const rt = root.querySelector('#vhRoomTitle');
     if (rt) rt.textContent = room.title;
+    const nb = root.querySelector('#vhNotice'), nt = root.querySelector('#vhNoticeText');
+    if (nb && nt) { nb.hidden = !room.notice; nt.textContent = room.notice || ''; }
   }
 
   function renderControls() {
@@ -504,7 +518,9 @@
     let html = '';
     if (audioBlocked) html += `<button type="button" class="vh-ctl is-primary" data-act="unmute-audio">🔊 点此开启声音</button>`;
     if (seatIdx == null) {
+      const handUp = Array.isArray(room.hands) && room.hands.some((h) => h && h.id === myId);
       html += `<button type="button" class="vh-ctl is-primary" data-act="take-seat" ${hasEmpty ? '' : 'disabled'}>${hasEmpty ? '🎙 上麦' : '麦位已满'}</button>`;
+      html += `<button type="button" class="vh-ctl ${handUp ? 'is-muted' : ''}" data-act="hand">${handUp ? '✋ 已举手，点击取消' : '✋ 举手排麦'}</button>`;
       html += `<button type="button" class="vh-ctl" data-act="copy">📋 复制房间号</button>`;
     } else {
       const muted = !!(seat && seat.muted);
@@ -512,7 +528,9 @@
       html += `<button type="button" class="vh-ctl" data-act="leave-seat">下麦</button>`;
       html += `<button type="button" class="vh-ctl" data-act="copy">📋 复制房间号</button>`;
     }
+    html += `<button type="button" class="vh-ctl" data-act="share">🔗 分享房间${roomPass ? '和密码' : ''}</button>`;
     html += `<button type="button" class="vh-ctl is-live" data-act="leave">退出房间</button>`;
+    if (isHost()) html += `<button type="button" class="vh-ctl" data-act="edit-notice">📢 编辑公告</button>`;
     if (isHost()) html += `<button type="button" class="vh-ctl is-live" data-act="close-room">关闭房间</button>`;
     box.innerHTML = html;
   }
@@ -985,9 +1003,76 @@
       const d = await api('/api/voice/rooms/' + room.id + '/moderate', { method: 'POST', body: { action, userId } });
       if (d.room) applyState(d.room);
       else if (action === 'mute') notify('已禁麦');
+      else if (action === 'unmute') notify('已解除禁麦');
       else if (action === 'seatdown') notify('已请下麦');
       else if (action === 'kick') notify('已请出房间');
+      else if (action === 'approve') notify('已同意对方上麦');
+      else if (action === 'transfer') notify('房主已移交');
     } catch (e) { notify(e.message || '操作失败'); }
+  }
+
+  async function toggleHand() {
+    if (!room) return;
+    try {
+      const d = await api('/api/voice/rooms/' + room.id + '/hand', { method: 'POST', body: {} });
+      if (d.room) applyState(d.room);
+      notify(d.up ? '已举手排麦，等房主同意或看看空麦位' : '已取消举手');
+    } catch (e) { notify(e.message || '操作失败'); }
+  }
+  async function editNotice() {
+    if (!room || !isHost()) return;
+    const v = await askInput({ title: '编辑房间公告', desc: '公告会显示在语音厅顶部，最多 120 个字；留空表示清空公告。', placeholder: '例如：今晚 9 点一起唱歌，欢迎新朋友～', value: room.notice || '', maxLength: 120 });
+    if (v === null) return;
+    try {
+      const d = await api('/api/voice/rooms/' + room.id + '/moderate', { method: 'POST', body: { action: 'notice', notice: v } });
+      if (d.room) applyState(d.room); else notify(v ? '公告已更新' : '公告已清空');
+    } catch (e) { notify(e.message || '更新公告失败'); }
+  }
+  function askInput(opts) {
+    const o = opts || {};
+    return new Promise((resolve) => {
+      const modal = document.createElement('div'); modal.className = 'modal vh-input-modal'; modal.style.display = 'flex';
+      const card = document.createElement('div'); card.className = 'modal-card'; card.innerHTML = `<div class="modal-head"><h2>${esc(o.title || '请输入')}</h2>${o.desc ? `<p>${esc(o.desc)}</p>` : ''}</div>`;
+      const input = document.createElement('input'); input.className = 'input'; input.type = 'text'; input.maxLength = o.maxLength || 120; input.placeholder = o.placeholder || ''; input.value = o.value || '';
+      const actions = document.createElement('div'); actions.className = 'modal-actions';
+      const cancel = document.createElement('button'); cancel.className = 'btn btn-ghost'; cancel.type = 'button'; cancel.textContent = '取消';
+      const ok = document.createElement('button'); ok.className = 'btn btn-primary'; ok.type = 'button'; ok.textContent = '保存';
+      actions.append(cancel, ok); card.append(input, actions); modal.appendChild(card); document.body.appendChild(modal);
+      const done = (v) => { modal.remove(); resolve(v); };
+      cancel.addEventListener('click', () => done(null));
+      ok.addEventListener('click', () => done(input.value.trim()));
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(input.value.trim()); } });
+      setTimeout(() => { try { input.focus(); } catch {} }, 30);
+    });
+  }
+  async function shareRoom() {
+    if (!room) return;
+    const lines = ['来「昕屿」语音厅一起聊天吧～', '房间号：' + room.id, '房间名：' + room.title];
+    if (roomPass) lines.push('房间密码：' + roomPass);
+    const text = lines.join('\n');
+    try {
+      if (navigator.share) { await navigator.share({ title: '昕屿语音厅', text }); return; }
+      throw new Error('no share');
+    } catch {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); notify('已复制房间邀请和密码，发给好友就能进', 'ok'); }
+        else throw new Error('no clipboard');
+      } catch { notify(text); }
+    }
+  }
+  function showVoiceFx(fx) {
+    const layer = root && root.querySelector('#vhFxLayer'); if (!layer || !fx || !fx.emoji) return;
+    const span = document.createElement('span'); span.className = 'vh-fx-item';
+    span.textContent = fx.emoji + (fx.name ? ' ' + fx.name : '');
+    span.style.left = (8 + Math.random() * 68) + '%';
+    span.style.animationDelay = (Math.random() * 0.12) + 's';
+    layer.appendChild(span);
+    setTimeout(() => span.remove(), 2800);
+  }
+  async function sendFx(emoji) {
+    if (!room) return;
+    try { await api('/api/voice/rooms/' + room.id + '/fx', { method: 'POST', body: { emoji } }); }
+    catch (e) { notify(e.message || '发送失败'); }
   }
 
   async function closeRoom() {
@@ -1038,6 +1123,17 @@
         else throw new Error('no clipboard');
         notify('已复制房间号 ' + room.id, 'ok');
       } catch { notify('房间号：' + room.id); }
+      return;
+    }
+    if (act === 'hand') { await toggleHand(); return; }
+    if (act === 'edit-notice') { await editNotice(); return; }
+    if (act === 'share') { await shareRoom(); return; }
+    if (act === 'fx') { await sendFx(el.dataset.emoji || '👏'); return; }
+    if (act === 'approve') { const uid = el.dataset.user; if (uid) await hostAction('approve', uid); return; }
+    if (act === 'transfer') {
+      const uid = el.dataset.user; if (!uid || !room) return;
+      const ok = await askConfirm('把房主移交给「' + (el.dataset.name || '对方') + '」？', '移交后你变成普通成员，对方可以管理麦位、公告和关闭房间。', '移交房主');
+      if (ok) await hostAction('transfer', uid);
       return;
     }
     if (act === 'seat' || act === 'take-seat') {

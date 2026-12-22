@@ -32,6 +32,7 @@
     bottles: [],
     bottleQuery: '',
     settings: { announcement: '', allowRegister: true, readOnly: false },
+    reports: [], reportFilter: 'pending',
     auth: { mode: 'password', setupToken: '', secret: '', otpauth: '' },
     pendingConfirm: null,
     ai: { data: null, filter: 'pending', query: '', mode: 'rules', scanMeta: null, loading: false, token: '', watch: null, configured: false },
@@ -395,6 +396,7 @@
     overview: { title: '概览', sub: '服务器实时状态与最近动态' },
     ai: { title: 'AI 审查', sub: '让本机规则与 AI 一起巡检违规内容' },
     users: { title: '用户管理', sub: '封号、禁言、管理员身份与账号操作' },
+    reports: { title: '举报与记录', sub: '处理用户举报，查看房间禁言与踢人记录' },
     messages: { title: '消息管理', sub: '检索全站消息，删除违规内容' },
     rooms: { title: '房间管理', sub: '新建、编辑、清空或删除房间' },
     settings: { title: '公告与设置', sub: '公告、注册开关、全站维护模式' },
@@ -433,6 +435,7 @@
       else if (view === 'messages') await loadMessagesView();
       else if (view === 'bottles') await loadBottles();
       else if (view === 'rooms') await loadRooms();
+      else if (view === 'reports') await loadReports();
       else if (view === 'settings') await loadSettings();
       else if (view === 'audit') await loadAudit();
     } catch (err) {
@@ -1310,6 +1313,7 @@
     const d = await api('/api/admin/settings');
     state.settings = d.settings || state.settings;
     fillSettings();
+    try { const sd = await api('/api/admin/sensitive'); const ta = $('#setSensitive'); if (ta) ta.value = (sd.words || []).join('\n'); } catch {}
   }
 
   function fillSettings() {
@@ -1333,14 +1337,64 @@
           readOnly: $('#setRo').checked,
         },
       });
+      const sw = await api('/api/admin/sensitive', { method: 'POST', body: { words: ($('#setSensitive') ? $('#setSensitive').value : '') } });
       state.settings = d.settings || state.settings;
       fillSettings();
-      toast('设置已保存，并推送到所有在线客户端');
+      if ($('#setSensitive')) $('#setSensitive').value = (sw.words || []).join('\n');
+      toast('设置和敏感词已保存，并推送到所有在线客户端');
     } catch (err) {
       toast(err.message || '保存失败', true);
     } finally {
       btn.disabled = false;
     }
+  });
+
+  /* ================= 举报处理队列 & 管理记录 ================= */
+  const REPORT_STATUS = { pending: '待处理', resolved: '已处理', dismissed: '已驳回' };
+  const REPORT_TYPE = { user: '用户', message: '消息', bottle: '漂流瓶', room: '房间' };
+  async function loadReports() {
+    const d = await api('/api/admin/reports?status=' + encodeURIComponent(state.reportFilter || 'pending'));
+    state.reports = d.reports || [];
+    const badge = $('#navReportBadge'); if (badge) badge.textContent = d.pending ? String(d.pending) : '';
+    $('#reportTotal').textContent = (d.total || 0) + ' 条 · 待处理 ' + (d.pending || 0) + ' 条';
+    $$('#reportTabs [data-report-filter]').forEach((b) => { const on = b.dataset.reportFilter === state.reportFilter; b.classList.toggle('btn-primary', on); b.classList.toggle('btn-ghost', !on); });
+    const box = $('#reportList'); box.textContent = '';
+    if (!state.reports.length) box.appendChild(el('div', 'mini-empty', { text: '暂时没有举报记录' }));
+    for (const r of state.reports) {
+      const card = el('div', 'report-card');
+      const head = el('div', 'report-head');
+      head.appendChild(el('b', '', { text: '[' + (REPORT_TYPE[r.targetType] || r.targetType) + '] ' + (r.targetName || r.targetId) }));
+      head.appendChild(el('span', 'pill ' + (r.status === 'pending' ? 'pill-banned' : 'pill-online'), { text: REPORT_STATUS[r.status] || r.status }));
+      card.appendChild(head);
+      card.appendChild(el('p', 'report-reason', { text: '原因：' + (r.reason || '') + (r.detail ? ' · ' + r.detail : '') }));
+      card.appendChild(el('div', 'report-meta', { text: '举报人：' + (r.reporterName || '') + ' · ' + fmtDateTime(r.ts) + (r.handledBy ? ' · 处理人：' + r.handledBy : '') }));
+      if (r.status === 'pending') {
+        const acts = el('div', 'report-actions');
+        const ok = el('button', 'btn btn-primary btn-sm', { text: '标记已处理' }); ok.type = 'button'; ok.dataset.reportAction = 'resolved'; ok.dataset.reportId = r.id;
+        const no = el('button', 'btn btn-ghost btn-sm', { text: '驳回举报' }); no.type = 'button'; no.dataset.reportAction = 'dismissed'; no.dataset.reportId = r.id;
+        acts.append(ok, no); card.appendChild(acts);
+      }
+      box.appendChild(card);
+    }
+    try {
+      const ov = await api('/api/admin/overview');
+      const logs = ov.moderationLogs || [];
+      const lb = $('#moderationLogList'); lb.textContent = '';
+      if (!logs.length) lb.appendChild(el('div', 'mini-empty', { text: '暂时没有禁言或踢人记录' }));
+      else renderAuditRows(lb, logs);
+    } catch {}
+  }
+  const reportTabs = $('#reportTabs');
+  if (reportTabs) reportTabs.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-report-filter]'); if (!b) return;
+    state.reportFilter = b.dataset.reportFilter; loadReports().catch((err) => toast(err.message || '加载失败', true));
+  });
+  const reportList = $('#reportList');
+  if (reportList) reportList.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-report-action]'); if (!b) return;
+    b.disabled = true;
+    try { await api('/api/admin/reports/' + encodeURIComponent(b.dataset.reportId), { method: 'POST', body: { status: b.dataset.reportAction } }); toast('已更新举报状态'); await loadReports(); }
+    catch (err) { toast(err.message || '操作失败', true); b.disabled = false; }
   });
 
   /* ================= 操作日志 ================= */

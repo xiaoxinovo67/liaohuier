@@ -9,16 +9,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https://xiaoxinovo.cc.cd https://xinyu.pc.ci; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.2.0" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.2.0">
-<link rel="stylesheet" href="glass.css?v=3.2.0">
-<link rel="stylesheet" href="wallpapers.css?v=3.2.0">
-<link rel="stylesheet" href="games-online.css?v=3.2.0">
-<link rel="stylesheet" href="voice-hall.css?v=3.2.0">
-<link rel="stylesheet" href="listen-room.css?v=3.2.0">
-<link rel="stylesheet" href="points.css?v=3.2.0">
-<link rel="stylesheet" href="dress.css?v=3.2.0">
-<link rel="stylesheet" href="v32.css?v=3.2.0">
+<link rel="icon" href="favicon.svg?v=3.3.0" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.3.0">
+<link rel="stylesheet" href="glass.css?v=3.3.0">
+<link rel="stylesheet" href="wallpapers.css?v=3.3.0">
+<link rel="stylesheet" href="games-online.css?v=3.3.0">
+<link rel="stylesheet" href="voice-hall.css?v=3.3.0">
+<link rel="stylesheet" href="listen-room.css?v=3.3.0">
+<link rel="stylesheet" href="points.css?v=3.3.0">
+<link rel="stylesheet" href="dress.css?v=3.3.0">
+<link rel="stylesheet" href="v32.css?v=3.3.0">
+<link rel="stylesheet" href="v33.css?v=3.3.0">
 </head>
 <body>
 
@@ -221,6 +222,7 @@
       <button class="link-btn" type="button" id="btnThemeQuick">换肤</button>
       <button class="link-btn" type="button" id="btnModeQuick" aria-label="切换深色模式">深色</button>
       <button class="link-btn" type="button" id="btnQuietQuick" aria-pressed="false">夜间静音</button>
+      <button class="link-btn" type="button" id="btnUpdateQuick">检查更新</button>
     </div>
   </aside>
 
@@ -258,6 +260,12 @@
       </button>
     </div>
 
+    <div class="pinned-banner" id="pinnedBanner" hidden>
+      <span class="pinned-mark" aria-hidden="true">📌</span>
+      <div class="pinned-body"><b>置顶消息</b><p id="pinnedText"></p></div>
+      <button class="pinned-unpin" id="btnUnpin" type="button" hidden>取消置顶</button>
+    </div>
+
     <!-- 聊天视图 -->
     <section class="view chat-view" id="chatView">
       <div class="mobile-player" id="mobilePlayer">
@@ -271,6 +279,7 @@
       <div class="mobile-rooms" id="mobileRooms" aria-label="切换频道"></div>
       <div class="messages" id="messages" role="log" aria-live="polite" aria-label="消息">
         <div class="retention-note" id="retentionNote"><span>云端保留 48 小时 · 更早的消息自动存到本机</span></div>
+        <button class="load-more-bar" id="loadMoreBar" type="button" hidden>上拉加载更早的消息</button>
         <div class="banners" id="siteBanners" hidden>
           <div class="banner banner-ann" id="annBanner" hidden><svg class="ico"><use href="#i-bell"/></svg><span id="annText"></span></div>
           <div class="banner banner-warn" id="muteBanner" hidden><svg class="ico"><use href="#i-lock"/></svg><span id="muteText"></span></div>
@@ -287,6 +296,7 @@
       <div class="typing-line" id="typingLine" hidden></div>
       <button class="jump-new" id="btnJumpNew" type="button" hidden><svg class="ico"><use href="#i-arrow-down"/></svg><span id="jumpNewText">1 条新消息</span></button>
 
+      <div class="upload-progress" id="uploadProgress" hidden><span id="uploadProgressText">正在上传…</span><i><b id="uploadProgressBar"></b></i></div>
       <footer class="composer" id="composer">
         <div class="reply-bar" id="replyBar" hidden>
           <span class="reply-who" id="replyWho"></span>
@@ -439,8 +449,12 @@
           <div id="friendOutgoing"><div class="mini-empty">还没有发出的申请。</div></div>
         </div>
         <div class="friend-col">
-          <div class="col-head"><div><h3>我的好友</h3><p>点击右侧按钮可以解除好友。</p></div><span class="soft-badge" id="friendsCount">0</span></div>
+          <div class="col-head"><div><h3>我的好友</h3><p>可以改备注、拉黑或解除好友。</p></div><span class="soft-badge" id="friendsCount">0</span></div>
           <div id="friendList"><div class="mini-empty">还没有好友，去漂流瓶里认识一个吧。</div></div>
+          <div id="friendBlacklistWrap" hidden>
+            <div class="col-head sub"><div><h3>黑名单</h3><p>拉黑后对方不能给你发私聊或加好友。</p></div></div>
+            <div id="friendBlacklist"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -570,6 +584,11 @@
       <div class="modal-actions"><button class="btn btn-ghost" type="submit" id="btnChangePwd">修改密码</button></div>
     </form>
     <div class="divider"></div>
+    <div class="update-card">
+      <div class="update-card-copy"><b>应用更新</b><em>当前版本 v3.3.0 · 新版本会提示并跳转下载安装包</em></div>
+      <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
+    </div>
+    <div class="divider"></div>
     <div class="mode-card">
       <div class="mode-card-copy">
         <b>外观模式</b>
@@ -641,9 +660,15 @@
       <div class="user-info-row"><span>在线状态</span><b id="userProfileOnline">—</b></div>
       <div class="user-info-row"><span>加入时间</span><b id="userProfileJoined">—</b></div>
       <div class="user-info-row"><span>好友关系</span><b id="userProfileRelation">—</b></div>
+      <div class="user-info-row" id="userProfileNoteRow" hidden><span>好友备注</span><b id="userProfileNote">—</b></div>
     </div>
     <div class="modal-actions user-actions">
       <button class="btn btn-primary" type="button" id="btnUserAction">加好友</button>
+    </div>
+    <div class="user-extra-actions" id="userExtraActions">
+      <button class="btn btn-ghost btn-sm" type="button" id="btnFriendNote">设置备注</button>
+      <button class="btn btn-ghost btn-sm" type="button" id="btnFriendBlock">拉黑</button>
+      <button class="btn btn-ghost btn-sm danger-text" type="button" id="btnReportUser">举报</button>
     </div>
   </div>
 </div>
@@ -765,6 +790,12 @@
   <div class="viewer-card">
     <button class="icon-btn modal-close" type="button" data-close aria-label="关闭"><svg class="ico"><use href="#i-close"/></svg></button>
     <div class="viewer-body" id="viewerBody"></div>
+    <div class="viewer-tools" id="viewerTools">
+      <button type="button" id="viewerPrev" aria-label="上一张">‹</button>
+      <span id="viewerIdx"></span>
+      <button type="button" id="viewerNext" aria-label="下一张">›</button>
+      <button type="button" class="viewer-save" id="viewerSave">保存到相册</button>
+    </div>
     <p class="viewer-cap" id="viewerCap" hidden></p>
   </div>
 </div>
@@ -786,12 +817,12 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.2.0"></script>
-<script src="app.js?v=3.2.0" defer></script>
-<script src="games-online.js?v=3.2.0" defer></script>
-<script src="voice-hall.js?v=3.2.0" defer></script>
-<script src="listen-room.js?v=3.2.0" defer></script>
-<script src="points.js?v=3.2.0" defer></script>
-<script src="dress.js?v=3.2.0" defer></script>
+<script src="config.js?v=3.3.0"></script>
+<script src="app.js?v=3.3.0" defer></script>
+<script src="games-online.js?v=3.3.0" defer></script>
+<script src="voice-hall.js?v=3.3.0" defer></script>
+<script src="listen-room.js?v=3.3.0" defer></script>
+<script src="points.js?v=3.3.0" defer></script>
+<script src="dress.js?v=3.3.0" defer></script>
 </body>
 </html>

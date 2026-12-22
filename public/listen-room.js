@@ -339,7 +339,7 @@
     else if (event === 'listen:chat') {
       const m = data && data.message; if (!m) return;
       if (!chatMsgs.some((x) => x.id === m.id)) { chatMsgs.push(m); if (chatMsgs.length > 100) chatMsgs = chatMsgs.slice(-100); lastChatSig = ''; renderChat(); }
-    } else if (event === 'listen:react') floatReaction(data);
+    } else if (event === 'listen:react' || event === 'listen:fx') floatReaction(data);
     else if (event === 'listen:toast') notify(data && data.text || '');
   }
   function connectStream(id) {

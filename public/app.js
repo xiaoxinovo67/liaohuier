@@ -9,6 +9,7 @@
   const API_BASE = String(window.LH_API_BASE || '').replace(/\/+$/, '');
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
+  const APP_VERSION = '3.3.0';
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -287,6 +288,11 @@
     mentionMatches: [],
     mentionIndex: -1,
     everConnected: false,
+    hasMoreOlder: false, nextBefore: 0, loadingOlder: false, olderReq: 0,
+    failedRetries: new Map(), failedMedia: new Map(), failedGroup: new Map(),
+    blacklist: [],
+    updateInfo: null,
+    viewerItems: [], viewerIndex: 0, viewerMsg: null,
   };
 
   async function api(path, opts = {}) {
@@ -458,12 +464,22 @@
     const tf = $('#loginTotpField'); if (tf) tf.hidden = true;
     const ti = $('#loginTotp'); if (ti) ti.value = '';
   }
+  function syncAndroidNotifyService() {
+    const b = window.XinyuNativeAudio;
+    if (!b) return;
+    try {
+      if (state.token && state.me && typeof b.startNotificationPolling === 'function') {
+        b.startNotificationPolling(String(window.LH_API_BASE || API_BASE || 'https://xinyu.pc.ci'), state.token);
+      } else if (typeof b.stopNotificationPolling === 'function') b.stopNotificationPolling();
+    } catch {}
+  }
   function showApp() {
     authView.hidden = true; appEl.hidden = false; bootScreen.classList.add('is-gone');
   }
   function handleAuthLost(err) {
     state.me = null;
     state.token = ''; store.del('lh_token');
+    syncAndroidNotifyService();
     showAuth();
     if (err && err.message) toast(err.message, 'warn');
   }
@@ -586,6 +602,7 @@
     if (state.me && state.me.avatar) state.avatars[state.me.id] = state.me.avatar;
     state.booted = true;
     showApp();
+    syncAndroidNotifyService();
     applyDressFromUser();
     renderMe(); applySettings(); renderRooms(); renderMembers();
     connectSSE();
@@ -762,6 +779,7 @@
           if (d.theme) state.me.theme = d.theme;
           if (d.frame) state.me.frame = d.frame;
           if (d.bubble) state.me.bubble = d.bubble;
+          if (d.entrance) state.me.entrance = d.entrance;
           if (typeof d.wallpaper === 'string') state.me.wallpaper = d.wallpaper;
         }
         if (typeof window.xyApplyDress === 'function') { try { window.xyApplyDress(d); } catch {} }
@@ -786,6 +804,7 @@
     es.addEventListener('room', (e) => { try { const d = JSON.parse(e.data); if (d.room && !state.rooms.some((r) => r.id === d.room.id)) { state.rooms.push(d.room); renderRooms(); } } catch {} });
     es.addEventListener('message', (e) => { try { const d = JSON.parse(e.data); onIncomingMessage(d.roomId, d.message); } catch {} });
     es.addEventListener('message:delete', (e) => { try { const d = JSON.parse(e.data); onMessageDeleted(d.roomId, d.id); } catch {} });
+    es.addEventListener('room:pin', (e) => { try { const d = JSON.parse(e.data); const room = state.rooms.find((r) => r.id === d.roomId); if (room) room.pinned = d.pinned || null; renderPinnedBanner(); } catch {} });
     es.addEventListener('message:reaction', (e) => { try { const d = JSON.parse(e.data); if (d && d.messageId) applyReactionUpdate(d.messageId, d.reactions); } catch {} });
     es.addEventListener('message:recall', (e) => { try { const d = JSON.parse(e.data); if (d && d.message) applyMessageRecall(d.message); else if (d && d.id) applyMessageRecall({ id: d.id, roomId: d.roomId, recalled: true, text: '消息已撤回' }); } catch {} });
     es.addEventListener('notify:new', (e) => {
@@ -843,14 +862,14 @@
       (state.online || []).forEach((u) => { if (u && u.id) { if (u.avatar) state.avatars[u.id] = u.avatar; if (u.frame) state.frames[u.id] = u.frame; } });
       applyDressFromUser();
       renderMe(); applySettings(); renderRooms(); renderMembers(); repaintAvatars();
-      if (state.currentRoomId) { const msgs = await api('/api/rooms/' + encodeURIComponent(state.currentRoomId) + '/messages?limit=300'); if (state.view === 'chat') { state.messages = msgs.messages || []; renderMessages(); } }
+      if (state.currentRoomId) { const msgs = await api('/api/rooms/' + encodeURIComponent(state.currentRoomId) + '/messages?limit=40'); if (state.view === 'chat') { state.messages = msgs.messages || []; state.hasMoreOlder = !!msgs.hasMore; state.nextBefore = Number(msgs.nextBefore) || 0; renderMessages(); renderPinnedBanner(); } }
       loadFriends(true).catch(() => {}); loadMineBottles(true).catch(() => {}); loadConversations(true).catch(() => {}); loadNotifications(true); loadFavorites(true).catch(() => {}); checkPendingGameInvites();
     } catch {}
   }
 
   /* ================= 主题 / 头像框 / 气泡装扮 ================= */
   function applyBubble(name) {
-    const b = ['classic', 'cloud', 'note'].includes(name) ? name : 'classic';
+    const b = ['classic', 'cloud', 'note', 'ocean', 'star'].includes(name) ? name : 'classic';
     document.documentElement.dataset.bubble = b;
     store.set(BUBBLE_KEY, b);
   }
@@ -870,6 +889,7 @@
     document.documentElement.dataset.frame = state.me.frame || 'none';
     applyBubble(state.me.bubble || store.get(BUBBLE_KEY, 'classic'));
     applyWallpaper(state.me.wallpaper || '');
+    document.documentElement.dataset.entrance = state.me.entrance || 'none';
   }
   function syncThemeToServer(theme) {
     if (!state.me || typeof api !== 'function') return;
@@ -882,6 +902,7 @@
     if (d.theme && THEME_COLORS[d.theme]) { applyTheme(d.theme); state.me.theme = d.theme; }
     if (d.frame) { state.me.frame = d.frame; document.documentElement.dataset.frame = d.frame; repaintAvatars(); renderMembers(); }
     if (d.bubble) { applyBubble(d.bubble); state.me.bubble = d.bubble; }
+    if (d.entrance) { state.me.entrance = d.entrance; document.documentElement.dataset.entrance = d.entrance; }
     if (typeof d.wallpaper === 'string') { state.me.wallpaper = d.wallpaper; applyWallpaper(d.wallpaper); }
   };
   applyBubble(store.get(BUBBLE_KEY, 'classic'));
@@ -1005,6 +1026,43 @@
     } catch (err) { toast(err.message || '头像上传失败', 'warn'); }
     finally { if (btn) btn.disabled = false; }
   }
+  /* ================= 应用内检查更新（v3.3.0） ================= */
+  function compareVer(a, b) {
+    const pa = String(a || '').replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+    const pb = String(b || '').replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d > 0 ? 1 : -1;
+    }
+    return 0;
+  }
+  async function checkUpdate(silent) {
+    let info;
+    try {
+      const res = await fetch(apiUrl('/update.json?t=' + Date.now()), { cache: 'no-store', credentials: IS_WEB ? 'same-origin' : 'omit' });
+      if (!res.ok) throw new Error('bad status');
+      info = await res.json();
+    } catch (e) {
+      if (!silent) toast('检查更新失败，请检查网络后再试', 'warn');
+      return;
+    }
+    if (!info || !info.version) { if (!silent) toast('更新信息暂时不可用，请稍后再试', 'warn'); return; }
+    state.updateInfo = info;
+    if (compareVer(info.version, APP_VERSION) <= 0) { if (!silent) toast('已经是最新版本 v' + APP_VERSION, 'ok'); return; }
+    const notes = String(info.notes || '修复问题并带来新体验').replace(/\\n/g, '\n');
+    const ok = await askConfirm({
+      title: '发现新版本 v' + String(info.version),
+      desc: notes + (info.sizeText ? '\n安装包大小：' + info.sizeText : '') + '\n点击“立即下载”会打开系统浏览器下载 APK，下载完成后点击安装即可。',
+      okText: '立即下载',
+      cancelText: '稍后再说',
+    });
+    if (!ok || !info.apkUrl) return;
+    try { window.open(info.apkUrl, '_blank'); } catch { location.href = info.apkUrl; }
+  }
+  const btnCheckUpdate = $('#btnCheckUpdate'); if (btnCheckUpdate) btnCheckUpdate.addEventListener('click', () => checkUpdate(false));
+  const btnUpdateQuick = $('#btnUpdateQuick'); if (btnUpdateQuick) btnUpdateQuick.addEventListener('click', () => checkUpdate(false));
+  window.xyCheckUpdate = checkUpdate;
+
   $('#btnProfile').addEventListener('click', openProfile);
   const btnOpenPoints = $('#btnOpenPoints');
   if (btnOpenPoints) btnOpenPoints.addEventListener('click', () => { closeModal($('#modalProfile')); setView('points'); });
@@ -1062,6 +1120,7 @@
     try {
       const d = await api('/api/auth/password', { method: 'POST', body: { oldPassword, newPassword } });
       if (d.token) { state.token = d.token; store.set('lh_token', d.token); }
+      syncAndroidNotifyService();
       $('#inputOldPwd').value = ''; $('#inputNewPwd').value = '';
       toast('密码已修改，其他设备已全部下线');
       closeModal($('#modalProfile'));
@@ -1074,6 +1133,7 @@
     try { await api('/api/auth/logout', { method: 'POST', noAuthRedirect: true }); } catch {}
     state.token = ''; store.del('lh_token');
     state.me = null; state.booted = false;
+    syncAndroidNotifyService();
     showAuth(); switchAuthTab('login'); toast('已退出登录');
   });
   $('#btnAdminPanel').addEventListener('click', () => { window.location.href = apiUrl('/admin'); });
@@ -1326,18 +1386,24 @@
 
   async function selectRoom(id) {
     if (!id) return;
+    if (state.currentRoomId && state.currentRoomId !== id) saveRoomDraft();
+    inputEl.value = ''; autoGrow(); closeMentionPop();
     state.currentRoomId = id;
     store.set('xy_last_room', id);
     state.unread[id] = 0;
     state.replyTo = null; renderReplyBar();
     state.pendingNew = 0; $('#btnJumpNew').hidden = true;
     state.messages = []; state.msgEls.clear(); $('#msgList').replaceChildren();
+    state.hasMoreOlder = false; state.nextBefore = 0; state.loadingOlder = false;
     setView('chat');
     const req = ++state.roomReq;
     try {
-      const d = await api('/api/rooms/' + encodeURIComponent(id) + '/messages?limit=300');
+      const d = await api('/api/rooms/' + encodeURIComponent(id) + '/messages?limit=40');
       if (req !== state.roomReq) return;
       const serverMsgs = d.messages || [];
+      state.hasMoreOlder = !!d.hasMore;
+      state.nextBefore = Number(d.nextBefore) || (serverMsgs.length ? (Number(serverMsgs[0].seq) || 0) : 0);
+      state.olderReq = req;
       let localMsgs = [];
       try { localMsgs = await archiveGetRoom(id); } catch {}
       if (req !== state.roomReq) return;
@@ -1347,6 +1413,8 @@
       if (req !== state.roomReq) return;
       renderMessages();
       scrollToBottom(true);
+      renderPinnedBanner();
+      loadRoomDraft(id);
       archiveMany(serverMsgs);
       updateRetentionNote(localMsgs.length, merged.length);
     } catch (err) { toast(err.message || '加载消息失败', 'warn'); }
@@ -1369,6 +1437,7 @@
   messagesEl.addEventListener('scroll', () => {
     state.nearBottom = nearBottom();
     if (state.nearBottom && !$('#btnJumpNew').hidden) { state.pendingNew = 0; $('#btnJumpNew').hidden = true; }
+    if (messagesEl.scrollTop < 60 && state.hasMoreOlder && !state.loadingOlder) loadOlderMessages();
   }, { passive: true });
 
   function makeDaySep(ts) {
@@ -1398,6 +1467,8 @@
     if (animate) row.classList.add('is-new');
     row.dataset.id = m.id;
     if (m._pending) row.classList.add('is-pending');
+    if (m._failed) row.classList.add('is-failed');
+    if (self && state.me && state.me.entrance && state.me.entrance !== 'none') row.classList.add('entrance-' + state.me.entrance);
     if (m.recalled) row.classList.add('is-recalled');
     if (mentionedMe) row.classList.add('is-mentioned');
     const mav = makeAvatar(m.name, 'sm', m.userId); mav.classList.add('is-clickable'); mav.removeAttribute('aria-hidden'); mav.setAttribute('role', 'button'); mav.setAttribute('aria-label', '查看 ' + (self ? '我的' : m.name + ' 的') + '资料'); mav.tabIndex = 0; row.appendChild(mav);
@@ -1419,15 +1490,29 @@
     if (m.recalled) {
       // 已撤回的消息只显示占位，不再渲染媒体、回复引用或回应
     } else if (kind === 'image') {
-      const frame = el('button', 'photo-frame'); frame.type = 'button'; frame.dataset.act = 'view';
-      const img = el('img'); img.alt = '图片'; img.loading = 'lazy'; img.decoding = 'async';
-      img.src = mediaSrc(m.media);
-      img.addEventListener('error', () => { frame.classList.add('is-missing'); frame.textContent = '图片已过期或未缓存'; }, { once: true });
-      frame.appendChild(img);
-      frame.addEventListener('click', () => openViewer(m));
-      bubble.appendChild(frame);
+      const imgs = (Array.isArray(m.images) && m.images.length) ? m.images : [m.media];
+      if (imgs.length > 1) {
+        const grid = el('div', 'photo-grid n-' + Math.min(9, imgs.length));
+        imgs.slice(0, 9).forEach((it, idx) => {
+          const cell = el('button', 'grid-photo'); cell.type = 'button'; cell.dataset.viewIdx = String(idx);
+          const img = el('img'); img.alt = '图片 ' + (idx + 1); img.loading = 'lazy'; img.decoding = 'async'; img.src = mediaSrc(it);
+          img.addEventListener('error', () => { cell.classList.add('is-missing'); cell.textContent = '图片已过期'; }, { once: true });
+          cell.appendChild(img);
+          cell.addEventListener('click', () => openViewer(m, idx));
+          grid.appendChild(cell);
+        });
+        bubble.classList.add('multi-photo');
+        bubble.appendChild(grid);
+      } else {
+        const frame = el('button', 'photo-frame'); frame.type = 'button'; frame.dataset.act = 'view';
+        const img = el('img'); img.alt = '图片'; img.loading = 'lazy'; img.decoding = 'async'; img.src = mediaSrc(imgs[0] || m.media);
+        img.addEventListener('error', () => { frame.classList.add('is-missing'); frame.textContent = '图片已过期或未缓存'; }, { once: true });
+        frame.appendChild(img);
+        frame.addEventListener('click', () => openViewer(m, 0));
+        bubble.appendChild(frame);
+      }
       const cap = mediaCaptionText(m);
-      if (cap) { const cp = el('div', 'photo-cap'); cp.appendChild(el('span', '', cap)); cp.appendChild(el('em', '', '点击看大图')); bubble.appendChild(cp); }
+      if (cap) { const cp = el('div', 'photo-cap'); cp.appendChild(el('span', '', cap)); cp.appendChild(el('em', '', imgs.length > 1 ? ('共 ' + imgs.length + ' 张 · 点击看大图') : '点击看大图')); bubble.appendChild(cp); }
     } else if (kind === 'video') {
       const frame = el('button', 'video-frame'); frame.type = 'button';
       const v = el('video'); v.muted = true; v.playsInline = true; v.preload = 'metadata';
@@ -1461,12 +1546,24 @@
         const rcb = el('button', 'msg-act', '撤回'); rcb.type = 'button'; rcb.dataset.act = 'recall';
         acts.appendChild(rcb);
       }
-      if ((self || (state.me && state.me.role === 'admin')) && !m._pending) {
+      if ((self || (state.me && state.me.role === 'admin')) && !m._pending && !m._failed) {
         const db = el('button', 'msg-act', '删除'); db.type = 'button'; db.dataset.act = 'delete';
         acts.appendChild(db);
       }
+      const roomNow = state.rooms.find((r) => r.id === m.roomId);
+      if (!m._pending && !m._failed && state.me && (state.me.role === 'admin' || (roomNow && roomNow.createdBy === state.me.id))) {
+        const pinned = !!(roomNow && roomNow.pinned && roomNow.pinned.id === m.id);
+        const pb = el('button', 'msg-act' + (pinned ? ' is-on' : ''), pinned ? '取消置顶' : '置顶'); pb.type = 'button'; pb.dataset.act = 'pin';
+        acts.appendChild(pb);
+      }
       body.appendChild(acts);
-      if (!m._pending) body.appendChild(buildReactionsEl(m));
+      if (m._failed) {
+        const fail = el('div', 'msg-failed');
+        fail.appendChild(el('span', '', '发送失败，可能是网络不稳定'));
+        const rbtn = el('button', 'msg-retry', '重试'); rbtn.type = 'button'; rbtn.dataset.act = 'retry';
+        fail.appendChild(rbtn); body.appendChild(fail);
+      }
+      if (!m._pending && !m._failed) body.appendChild(buildReactionsEl(m));
     }
     row.appendChild(body);
     return row;
@@ -1582,7 +1679,10 @@
       if (oldNode) { oldNode.remove(); state.msgEls.delete(old.id); }
     }
   }
-  function renderMessages() {
+  function renderMessages(opts = {}) {
+    const keep = opts && opts.keepScroll;
+    const prevHeight = keep ? messagesEl.scrollHeight : 0;
+    const prevTop = keep ? messagesEl.scrollTop : 0;
     const frag = document.createDocumentFragment();
     state.msgEls.clear();
     let prevTs = 0;
@@ -1595,8 +1695,77 @@
     }
     msgList.replaceChildren(frag);
     $('#emptyState').hidden = state.messages.length > 0;
-    scrollToBottom(true);
+    renderLoadMoreBar();
+    if (keep) {
+      const delta = messagesEl.scrollHeight - prevHeight;
+      messagesEl.scrollTop = Math.max(0, prevTop + delta);
+    } else scrollToBottom(true);
   }
+  function renderLoadMoreBar() {
+    const bar = $('#loadMoreBar'); if (!bar) return;
+    bar.hidden = !state.hasMoreOlder;
+    bar.disabled = !!state.loadingOlder;
+    bar.textContent = state.loadingOlder ? '正在加载更早的消息…' : '上拉加载更早的消息';
+  }
+  async function loadOlderMessages() {
+    if (!state.currentRoomId || state.loadingOlder || !state.hasMoreOlder || !state.nextBefore) return;
+    const roomId = state.currentRoomId, req = state.roomReq, before = state.nextBefore;
+    state.loadingOlder = true; renderLoadMoreBar();
+    try {
+      const d = await api('/api/rooms/' + encodeURIComponent(roomId) + '/messages?limit=40&before=' + encodeURIComponent(before));
+      if (req !== state.roomReq || roomId !== state.currentRoomId) return;
+      const older = (d.messages || []).filter((m) => m && m.id);
+      const seen = new Set(state.messages.map((m) => m.id));
+      const fresh = older.filter((m) => !seen.has(m.id));
+      if (fresh.length) {
+        state.messages = [...fresh, ...state.messages].sort((a, b) => (a.ts - b.ts) || ((a.seq || 0) - (b.seq || 0)));
+        if (state.messages.length > 300) state.messages = state.messages.slice(-300);
+        renderMessages({ keepScroll: true });
+        archiveMany(fresh);
+      }
+      state.hasMoreOlder = !!d.hasMore && older.length > 0;
+      state.nextBefore = Number(d.nextBefore) || (older.length ? (Number(older[0].seq) || 0) : 0);
+    } catch (err) { toast(err.message || '加载更早消息失败', 'warn'); }
+    finally { state.loadingOlder = false; renderLoadMoreBar(); }
+  }
+  const loadMoreBarEl = $('#loadMoreBar'); if (loadMoreBarEl) loadMoreBarEl.addEventListener('click', loadOlderMessages);
+  function renderPinnedBanner() {
+    const box = $('#pinnedBanner'); if (!box) return;
+    const room = state.rooms.find((r) => r.id === state.currentRoomId);
+    const pin = room && room.pinned;
+    if (!pin || state.view !== 'chat') { box.hidden = true; return; }
+    box.hidden = false;
+    const txt = $('#pinnedText'); if (txt) txt.textContent = (pin.name ? (pin.name + '：') : '') + String(pin.text || '');
+    const unb = $('#btnUnpin');
+    if (unb) unb.hidden = !(state.me && (state.me.role === 'admin' || room.createdBy === state.me.id));
+  }
+  async function togglePinMessage(m) {
+    if (!m || !m.roomId) return;
+    const room = state.rooms.find((r) => r.id === m.roomId);
+    const same = !!(room && room.pinned && room.pinned.id === m.id);
+    try {
+      const d = await api('/api/rooms/' + encodeURIComponent(m.roomId) + '/pin', { method: 'POST', body: { messageId: same ? '' : m.id } });
+      if (room) room.pinned = d.pinned || null;
+      renderPinnedBanner(); renderMessages();
+      toast(d.pinned ? '已置顶这条消息' : '已取消置顶');
+    } catch (err) { toast(err.message || '置顶失败', 'warn'); }
+  }
+  const btnUnpinEl = $('#btnUnpin'); if (btnUnpinEl) btnUnpinEl.addEventListener('click', async () => {
+    const room = state.rooms.find((r) => r.id === state.currentRoomId);
+    if (!room || !room.pinned) return;
+    try { const d = await api('/api/rooms/' + encodeURIComponent(room.id) + '/pin', { method: 'POST', body: { messageId: '' } }); room.pinned = d.pinned || null; renderPinnedBanner(); renderMessages(); toast('已取消置顶'); }
+    catch (err) { toast(err.message || '操作失败', 'warn'); }
+  });
+  const pinnedBannerEl = $('#pinnedBanner');
+  if (pinnedBannerEl) pinnedBannerEl.addEventListener('click', (e) => {
+    if (e.target.closest('#btnUnpin')) return;
+    const room = state.rooms.find((r) => r.id === state.currentRoomId);
+    const pin = room && room.pinned;
+    if (!pin) return;
+    const node = state.msgEls.get(pin.id);
+    if (node && node.scrollIntoView) { node.scrollIntoView({ behavior: 'smooth', block: 'center' }); node.classList.remove('is-pin-flash'); void node.offsetWidth; node.classList.add('is-pin-flash'); }
+    else toast('这条置顶消息不在当前已加载的消息里');
+  });
   function onIncomingMessage(roomId, m) {
     if (!m || !m.id) return;
     archiveMessage(m);
@@ -1658,6 +1827,24 @@
     const id = row.dataset.id;
     const m = state.messages.find((x) => x.id === id);
     if (!m) return;
+    if (btn.dataset.act === 'pin') { await togglePinMessage(m); return; }
+    if (btn.dataset.act === 'retry') {
+      if (state.failedMedia.has(id)) {
+        const p = state.failedMedia.get(id); state.failedMedia.delete(id);
+        removePendingMessage(id, p.tmpUrl);
+        await sendMediaMessage(p);
+      } else if (state.failedGroup.has(id)) {
+        const p = state.failedGroup.get(id); state.failedGroup.delete(id);
+        removePendingMessage(id); for (const u of (p.tmpUrls || [])) { try { URL.revokeObjectURL(u); } catch {} }
+        await sendImageGroup(p);
+      } else if (state.failedRetries.has(id)) {
+        const p = state.failedRetries.get(id); state.failedRetries.delete(id);
+        removePendingMessage(id);
+        await deliverTextMessage(p);
+      }
+      return;
+    }
+    if (m._failed) return;
     if (btn.dataset.act === 'reply') { setReply(m); return; }
     if (btn.dataset.act === 'favorite') { await toggleFavoriteMessage(m); return; }
     if (btn.dataset.act === 'recall') {
@@ -1840,10 +2027,71 @@
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
   });
   btnSend.addEventListener('click', sendMessage);
+  function draftKeyFor(roomId) { return 'xy_draft_' + roomId; }
+  function loadRoomDraft(roomId) {
+    if (!roomId || !inputEl) return;
+    try { const v = localStorage.getItem(draftKeyFor(roomId)) || ''; if (v && !inputEl.value.trim()) { inputEl.value = v.slice(0, 4000); autoGrow(); } } catch {}
+  }
+  let draftSaveTimer = 0;
+  function saveRoomDraft() {
+    if (!state.currentRoomId || !inputEl) return;
+    try {
+      const v = inputEl.value;
+      if (v.trim()) localStorage.setItem(draftKeyFor(state.currentRoomId), v.slice(0, 4000));
+      else localStorage.removeItem(draftKeyFor(state.currentRoomId));
+    } catch {}
+  }
+  function clearRoomDraft(roomId) { try { localStorage.removeItem(draftKeyFor(roomId)); } catch {} }
+  if (inputEl) inputEl.addEventListener('input', () => { clearTimeout(draftSaveTimer); draftSaveTimer = setTimeout(saveRoomDraft, 300); });
+  window.addEventListener('beforeunload', saveRoomDraft);
+
+  function markPendingFailed(tmpId) {
+    const m = state.messages.find((x) => x.id === tmpId);
+    if (!m) return;
+    m._pending = false; m._failed = true; m._failAt = Date.now();
+    const oldNode = state.msgEls.get(tmpId);
+    if (oldNode) {
+      const node = buildMessage(m, false);
+      node.classList.add('is-failed');
+      oldNode.replaceWith(node);
+      state.msgEls.set(tmpId, node);
+    }
+  }
+  async function deliverTextMessage(payload) {
+    if (!payload || !payload.text || !payload.roomId) return false;
+    if (state.sending) { toast('上一条消息还在发送，稍等一下', 'warn'); return false; }
+    state.sending = true; btnSend.disabled = true;
+    const { roomId, text, replyTo, mentionIds } = payload;
+    const tmpId = 'tmp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    const tmpMsg = {
+      id: tmpId, roomId, userId: state.me.id, name: state.me.nickname, text, ts: Date.now(), kind: 'text', media: null, images: [], _pending: true,
+      replyTo: replyTo ? { id: replyTo.id, name: replyTo.name, text: String(replyTo.text || '[消息]').slice(0, 80) } : null,
+      mentions: (mentionIds || []).map((id) => { const u = (state.online || []).find((x) => x && x.id === id) || state.messages.map((x) => ({ id: x.userId, name: x.name })).find((x) => x.id === id); return u ? { id: u.id, name: u.name } : null; }).filter(Boolean),
+    };
+    const prev = state.messages.length ? state.messages[state.messages.length - 1].ts : 0;
+    state.messages.push(tmpMsg); appendMessageDom(tmpMsg, prev);
+    $('#emptyState').hidden = true;
+    try {
+      const d = await api('/api/rooms/' + encodeURIComponent(roomId) + '/messages', {
+        method: 'POST', body: { text, replyToId: replyTo ? replyTo.id : undefined, mentions: mentionIds && mentionIds.length ? mentionIds : undefined }
+      });
+      removePendingMessage(tmpId);
+      if (d.message) {
+        delete state.failedRetries.get(tmpId);
+        onIncomingMessage(roomId, d.message);
+      }
+      return true;
+    } catch (err) {
+      markPendingFailed(tmpId);
+      state.failedRetries.set(tmpId, { type: 'text', roomId, text, replyTo, mentionIds });
+      toast(err.message || '发送失败，点消息下方“重试”可以再发一次', 'warn');
+      return false;
+    } finally { state.sending = false; btnSend.disabled = false; autoGrow(); if (document.activeElement !== document.querySelector('#dmInput')) { try { inputEl.focus(); } catch {} } }
+  }
   async function sendMessage() {
     const text = inputEl.value.trim();
     if (!text || state.sending || state.view !== 'chat' || !state.currentRoomId) return;
-    state.sending = true; btnSend.disabled = true;
+    const roomId = state.currentRoomId;
     const replyTo = state.replyTo;
     const mentionIds = [], seenMention = new Set(), meId = state.me && state.me.id;
     const candidates = [...(state.online || [])];
@@ -1853,17 +2101,11 @@
       const nm = String(u.name || '').trim();
       if (nm && text.includes('@' + nm)) { seenMention.add(u.id); mentionIds.push(u.id); }
     }
-    try {
-      const d = await api('/api/rooms/' + encodeURIComponent(state.currentRoomId) + '/messages', {
-        method: 'POST', body: { text, replyToId: replyTo ? replyTo.id : undefined, mentions: mentionIds.length ? mentionIds : undefined }
-      });
-      inputEl.value = ''; autoGrow(); closeMentionPop();
-      state.replyTo = null; renderReplyBar();
-      if (d.message) onIncomingMessage(state.currentRoomId, d.message);
-      sendTyping(false);
-      if (!state.nearBottom) scrollToBottom(true);
-    } catch (err) { toast(err.message || '发送失败', 'warn'); }
-    finally { state.sending = false; autoGrow(); inputEl.focus(); }
+    inputEl.value = ''; autoGrow(); closeMentionPop(); clearRoomDraft(roomId);
+    state.replyTo = null; renderReplyBar();
+    sendTyping(false);
+    const ok = await deliverTextMessage({ roomId, text, replyTo, mentionIds });
+    if (ok && !state.nearBottom) scrollToBottom(true);
   }
 
   /* ================= 表情 / 贴纸（本地） ================= */
@@ -2140,6 +2382,15 @@
     $('#userProfileJoined').textContent = profileJoinedText(p.createdAt);
     let rel = p.self ? '个人账号' : p.friend ? '已是好友' : p.incoming ? '对方想加你为好友' : p.outgoing ? '已发出好友申请' : '还不是好友';
     $('#userProfileRelation').textContent = rel;
+    $('#userProfileNoteRow').hidden = !(p.note);
+    $('#userProfileNote').textContent = p.note || '—';
+    const extra = $('#userExtraActions');
+    if (extra) {
+      extra.hidden = !!p.self;
+      const nb = $('#btnFriendNote'); if (nb) nb.hidden = !p.friend;
+      const bb = $('#btnFriendBlock'); if (bb) { bb.hidden = !!p.self; bb.textContent = p.blocked ? '解除拉黑' : '拉黑'; }
+      const rb = $('#btnReportUser'); if (rb) rb.hidden = !!p.self;
+    }
     const btn = $('#btnUserAction');
     if (!btn) return;
     btn.disabled = false;
@@ -2198,6 +2449,34 @@
     } catch (err) { toast(err.message || '申请失败', 'warn'); btnUserAction.disabled = false; }
   });
 
+  const btnFriendNote = $('#btnFriendNote');
+  if (btnFriendNote) btnFriendNote.addEventListener('click', async () => {
+    if (!currentProfile || !currentProfile.friend) return;
+    const v = await askInput({ title: '给「' + currentProfile.name + '」设置备注', desc: '备注只对你可见，最多 20 个字；留空表示取消备注。', placeholder: '例如：同桌小林', value: currentProfile.note || '', maxLength: 20 });
+    if (v === null) return;
+    try { await api('/api/friends/note', { method: 'POST', body: { userId: currentProfile.id, note: v } }); currentProfile.note = v; toast(v ? '备注已保存' : '已取消备注'); await loadFriends(true); refreshUserProfile(); }
+    catch (err) { toast(err.message || '保存备注失败', 'warn'); }
+  });
+  const btnFriendBlock = $('#btnFriendBlock');
+  if (btnFriendBlock) btnFriendBlock.addEventListener('click', async () => {
+    if (!currentProfile || currentProfile.self) return;
+    const next = !currentProfile.blocked;
+    if (next) {
+      const ok = await askConfirm({ title: '把「' + currentProfile.name + '」加入黑名单？', desc: '拉黑后会自动解除好友关系，对方不能给你发私聊和好友申请；以后可以在好友页的黑名单里移出。', okText: '拉黑', cancelText: '取消' });
+      if (!ok) return;
+    }
+    try { await api('/api/friends/block', { method: 'POST', body: { userId: currentProfile.id, blocked: next } }); toast(next ? '已加入黑名单' : '已解除拉黑'); await loadFriends(true); loadConversations(true); await refreshUserProfile(); }
+    catch (err) { toast(err.message || '操作失败', 'warn'); }
+  });
+  const btnReportUser = $('#btnReportUser');
+  if (btnReportUser) btnReportUser.addEventListener('click', async () => {
+    if (!currentProfile || currentProfile.self) return;
+    const reason = await askInput({ title: '举报「' + currentProfile.name + '」', desc: '请简单说说发生了什么（如骚扰、广告、冒充他人），管理员会在后台举报队列里处理。', placeholder: '填写举报原因，最多 60 字', maxLength: 60, okText: '提交举报' });
+    if (!reason) return;
+    try { const d = await api('/api/reports', { method: 'POST', body: { targetType: 'user', targetId: currentProfile.id, targetName: currentProfile.name, reason, detail: reason } }); toast(d.msg || '举报已提交'); }
+    catch (err) { toast(err.message || '举报提交失败', 'warn'); }
+  });
+
   async function loadFriends(silent) {
     let d;
     try { d = await api('/api/friends'); } catch (err) { if (err && err.status === 404) warnOldServer(); return; }
@@ -2205,6 +2484,7 @@
     state.friends = d.friends || [];
     state.incoming = d.incoming || [];
     state.outgoing = d.outgoing || [];
+    state.blacklist = d.blacklist || [];
     state.friendSet = new Set(state.friends.map((f) => f.id));
     state.outgoingTo = new Set(state.outgoing.map((o) => o.to.id));
     state.lastIncomingCount = state.incoming.length;
@@ -2224,6 +2504,7 @@
       fb.hidden = false; fb.textContent = t;
       if (mfb) { mfb.hidden = false; mfb.textContent = t; }
     } else { fb.hidden = true; if (mfb) mfb.hidden = true; }
+    document.title = totalNotify > 0 ? ('(' + totalNotify + ') 昕屿 · 聊天室') : '昕屿 · 聊天室';
     const replies = state.mineBottles.reduce((n, b) => n + (b.replyCount || 0), 0);
     const bb = $('#bottleBadge'), mbb = $('#mBottleBadge');
     if (replies > 0) {
@@ -2278,25 +2559,73 @@
       const frag = document.createDocumentFragment();
       state.friends.forEach((f) => {
         const item = el('div', 'friend-item');
-        item.appendChild(makeAvatar(f.name, 'sm', f.id));
+        item.appendChild(makeAvatar(f.note || f.name, 'sm', f.id));
         const main = el('div', 'friend-main');
-        main.appendChild(el('b', '', f.name)); main.appendChild(friendStateLine(f));
+        const nameLine = el('b', '', f.note || f.name);
+        if (f.note) { const orig = el('em', 'friend-orig', '(' + f.name + ')'); nameLine.appendChild(orig); }
+        main.appendChild(nameLine); main.appendChild(friendStateLine(f));
         item.appendChild(main);
         const actions = el('div', 'friend-actions');
         const dmBtn = el('button', 'friend-act', '私聊'); dmBtn.type = 'button'; dmBtn.dataset.dmOpen = f.id;
         actions.appendChild(dmBtn);
+        const noteBtn = el('button', 'friend-act', '备注'); noteBtn.type = 'button'; noteBtn.dataset.friendNote = f.id; noteBtn.dataset.note = f.note || ''; noteBtn.dataset.name = f.name;
+        actions.appendChild(noteBtn);
         const curRoom = (typeof window.xyGamesGetRoom === 'function') ? window.xyGamesGetRoom() : null;
         if (curRoom && curRoom.status === 'waiting') {
           const invBtn = el('button', 'friend-act is-primary', '邀请组队'); invBtn.type = 'button';
           invBtn.dataset.inviteFriend = f.id; invBtn.dataset.friendName = f.name;
           actions.appendChild(invBtn);
         }
+        const blockBtn = el('button', 'friend-act danger-text', '拉黑'); blockBtn.type = 'button'; blockBtn.dataset.friendBlock = f.id; blockBtn.dataset.name = f.name;
+        actions.appendChild(blockBtn);
         item.appendChild(actions);
         const del = el('button', 'unfriend', '解除'); del.type = 'button'; del.dataset.unfriend = f.id; del.dataset.name = f.name;
         item.appendChild(del); frag.appendChild(item);
       });
       listBox.replaceChildren(frag);
     }
+    const blWrap = $('#friendBlacklistWrap'), blBox = $('#friendBlacklist');
+    if (blWrap && blBox) {
+      const list = state.blacklist || [];
+      blWrap.hidden = list.length === 0;
+      if (!list.length) blBox.replaceChildren();
+      else {
+        const bfrag = document.createDocumentFragment();
+        list.forEach((u) => {
+          const row = el('div', 'friend-item blocked-item');
+          row.appendChild(makeAvatar(u.name, 'sm', u.id));
+          const main = el('div', 'friend-main');
+          main.appendChild(el('b', '', u.name)); main.appendChild(el('span', '', '已拉黑 · 不会收到对方消息'));
+          row.appendChild(main);
+          const ub = el('button', 'friend-act', '移出黑名单'); ub.type = 'button'; ub.dataset.unblock = u.id; ub.dataset.name = u.name;
+          row.appendChild(ub); bfrag.appendChild(row);
+        });
+        blBox.replaceChildren(bfrag);
+      }
+    }
+  }
+  function askInput(opts) {
+    const o = opts || {};
+    return new Promise((resolve) => {
+      const modal = el('div', 'modal inapp-input-modal'); modal.hidden = false; modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true');
+      const scrim = el('div', 'modal-scrim'); const card = el('div', 'modal-card');
+      const head = el('div', 'modal-head'); head.appendChild(el('h2', '', o.title || '请输入'));
+      if (o.desc) { const p = el('p', '', o.desc); head.appendChild(p); }
+      card.appendChild(head);
+      const input = document.createElement('input'); input.className = 'input'; input.type = 'text'; input.maxLength = o.maxLength || 40; input.placeholder = o.placeholder || ''; input.value = o.value || '';
+      card.appendChild(input);
+      const actions = el('div', 'modal-actions');
+      const cancel = el('button', 'btn btn-ghost', '取消'); cancel.type = 'button';
+      const ok = el('button', 'btn btn-primary', o.okText || '保存'); ok.type = 'button';
+      actions.append(cancel, ok); card.appendChild(actions);
+      modal.append(scrim, card); document.body.appendChild(modal);
+      const close = (val) => { modal.remove(); resolve(val); };
+      cancel.addEventListener('click', () => close(null));
+      scrim.addEventListener('click', () => close(null));
+      ok.addEventListener('click', () => close(input.value.trim()));
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); close(input.value.trim()); } else if (e.key === 'Escape') close(null); });
+      setTimeout(() => { try { input.focus(); } catch {} }, 30);
+    });
   }
   const friendsView = $('#friendsView');
   friendsView.addEventListener('click', async (e) => {
@@ -2324,6 +2653,28 @@
         const d = await api('/api/games/rooms/' + encodeURIComponent(curRoom.id) + '/invite', { method: 'POST', body: { userId: invFriendBtn.dataset.inviteFriend } });
         toast(d.msg || '邀请已发送'); invFriendBtn.textContent = '已邀请';
       } catch (err) { toast(err.message || '邀请失败', 'warn'); invFriendBtn.disabled = false; }
+      return;
+    }
+    const noteBtn = e.target.closest('[data-friend-note]');
+    if (noteBtn) {
+      const v = await askInput({ title: '给好友设置备注', desc: '备注只对你可见，最多 20 个字；留空表示取消备注。', placeholder: '例如：同桌小林', value: noteBtn.dataset.note || '', maxLength: 20 });
+      if (v === null) return;
+      try { await api('/api/friends/note', { method: 'POST', body: { userId: noteBtn.dataset.friendNote, note: v } }); toast(v ? '备注已保存' : '已取消备注'); await loadFriends(true); }
+      catch (err) { toast(err.message || '保存备注失败', 'warn'); }
+      return;
+    }
+    const blockBtn = e.target.closest('[data-friend-block]');
+    if (blockBtn) {
+      const ok = await askConfirm({ title: '把「' + (blockBtn.dataset.name || '') + '」加入黑名单？', desc: '拉黑后会自动解除好友关系，对方不能给你发私聊和好友申请；以后可以在黑名单里移出。', okText: '拉黑', cancelText: '取消' });
+      if (!ok) return;
+      try { await api('/api/friends/block', { method: 'POST', body: { userId: blockBtn.dataset.friendBlock, blocked: true } }); toast('已加入黑名单'); await loadFriends(true); loadConversations(true); }
+      catch (err) { toast(err.message || '操作失败', 'warn'); }
+      return;
+    }
+    const unblockBtn = e.target.closest('[data-unblock]');
+    if (unblockBtn) {
+      try { await api('/api/friends/block', { method: 'POST', body: { userId: unblockBtn.dataset.unblock, blocked: false } }); toast('已移出黑名单'); await loadFriends(true); }
+      catch (err) { toast(err.message || '操作失败', 'warn'); }
       return;
     }
     const un = e.target.closest('[data-unfriend]');
@@ -3806,16 +4157,20 @@
     const body = $('#viewerBody'); if (body) body.replaceChildren();
     const cap = $('#viewerCap'); if (cap) { cap.hidden = true; cap.textContent = ''; }
   }
-  async function openViewer(m) {
-    if (!m || !m.media) return;
+  async function renderViewerCurrent() {
     const body = $('#viewerBody'), cap = $('#viewerCap');
     if (!body) return;
     stopViewerMedia();
-    const src = await resolveMediaForPlay(m, m.kind === 'video');
-    if (/^https?:/.test(src)) queueMediaCache(m.media.url);
+    const m = state.viewerMsg;
+    const items = state.viewerItems || [];
+    const item = items[state.viewerIndex] || (m && m.media);
+    if (!item) return;
+    const pseudo = Object.assign({}, m, { media: item });
+    const src = await resolveMediaForPlay(pseudo, m.kind === 'video');
+    if (/^https?:/.test(src)) queueMediaCache(item.url);
     let node;
     if (m.kind === 'image') {
-      node = el('img'); node.src = src; node.alt = mediaCaptionText(m) || '图片';
+      node = el('img'); node.src = src; node.alt = mediaCaptionText(m) || '图片'; node.className = 'viewer-img';
     } else if (m.kind === 'video') {
       node = document.createElement('video'); node.src = src; node.controls = true; node.playsInline = true; node.autoplay = true; node.preload = 'auto';
     } else {
@@ -3826,27 +4181,143 @@
     body.appendChild(node);
     const caption = mediaCaptionText(m);
     if (cap) { cap.hidden = !caption; cap.textContent = caption; }
-    openModal($('#modalViewer'));
+    const multi = m.kind === 'image' && items.length > 1;
+    const prev = $('#viewerPrev'), next = $('#viewerNext'), idx = $('#viewerIdx'), save = $('#viewerSave');
+    if (prev) prev.hidden = !multi;
+    if (next) next.hidden = !multi;
+    if (idx) { idx.hidden = !multi; idx.textContent = (state.viewerIndex + 1) + ' / ' + items.length; }
+    if (save) save.textContent = m.kind === 'video' ? '保存视频到相册' : '保存图片到相册';
     if (node.play && m.kind !== 'image') { try { node.play().catch(() => {}); } catch {} }
   }
+  async function openViewer(m, startIndex) {
+    if (!m || (!m.media && !(Array.isArray(m.images) && m.images.length))) return;
+    const items = m.kind === 'image' ? ((Array.isArray(m.images) && m.images.length) ? m.images : [m.media]) : [m.media];
+    state.viewerMsg = m;
+    state.viewerItems = items;
+    state.viewerIndex = Math.max(0, Math.min(items.length - 1, Number(startIndex) || 0));
+    openModal($('#modalViewer'));
+    await renderViewerCurrent();
+  }
+  async function stepViewer(delta) {
+    const items = state.viewerItems || [];
+    if (items.length < 2) return;
+    state.viewerIndex = (state.viewerIndex + delta + items.length) % items.length;
+    await renderViewerCurrent();
+  }
+  const viewerPrevBtn = $('#viewerPrev'); if (viewerPrevBtn) viewerPrevBtn.addEventListener('click', () => stepViewer(-1));
+  const viewerNextBtn = $('#viewerNext'); if (viewerNextBtn) viewerNextBtn.addEventListener('click', () => stepViewer(1));
+  (function initViewerSwipe() {
+    const body = $('#viewerBody'); if (!body) return;
+    let sx = 0, sy = 0;
+    body.addEventListener('touchstart', (e) => { if (!e.touches || e.touches.length !== 1) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    body.addEventListener('touchend', (e) => {
+      if (!e.changedTouches || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) stepViewer(dx < 0 ? 1 : -1);
+    }, { passive: true });
+    let wheelLock = 0;
+    body.addEventListener('wheel', (e) => { if (Math.abs(e.deltaX) > 30 && Date.now() > wheelLock) { wheelLock = Date.now() + 350; stepViewer(e.deltaX > 0 ? 1 : -1); } }, { passive: true });
+  })();
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => { const s = String(fr.result || ''); resolve(s.includes(',') ? s.slice(s.indexOf(',') + 1) : s); };
+      fr.onerror = () => reject(new Error('读取文件失败'));
+      fr.readAsDataURL(blob);
+    });
+  }
+  async function saveViewerMedia() {
+    const m = state.viewerMsg;
+    const item = (state.viewerItems || [])[state.viewerIndex] || (m && m.media);
+    if (!m || !item) return;
+    const btn = $('#viewerSave'); if (btn) btn.disabled = true;
+    try {
+      const src = await resolveMediaForPlay(Object.assign({}, m, { media: item }), false);
+      let blob;
+      if (/^blob:/.test(src)) blob = await (await fetch(src)).blob();
+      else if (/^data:/.test(src)) blob = await (await fetch(src)).blob();
+      else blob = await (await fetch(src, { credentials: IS_WEB ? 'same-origin' : 'omit' })).blob();
+      if (!blob || !blob.size) throw new Error('文件还没有缓存好，稍后再试');
+      const mime = String(item.mime || blob.type || (m.kind === 'video' ? 'video/mp4' : 'image/jpeg')).split(';')[0];
+      const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : mime.includes('webm') ? 'webm' : mime.includes('mp4') ? 'mp4' : m.kind === 'video' ? 'mp4' : 'jpg';
+      const filename = 'xinyu_' + Date.now() + '.' + ext;
+      const bridge = window.XinyuNativeAudio;
+      if (bridge && typeof bridge.saveMediaBase64 === 'function') {
+        const b64 = await blobToBase64(blob);
+        const ok = bridge.saveMediaBase64(b64, mime, filename);
+        if (ok) { toast(m.kind === 'video' ? '视频已保存到系统相册' : '图片已保存到系统相册', 'ok'); return; }
+      }
+      const a = document.createElement('a'); a.href = src; a.download = filename; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('已开始保存到本机', 'ok');
+    } catch (e) { toast(e.message || '保存失败，请稍后再试', 'warn'); }
+    finally { if (btn) btn.disabled = false; }
+  }
+  const viewerSaveBtn = $('#viewerSave'); if (viewerSaveBtn) viewerSaveBtn.addEventListener('click', saveViewerMedia);
+  let pressTimer = 0, pressTarget = null;
+  function startMediaPress(target) {
+    clearTimeout(pressTimer); pressTarget = target;
+    pressTimer = setTimeout(async () => {
+      if (!pressTarget) return;
+      const cell = pressTarget;
+      pressTarget = null;
+      const row = cell.closest('.msg'); if (!row) return;
+      const m = state.messages.find((x) => x.id === row.dataset.id); if (!m) return;
+      const idx = Number(cell.dataset.viewIdx || 0);
+      const items = m.kind === 'image' ? ((Array.isArray(m.images) && m.images.length) ? m.images : [m.media]) : [m.media];
+      state.viewerMsg = m; state.viewerItems = items; state.viewerIndex = Math.max(0, Math.min(items.length - 1, idx));
+      await saveViewerMedia();
+    }, 620);
+  }
+  function cancelMediaPress() { clearTimeout(pressTimer); pressTarget = null; }
+  msgList.addEventListener('pointerdown', (e) => { const cell = e.target.closest('.photo-frame, .grid-photo, .video-frame'); if (cell) startMediaPress(cell); }, { passive: true });
+  msgList.addEventListener('pointerup', cancelMediaPress, { passive: true });
+  msgList.addEventListener('pointercancel', cancelMediaPress, { passive: true });
+  msgList.addEventListener('pointermove', (e) => { if (pressTarget && (e.movementX || e.movementY)) cancelMediaPress(); }, { passive: true });
+  msgList.addEventListener('contextmenu', (e) => { const cell = e.target.closest('.photo-frame, .grid-photo, .video-frame'); if (cell) e.preventDefault(); });
 
   /* ---- 上传 / 压缩 / 发送 ---- */
-  async function uploadMediaBlob(blob, mime) {
+  function setUploadProgress(pct, label) {
+    const box = $('#uploadProgress'); if (!box) return;
+    box.hidden = false;
+    const bar = $('#uploadProgressBar'), tx = $('#uploadProgressText');
+    if (tx && label) tx.textContent = label;
+    if (bar) bar.style.width = Math.max(0, Math.min(100, Math.round(pct))) + '%';
+  }
+  function hideUploadProgress() { const box = $('#uploadProgress'); if (box) box.hidden = true; setUploadProgress(0, '正在上传…'); }
+  async function uploadMediaBlob(blob, mime, onProgress) {
     const headers = { 'Content-Type': String(mime || blob.type || 'application/octet-stream').split(';')[0] };
     if (IS_WEB) headers['X-Requested-With'] = 'liaohuier-web';
     if (state.token) headers.Authorization = 'Bearer ' + state.token;
-    let res;
-    try {
-      res = await fetch(apiUrl('/api/upload'), { method: 'POST', headers, body: blob, cache: 'no-store', credentials: IS_WEB ? 'same-origin' : 'omit' });
-    } catch { const e = new Error('网络连接失败，请检查网络后再试'); e.network = true; throw e; }
-    let data = null; try { data = await res.json(); } catch {}
-    if (!res.ok || !data || data.ok === false) {
-      const err = new Error((data && data.msg) || ('上传失败（' + res.status + '）'));
-      err.code = data && data.code; err.status = res.status;
-      if (res.status === 401 && err.code === 'UNAUTH') handleAuthLost(err);
-      throw err;
-    }
-    return data;
+    setUploadProgress(0, '正在上传…');
+    return await new Promise((resolve, reject) => {
+      let xhr;
+      try { xhr = new XMLHttpRequest(); } catch { reject(new Error('当前设备不支持上传')); return; }
+      xhr.open('POST', apiUrl('/api/upload'), true);
+      xhr.withCredentials = false;
+      Object.keys(headers).forEach((k) => xhr.setRequestHeader(k, headers[k]));
+      xhr.upload.onprogress = (ev) => {
+        if (!ev.lengthComputable) return;
+        const pct = ev.total ? (ev.loaded / ev.total) * 100 : 0;
+        setUploadProgress(pct, '正在上传 ' + Math.round(pct) + '%');
+        if (typeof onProgress === 'function') { try { onProgress(pct); } catch {} }
+      };
+      xhr.onload = () => {
+        hideUploadProgress();
+        let data = null; try { data = JSON.parse(xhr.responseText || '{}'); } catch {}
+        if (xhr.status < 200 || xhr.status >= 300 || !data || data.ok === false) {
+          const err = new Error((data && data.msg) || ('上传失败（' + xhr.status + '）'));
+          err.code = data && data.code; err.status = xhr.status;
+          if (xhr.status === 401 && err.code === 'UNAUTH') handleAuthLost(err);
+          reject(err); return;
+        }
+        resolve(data);
+      };
+      xhr.onerror = () => { hideUploadProgress(); const e = new Error('网络连接失败，请检查网络后再试'); e.network = true; reject(e); };
+      xhr.ontimeout = () => { hideUploadProgress(); const e = new Error('上传超时，请检查网络后再试'); e.network = true; reject(e); };
+      xhr.timeout = 60000;
+      try { xhr.send(blob); } catch { hideUploadProgress(); reject(new Error('上传失败，请稍后再试')); }
+    });
   }
   function removePendingMessage(tmpId, tmpUrl) {
     const node = state.msgEls.get(tmpId);
@@ -3866,7 +4337,8 @@
     const fallback = kind === 'image' ? '[图片]' : kind === 'video' ? '[视频]' : '[语音]';
     const tmpMsg = {
       id: tmpId, roomId, userId: state.me.id, name: state.me.nickname, text: caption || fallback, ts: Date.now(),
-      kind, replyTo: replyTo ? { id: replyTo.id, name: replyTo.name, text: String(replyTo.text || fallback).slice(0, 80) } : null,
+      kind, images: kind === 'image' ? [{ url: tmpUrl, mime, size: blob.size, kind, width, height }] : [],
+      replyTo: replyTo ? { id: replyTo.id, name: replyTo.name, text: String(replyTo.text || fallback).slice(0, 80) } : null,
       media: { url: tmpUrl, mime, size: blob.size, kind, width, height, duration }, _pending: true,
     };
     state.mediaBusy = true;
@@ -3881,18 +4353,21 @@
         body: { text: caption || undefined, replyToId: replyTo ? replyTo.id : undefined, mediaId: up.mediaId, width, height, duration },
       });
       removePendingMessage(tmpId, tmpUrl);
+      delete state.failedMedia.get(tmpId);
       if (d.message) {
         archiveMessage(d.message, { blob }).catch(() => {});
         onIncomingMessage(roomId, d.message);
       }
-      if (caption && inputEl.value.trim() === caption) { inputEl.value = ''; autoGrow(); }
+      if (caption && inputEl.value.trim() === caption) { inputEl.value = ''; autoGrow(); clearRoomDraft(roomId); }
       return true;
     } catch (err) {
-      removePendingMessage(tmpId, tmpUrl);
-      toast(err.message || '发送失败', 'warn');
+      markPendingFailed(tmpId);
+      state.failedMedia.set(tmpId, { blob, mime, kind, caption, width, height, duration, replyTo, roomId, tmpUrl });
+      toast(err.message || '发送失败，点消息下方“重试”可以再发一次', 'warn');
       return false;
-    } finally { state.mediaBusy = false; }
+    } finally { state.mediaBusy = false; hideUploadProgress(); }
   }
+
   async function compressImage(file) {
     const maxSide = 1280;
     let source = null, w = 0, h = 0;
@@ -3916,21 +4391,70 @@
     if (!blob) throw new Error('图片压缩失败');
     return { blob, width: cw, height: ch };
   }
-  async function handleImageFiles(files) {
-    const list = Array.from(files || []).filter(Boolean);
-    if (!list.length) return;
-    const caption = inputEl.value.trim();
-    let first = true;
-    for (const file of list) {
-      if (state.mediaBusy) { toast('上一张还在发送，稍等一下', 'warn'); break; }
-      try {
-        if (first) toast('正在压缩并发送图片…');
-        const { blob, width, height } = await compressImage(file);
-        await sendMediaMessage({ blob, mime: 'image/jpeg', kind: 'image', caption: first ? caption : '', width, height });
-        first = false;
-      } catch (err) { toast(err.message || '图片发送失败', 'warn'); }
+  async function sendImageGroup(opts) {
+    const { blobs, caption = '', replyTo = null, files = null, widths = [], heights = [] } = opts || {};
+    if (!state.currentRoomId || state.mediaBusy || !blobs || !blobs.length) return false;
+    const roomId = state.currentRoomId;
+    if (blobs.length === 1) {
+      return sendMediaMessage({ blob: blobs[0], mime: 'image/jpeg', kind: 'image', caption, width: widths[0] || 0, height: heights[0] || 0 });
     }
+    const tmpId = 'tmp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    const tmpUrls = blobs.map((b) => URL.createObjectURL(b));
+    const tmpImages = blobs.map((b, i) => ({ url: tmpUrls[i], mime: 'image/jpeg', size: b.size, kind: 'image', width: widths[i] || 0, height: heights[i] || 0 }));
+    const tmpMsg = {
+      id: tmpId, roomId, userId: state.me.id, name: state.me.nickname, text: caption || '[图片]', ts: Date.now(), kind: 'image', images: tmpImages, media: tmpImages[0],
+      replyTo: replyTo ? { id: replyTo.id, name: replyTo.name, text: String(replyTo.text || '[图片]').slice(0, 80) } : null, _pending: true,
+    };
+    state.mediaBusy = true;
+    if (state.replyTo) { state.replyTo = null; renderReplyBar(); }
+    const prev = state.messages.length ? state.messages[state.messages.length - 1].ts : 0;
+    state.messages.push(tmpMsg); appendMessageDom(tmpMsg, prev);
+    $('#emptyState').hidden = true; scrollToBottom(true);
+    try {
+      const mediaIds = [];
+      for (let i = 0; i < blobs.length; i++) {
+        setUploadProgress(0, '正在上传第 ' + (i + 1) + ' / ' + blobs.length + ' 张…');
+        const up = await uploadMediaBlob(blobs[i], 'image/jpeg');
+        if (!up || !up.mediaId) throw new Error('图片上传失败');
+        mediaIds.push(up.mediaId);
+      }
+      const d = await api('/api/rooms/' + encodeURIComponent(roomId) + '/messages', {
+        method: 'POST', body: { text: caption || undefined, replyToId: replyTo ? replyTo.id : undefined, mediaIds }
+      });
+      removePendingMessage(tmpId);
+      for (const u of tmpUrls) { try { URL.revokeObjectURL(u); } catch {} }
+      delete state.failedGroup.get(tmpId);
+      if (d.message) { archiveMessage(d.message).catch(() => {}); onIncomingMessage(roomId, d.message); }
+      if (caption && inputEl.value.trim() === caption) { inputEl.value = ''; autoGrow(); clearRoomDraft(roomId); }
+      return true;
+    } catch (err) {
+      markPendingFailed(tmpId);
+      state.failedGroup.set(tmpId, { blobs, caption, replyTo, files, widths, heights, tmpUrls });
+      toast(err.message || '图片发送失败，点消息下方“重试”可以再发一次', 'warn');
+      return false;
+    } finally { state.mediaBusy = false; hideUploadProgress(); }
   }
+  async function handleImageFiles(files, opts = {}) {
+    const list = Array.from(files || []).filter(Boolean).slice(0, 9);
+    if (!list.length) return;
+    if ((files || []).length > 9) toast('一次最多发送 9 张图片，已经帮你选了前 9 张', 'warn');
+    const caption = opts.caption != null ? opts.caption : inputEl.value.trim();
+    const replyTo = opts.replyTo || state.replyTo;
+    if (state.mediaBusy) { toast('上一张还在发送，稍等一下', 'warn'); return; }
+    try {
+      setUploadProgress(0, '正在压缩图片…');
+      const blobs = [], widths = [], heights = [];
+      for (let i = 0; i < list.length; i++) {
+        setUploadProgress((i / list.length) * 8, '正在压缩第 ' + (i + 1) + ' / ' + list.length + ' 张…');
+        const out = await compressImage(list[i]);
+        blobs.push(out.blob); widths.push(out.width); heights.push(out.height);
+      }
+      hideUploadProgress();
+      if (list.length > 1) await sendImageGroup({ blobs, caption, replyTo, files: list, widths, heights });
+      else await sendImageGroup({ blobs, caption, replyTo, files: list, widths, heights });
+    } catch (err) { hideUploadProgress(); toast(err.message || '图片发送失败', 'warn'); }
+  }
+
   function readVideoInfo(file) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);

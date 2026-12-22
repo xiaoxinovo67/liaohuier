@@ -123,6 +123,7 @@
       <button class="nav-item" type="button" data-view="rooms"><svg class="ico"><use href="#i-hash"/></svg><span>房间管理</span></button>
       <span class="nav-label">社区与系统</span>
       <button class="nav-item" type="button" data-view="users"><svg class="ico"><use href="#i-users"/></svg><span>用户管理</span><em id="navUserBadge"></em></button>
+      <button class="nav-item" type="button" data-view="reports"><svg class="ico"><use href="#i-shield"/></svg><span>举报与记录</span><em id="navReportBadge"></em></button>
       <button class="nav-item" type="button" data-view="settings"><svg class="ico"><use href="#i-settings"/></svg><span>公告与设置</span></button>
       <button class="nav-item" type="button" data-view="audit"><svg class="ico"><use href="#i-log"/></svg><span>操作日志</span></button>
     </nav>
@@ -359,6 +360,11 @@
               <textarea class="input textarea" id="setAnn" maxlength="300" rows="4" placeholder="比如：欢迎来到昕屿，友善聊天～（留空则不显示）"></textarea>
               <span class="hint">最多 300 字，会显示在每个客户端聊天区顶部；保存后在线用户立刻看到。</span>
             </div>
+            <div class="field">
+              <label for="setSensitive">敏感词过滤</label>
+              <textarea class="input textarea" id="setSensitive" rows="4" placeholder="每行一个词，也可以用逗号分隔，例如：加微信、代刷、广告"></textarea>
+              <span class="hint">最多 200 个词。用户发到大厅消息、私聊、漂流瓶、语音厅和一起听聊天里的词会自动替换成 *，保存后立即生效。</span>
+            </div>
             <div class="switch-row">
               <div><b>开放新用户注册</b><p>关闭后，普通用户不能自行注册，只有管理员能新建账号；已登录用户不受影响。</p></div>
               <label class="switch"><input type="checkbox" id="setReg"><span></span></label>
@@ -371,6 +377,24 @@
               <button class="btn btn-primary" type="submit" id="btnSaveSettings">保存设置</button>
             </div>
           </form>
+        </div>
+      </section>
+
+      <!-- 举报处理队列与管理记录 -->
+      <section class="view" id="view-reports" hidden>
+        <div class="panel">
+          <div class="panel-head"><h3>用户举报处理队列</h3><span class="panel-meta" id="reportTotal">0 条</span></div>
+          <div class="report-tabs" id="reportTabs">
+            <button type="button" class="btn btn-primary btn-sm" data-report-filter="pending">待处理</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-report-filter="resolved">已处理</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-report-filter="dismissed">已驳回</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-report-filter="all">全部</button>
+          </div>
+          <div class="report-list" id="reportList"></div>
+        </div>
+        <div class="panel" style="margin-top:16px">
+          <div class="panel-head"><h3>房间禁言 / 踢人 / 封禁记录</h3><span class="panel-meta">最近 12 条管理操作</span></div>
+          <div class="audit-list" id="moderationLogList"></div>
         </div>
       </section>
 
