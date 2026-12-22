@@ -85,16 +85,49 @@ module.exports = function initListen(opts) {
     room.playing = !!track && play !== false;
     room.updatedAt = now;
   }
+  function nextCatalogAfter(room) {
+    const idx = CATALOG.findIndex((t) => t.id === (room.track && room.track.id));
+    return CATALOG[(idx + 1) % CATALOG.length];
+  }
+  function ensureDjRoom(room) {
+    if (!Array.isArray(room.djQueue)) room.djQueue = [];
+    if (!('djCurrent' in room)) room.djCurrent = null;
+  }
+  function promoteNextDj(room, now) {
+    ensureDjRoom(room);
+    if (room.djCurrent) return;
+    const nextDj = room.djQueue.shift();
+    if (nextDj) {
+      room.djCurrent = { userId: nextDj.userId, name: nextDj.name, tracks: nextDj.tracks, remaining: nextDj.tracks, startedAt: now };
+      room.track = nextCatalogAfter(room);
+      room.positionSec = 0; room.playStartedAt = now; room.playing = true; room.updatedAt = now;
+    }
+  }
   function advance(room, now, allowQueue) {
+    ensureDjRoom(room);
+    if (room.djCurrent) {
+      room.djCurrent.remaining = Math.max(0, (Number(room.djCurrent.remaining) || 1) - 1);
+      if (room.djCurrent.remaining <= 0) room.djCurrent = null;
+      if (!room.djCurrent && room.djQueue.length) {
+        const nextDj = room.djQueue.shift();
+        room.djCurrent = { userId: nextDj.userId, name: nextDj.name, tracks: nextDj.tracks, remaining: nextDj.tracks, startedAt: now };
+      }
+      setTrack(room, nextCatalogAfter(room), true, now);
+      return;
+    }
+    if (room.djQueue.length) {
+      const nextDj = room.djQueue.shift();
+      room.djCurrent = { userId: nextDj.userId, name: nextDj.name, tracks: nextDj.tracks, remaining: nextDj.tracks, startedAt: now };
+      setTrack(room, nextCatalogAfter(room), true, now);
+      return;
+    }
     if (!room.track) { setTrack(room, CATALOG[0], true, now); return; }
     if (allowQueue !== false && room.queue.length) {
       const item = room.queue.shift();
       const t = CAT_BY_ID.get(item.trackId);
       if (t) { setTrack(room, t, true, now); return; }
     }
-    const idx = CATALOG.findIndex((t) => t.id === room.track.id);
-    const next = CATALOG[(idx + 1) % CATALOG.length];
-    setTrack(room, next, true, now);
+    setTrack(room, nextCatalogAfter(room), true, now);
   }
   function prevTrack(room, now) {
     const idx = CATALOG.findIndex((t) => t.id === (room.track && room.track.id));
@@ -114,6 +147,8 @@ module.exports = function initListen(opts) {
       position: Math.round(currentPos(room, now) * 10) / 10,
       serverNow: now,
       queue: room.queue.map((q) => ({ ...q })),
+      djCurrent: room.djCurrent ? { userId: room.djCurrent.userId, name: room.djCurrent.name, remaining: room.djCurrent.remaining, tracks: room.djCurrent.tracks } : null,
+      djQueue: (room.djQueue || []).map((d) => ({ userId: d.userId, name: d.name, tracks: d.tracks })),
       chat: room.chat.slice(-40),
       myId: viewerId || '',
     };
@@ -152,6 +187,8 @@ module.exports = function initListen(opts) {
     if (!room.members.has(userId)) return false;
     const wasHost = room.hostId === userId;
     room.members.delete(userId);
+    if (Array.isArray(room.djQueue)) room.djQueue = room.djQueue.filter((d) => d.userId !== userId);
+    if (room.djCurrent && room.djCurrent.userId === userId) { room.djCurrent = null; promoteNextDj(room, Date.now()); }
     const key = room.id + ':' + userId;
     const timer = leaveTimers.get(key);
     if (timer) { clearTimeout(timer); leaveTimers.delete(key); }
@@ -223,7 +260,7 @@ module.exports = function initListen(opts) {
           passHash: pw ? hashRoomPass(pw) : '',
           members: new Map([[u.id, { id: u.id, name: u.name, avatar: u.avatar, joinedAt: now, online: true, lastSeen: now }]]),
           track: CATALOG[0], playing: false, positionSec: 0, playStartedAt: now,
-          queue: [], chat: [],
+          queue: [], djQueue: [], djCurrent: null, chat: [],
         };
         rooms.set(id, room);
         sendJson(res, 200, { ok: true, room: roomState(room, u.id) });
@@ -231,7 +268,7 @@ module.exports = function initListen(opts) {
       }
     }
 
-    const rm = /^\/api\/listen\/rooms\/(\d{4,10})(?:\/(events|join|leave|play|pause|seek|next|prev|queue|chat|react|fx|transfer))?$/.exec(p);
+    const rm = /^\/api\/listen\/rooms\/(\d{4,10})(?:\/(events|join|leave|play|pause|seek|next|prev|queue|chat|react|fx|transfer|dj))?$/.exec(p);
     let qmatch = /^\/api\/listen\/rooms\/(\d{4,10})\/queue\/([A-Za-z0-9_\-]+)$/.exec(p);
     if (!rm && !qmatch) { sendJson(res, 404, { ok: false, msg: '接口不存在' }); return true; }
     const a = requireAuth(req, res, url);
@@ -327,7 +364,7 @@ module.exports = function initListen(opts) {
     const hostOnly = ['play', 'pause', 'seek', 'next', 'prev'];
     if (hostOnly.includes(sub) && room.hostId !== u.id) { sendJson(res, 403, { ok: false, msg: '只有房主可以控制播放哦' }); return true; }
 
-    const b = (m === 'POST' && ['play', 'pause', 'seek', 'next', 'prev', 'queue', 'chat', 'react', 'fx', 'transfer'].includes(sub)) ? await readBody(req) : {};
+    const b = (m === 'POST' && ['play', 'pause', 'seek', 'next', 'prev', 'queue', 'chat', 'react', 'fx', 'transfer', 'dj'].includes(sub)) ? await readBody(req) : {};
     const now = Date.now();
 
     if (sub === 'play') {
@@ -399,6 +436,30 @@ module.exports = function initListen(opts) {
       const fx = { id: rid('lfx'), userId: u.id, name: u.name, emoji, ts: now };
       sendToRoom(room, 'listen:fx', fx);
       sendJson(res, 200, { ok: true, fx });
+      return true;
+    }
+    if (sub === 'dj') {
+      ensureDjRoom(room);
+      if (b.leave === true) {
+        room.djQueue = room.djQueue.filter((d) => d.userId !== u.id);
+        if (room.djCurrent && room.djCurrent.userId === u.id) {
+          room.djCurrent = null;
+          if (room.djQueue.length) promoteNextDj(room, now);
+          else room.playing = true;
+        }
+        broadcastState(room);
+        sendJson(res, 200, { ok: true, room: roomState(room, u.id) });
+        return true;
+      }
+      const tracks = Math.max(1, Math.min(3, parseInt(b.tracks, 10) || 2));
+      if (room.djQueue.some((d) => d.userId === u.id)) {
+        const item = room.djQueue.find((d) => d.userId === u.id); item.tracks = tracks; item.name = u.name;
+      } else if (!(room.djCurrent && room.djCurrent.userId === u.id)) {
+        room.djQueue.push({ userId: u.id, name: u.name, tracks });
+      }
+      if (!room.djCurrent) promoteNextDj(room, now);
+      room.updatedAt = now; broadcastState(room);
+      sendJson(res, 200, { ok: true, room: roomState(room, u.id) });
       return true;
     }
     if (sub === 'transfer') {
