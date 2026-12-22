@@ -156,6 +156,13 @@
           <div class="lt-room-title"><span>一起听</span><button type="button" class="lt-code-chip" data-act="copy-id">房间 ${esc(room.id)}</button><span class="lt-sync-chip"><i></i>实时同步</span></div>
           <span class="lt-host-chip" id="ltHostChip">房主</span>
         </div>
+        <div class="lt-dj-bar" id="ltDjBar">
+          <div class="lt-dj-now" id="ltDjNow">DJ 空位 · 下一位就是你</div>
+          <div class="lt-dj-actions">
+            <select id="ltDjTracks" aria-label="担任 DJ 的歌曲数"><option value="1">1 首</option><option value="2" selected>2 首</option><option value="3">3 首</option></select>
+            <button type="button" class="lt-btn lt-btn-primary lt-btn-sm" data-act="dj" id="ltDjBtn">排队当 DJ</button>
+          </div>
+        </div>
         <div class="lt-stage" id="ltStage">
           <div class="lt-glow" id="ltGlow"></div>
           <div class="lt-player">
@@ -258,6 +265,20 @@
     const cover = root.querySelector('#ltCover'); if (cover) cover.style.cssText = coverStyle(t);
     const glow = root.querySelector('#ltGlow'); if (glow) glow.style.cssText = coverStyle(t);
     const hostChip = root.querySelector('#ltHostChip'); if (hostChip) hostChip.textContent = '房主 · ' + room.hostName + (isHost ? '（你）' : '');
+    const djNow = root.querySelector('#ltDjNow');
+    const djBtn = root.querySelector('#ltDjBtn');
+    if (djNow) {
+      const cur = room.djCurrent; const q = room.djQueue || [];
+      djNow.innerHTML = cur
+        ? `🎧 本轮 DJ：<b>${esc(cur.name)}</b>${cur.userId === room.myId ? '（你）' : ''} · 还剩 ${cur.remaining} 首${q.length ? ` · 后面 ${q.length} 人排队` : ''}`
+        : (q.length ? `🎧 ${q.length} 位岛民排队当 DJ` : '🎧 DJ 空位 · 下一位就是你');
+    }
+    if (djBtn) {
+      const cur = room.djCurrent; const inQueue = (room.djQueue || []).some((d) => d.userId === room.myId);
+      const isCur = cur && cur.userId === room.myId;
+      djBtn.textContent = inQueue || isCur ? '退出 DJ 队列' : '排队当 DJ';
+      djBtn.dataset.leave = (inQueue || isCur) ? '1' : '0';
+    }
     const playBtn = root.querySelector('#ltPlayBtn'); if (playBtn) { playBtn.textContent = room.playing ? '❚❚' : '▶'; playBtn.disabled = !isHost; playBtn.title = isHost ? (room.playing ? '暂停' : '播放') : '只有房主可以控制播放'; }
     const prev = root.querySelector('#ltPrev'), next = root.querySelector('#ltNext');
     if (prev) prev.disabled = !isHost; if (next) next.disabled = !isHost;
@@ -414,6 +435,14 @@
       const sel = root.querySelector('#ltSongSelect'); const trackId = sel && sel.value; if (!trackId) return;
       btn.disabled = true;
       try { await post('queue', { trackId }); notify('已加入点歌队列'); } catch (err) { notify(err.message || '点歌失败'); } finally { btn.disabled = false; }
+      return;
+    }
+    if (act === 'dj') {
+      btn.disabled = true;
+      try {
+        if (btn.dataset.leave === '1') { await post('dj', { leave: true }); notify('已退出 DJ 队列'); }
+        else { const s = root.querySelector('#ltDjTracks'); await post('dj', { tracks: Number(s ? s.value : 2) || 2 }); notify('已加入 DJ 轮值，播完当前轮到你'); }
+      } catch (err) { notify(err.message || 'DJ 队列操作失败'); } finally { btn.disabled = false; }
       return;
     }
     if (act === 'unqueue') { try { await api('/api/listen/rooms/' + room.id + '/queue/' + encodeURIComponent(btn.dataset.qid), { method: 'DELETE' }); } catch (err) { notify(err.message || '移除失败'); } return; }

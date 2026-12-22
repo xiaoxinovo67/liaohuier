@@ -9,17 +9,18 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https://xiaoxinovo.cc.cd https://xinyu.pc.ci; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.3.0" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.3.0">
-<link rel="stylesheet" href="glass.css?v=3.3.0">
-<link rel="stylesheet" href="wallpapers.css?v=3.3.0">
-<link rel="stylesheet" href="games-online.css?v=3.3.0">
-<link rel="stylesheet" href="voice-hall.css?v=3.3.0">
-<link rel="stylesheet" href="listen-room.css?v=3.3.0">
-<link rel="stylesheet" href="points.css?v=3.3.0">
-<link rel="stylesheet" href="dress.css?v=3.3.0">
-<link rel="stylesheet" href="v32.css?v=3.3.0">
-<link rel="stylesheet" href="v33.css?v=3.3.0">
+<link rel="icon" href="favicon.svg?v=3.4.0" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.4.0">
+<link rel="stylesheet" href="glass.css?v=3.4.0">
+<link rel="stylesheet" href="wallpapers.css?v=3.4.0">
+<link rel="stylesheet" href="games-online.css?v=3.4.0">
+<link rel="stylesheet" href="voice-hall.css?v=3.4.0">
+<link rel="stylesheet" href="listen-room.css?v=3.4.0">
+<link rel="stylesheet" href="points.css?v=3.4.0">
+<link rel="stylesheet" href="dress.css?v=3.4.0">
+<link rel="stylesheet" href="v32.css?v=3.4.0">
+<link rel="stylesheet" href="v33.css?v=3.4.0">
+<link rel="stylesheet" href="v34.css?v=3.4.0">
 </head>
 <body>
 
@@ -176,6 +177,12 @@
       <nav class="rooms" id="roomList" aria-label="房间列表"></nav>
       <p class="sb-label">玩法 <span>EXPLORE</span></p>
       <nav class="side-nav" aria-label="特色玩法">
+        <button class="side-link" type="button" id="btnIslandSide">
+          <svg class="ico"><use href="#i-logo"/></svg><span>岛屿大厅</span><b class="tag-soon">地图</b>
+        </button>
+        <button class="side-link" type="button" id="btnLettersSide">
+          <svg class="ico"><use href="#i-send"/></svg><span>时光邮筒</span><b class="tag-soon">未来</b>
+        </button>
         <button class="side-link" type="button" id="btnNotifySide">
           <svg class="ico"><use href="#i-bell"/></svg><span>通知中心</span><b class="nav-badge" id="notifyBadge" hidden>0</b>
         </button>
@@ -240,6 +247,8 @@
       </div>
       <div class="head-actions">
         <button class="pill-btn" id="btnMembers" type="button" aria-label="查看在线成员"><span class="online-dot"></span><span id="whoText">0 在线</span></button>
+        <button class="icon-btn v34-island-btn" id="btnOpenIsland" type="button" aria-label="打开岛屿大厅" title="岛屿大厅"><svg class="ico"><use href="#i-logo"/></svg></button>
+        <button class="icon-btn v34-ambient-btn" id="btnAmbient" type="button" aria-label="海面音景混音器" title="海面音景"><svg class="ico"><use href="#i-volume"/></svg></button>
         <button class="icon-btn only-mobile" id="btnMobileMusic" type="button" aria-label="打开电台"><svg class="ico"><use href="#i-music"/></svg></button>
         <button class="icon-btn only-mobile" id="btnMembersMobile" type="button" aria-label="在线成员与皮肤"><svg class="ico"><use href="#i-users"/></svg></button>
         <button class="icon-btn notify-head-btn" id="btnNotifyHead" type="button" aria-label="通知中心" title="通知中心"><svg class="ico"><use href="#i-bell"/></svg><b class="icon-badge" id="notifyBadgeHead" hidden>0</b></button>
@@ -277,6 +286,13 @@
         <span class="mp-bar" aria-hidden="true"><i id="mpBarFill"></i></span>
       </div>
       <div class="mobile-rooms" id="mobileRooms" aria-label="切换频道"></div>
+      <div class="v34-strip" id="v34Strip">
+        <div class="mood-tide" id="moodTideCard" hidden></div>
+        <div class="daily-card" id="dailyCard" hidden></div>
+        <div class="night-card" id="nightLighthouseCard" hidden></div>
+        <div class="ambient-tag" id="ambientTag" hidden></div>
+        <button type="button" class="memory-wall-link" id="btnMemoryWall" hidden>🖼 <span class="mw-label">房间回忆墙</span> <b id="memoryWallCount">0</b></button>
+      </div>
       <div class="messages" id="messages" role="log" aria-live="polite" aria-label="消息">
         <div class="retention-note" id="retentionNote"><span>云端保留 48 小时 · 更早的消息自动存到本机</span></div>
         <button class="load-more-bar" id="loadMoreBar" type="button" hidden>上拉加载更早的消息</button>
@@ -585,7 +601,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>应用更新</b><em>当前版本 v3.3.0 · 新版本会提示并跳转下载安装包</em></div>
+      <div class="update-card-copy"><b>应用更新</b><em>当前版本 v3.4.0 · 新版本会提示并跳转下载安装包</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -815,14 +831,46 @@
   </div>
 </div>
 
+<!-- v3.4.0 岛屿大厅 / 通用弹层 / 海面音景 -->
+<div class="v34-overlay island-overlay" id="islandOverlay" hidden>
+  <div class="island-shell" role="dialog" aria-modal="true" aria-label="岛屿大厅">
+    <div class="island-head">
+      <div><p class="island-eyebrow">XIN ISLE · ISLAND MAP</p><h2>岛屿大厅</h2><span id="islandSub">点一座小岛，就游过去</span></div>
+      <button class="v34-close" id="islandClose" type="button" aria-label="关闭岛屿大厅">×</button>
+    </div>
+    <div class="island-stage" id="islandStage"></div>
+    <div class="island-foot"><span class="island-legend"><i class="lg-you"></i>你现在在这里</span><span class="island-legend"><i class="lg-hot"></i>有人正在聊天</span></div>
+  </div>
+</div>
+<div class="v34-modal" id="v34Modal" hidden>
+  <div class="v34-modal-card" role="dialog" aria-modal="true">
+    <div class="v34-modal-head"><div><h3 id="v34ModalTitle">标题</h3><p id="v34ModalSub"></p></div><button class="v34-close" id="v34ModalClose" type="button" aria-label="关闭">×</button></div>
+    <div class="v34-modal-body" id="v34ModalBody"></div>
+  </div>
+</div>
+<div class="ambient-sheet" id="ambientPanel" hidden>
+  <div class="ambient-card" role="dialog" aria-modal="true" aria-label="海面音景混音器">
+    <div class="ambient-head"><div><h3>🌊 海面音景</h3><p>本地合成，不占服务器；可叠加在房间背景里</p></div><button class="v34-close" id="ambientClose" type="button" aria-label="关闭">×</button></div>
+    <div class="ambient-chips" id="ambientChips">
+      <button type="button" class="ambient-chip" data-amb="wave"><b>🌊 海浪</b><span>慢慢呼吸</span></button>
+      <button type="button" class="ambient-chip" data-amb="rain"><b>🌧 小雨</b><span>适合发呆</span></button>
+      <button type="button" class="ambient-chip" data-amb="fire"><b>🔥 篝火</b><span>噼啪轻响</span></button>
+      <button type="button" class="ambient-chip" data-amb="cafe"><b>☕ 咖啡馆</b><span>低语背景</span></button>
+    </div>
+    <div class="ambient-control"><span>总音量</span><input id="ambientVol" type="range" min="0" max="100" value="45"><b id="ambientVolText">45%</b></div>
+    <div class="ambient-foot"><span id="ambientStatus">未开启</span><button type="button" class="v34-btn ghost" id="ambientStop">停止音景</button></div>
+  </div>
+</div>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.3.0"></script>
-<script src="app.js?v=3.3.0" defer></script>
-<script src="games-online.js?v=3.3.0" defer></script>
-<script src="voice-hall.js?v=3.3.0" defer></script>
-<script src="listen-room.js?v=3.3.0" defer></script>
-<script src="points.js?v=3.3.0" defer></script>
-<script src="dress.js?v=3.3.0" defer></script>
+<script src="config.js?v=3.4.0"></script>
+<script src="app.js?v=3.4.0" defer></script>
+<script src="games-online.js?v=3.4.0" defer></script>
+<script src="voice-hall.js?v=3.4.0" defer></script>
+<script src="listen-room.js?v=3.4.0" defer></script>
+<script src="points.js?v=3.4.0" defer></script>
+<script src="dress.js?v=3.4.0" defer></script>
+<script src="v34.js?v=3.4.0" defer></script>
 </body>
 </html>

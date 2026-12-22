@@ -9,7 +9,7 @@
   const API_BASE = String(window.LH_API_BASE || '').replace(/\/+$/, '');
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
-  const APP_VERSION = '3.3.0';
+  const APP_VERSION = '3.4.0';
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -802,6 +802,25 @@
     });
     es.addEventListener('settings', (e) => { try { state.settings = JSON.parse(e.data).settings || state.settings; applySettings(); } catch {} });
     es.addEventListener('room', (e) => { try { const d = JSON.parse(e.data); if (d.room && !state.rooms.some((r) => r.id === d.room.id)) { state.rooms.push(d.room); renderRooms(); } } catch {} });
+    const v34Events = ['room:ambient', 'room:memory', 'room:memory:remove', 'whisper', 'lighthouse:msg', 'mood:today'];
+    v34Events.forEach((evt) => es.addEventListener(evt, (e) => { try { window.dispatchEvent(new CustomEvent('xy:sse', { detail: { type: evt, data: JSON.parse(e.data) } })); } catch {} }));
+    es.addEventListener('rooms:presence', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        (d.rooms || []).forEach((x) => { const r = state.rooms.find((y) => y.id === x.id); if (r) r.online = x.online; });
+        renderRooms();
+        window.dispatchEvent(new CustomEvent('xy:sse', { detail: { type: 'rooms:presence', data: d } }));
+      } catch {}
+    });
+    es.addEventListener('room:ambient', (e) => {
+      try { const d = JSON.parse(e.data); const r = state.rooms.find((y) => y.id === d.roomId); if (r) r.ambient = d.ambient || null; } catch {}
+    });
+    es.addEventListener('room:memory', (e) => {
+      try { const d = JSON.parse(e.data); const r = state.rooms.find((y) => y.id === d.roomId); if (r && d.memory && !(r._memIds || []).includes(d.memory.id)) { r.memoryCount = (r.memoryCount || 0) + 1; (r._memIds = r._memIds || []).push(d.memory.id); } } catch {}
+    });
+    es.addEventListener('room:memory:remove', (e) => {
+      try { const d = JSON.parse(e.data); const r = state.rooms.find((y) => y.id === d.roomId); if (r) { r.memoryCount = Math.max(0, (r.memoryCount || 0) - 1); if (Array.isArray(r._memIds)) r._memIds = r._memIds.filter((x) => x !== d.id); } } catch {}
+    });
     es.addEventListener('message', (e) => { try { const d = JSON.parse(e.data); onIncomingMessage(d.roomId, d.message); } catch {} });
     es.addEventListener('message:delete', (e) => { try { const d = JSON.parse(e.data); onMessageDeleted(d.roomId, d.id); } catch {} });
     es.addEventListener('room:pin', (e) => { try { const d = JSON.parse(e.data); const room = state.rooms.find((r) => r.id === d.roomId); if (room) room.pinned = d.pinned || null; renderPinnedBanner(); } catch {} });
@@ -1300,6 +1319,9 @@
     try { syncDockForView(true); } catch {}
   }
   function setView(view) {
+    if (state.view === 'chat' && view !== 'chat' && state.currentRoomId) {
+      api('/api/rooms/' + encodeURIComponent(state.currentRoomId) + '/focus', { method: 'DELETE', body: {} }).catch(() => {});
+    }
     state.view = view;
     $('#chatView').hidden = view !== 'chat';
     $('#bottleView').hidden = view !== 'bottles';
@@ -1336,6 +1358,7 @@
     } else if (typeof window.xyDressBlur === 'function') {
       try { window.xyDressBlur(); } catch {}
     }
+    try { window.dispatchEvent(new CustomEvent('xy:view', { detail: { view } })); } catch {}
   }
   window.LHSetView = setView;
   $$('.side-link').forEach((b) => b.addEventListener('click', () => {
@@ -1396,6 +1419,7 @@
     state.messages = []; state.msgEls.clear(); $('#msgList').replaceChildren();
     state.hasMoreOlder = false; state.nextBefore = 0; state.loadingOlder = false;
     setView('chat');
+    api('/api/rooms/' + encodeURIComponent(id) + '/focus', { method: 'POST', body: {} }).then(() => { try { window.dispatchEvent(new CustomEvent('xy:room', { detail: { roomId: id } })); } catch {} }).catch(() => {});
     const req = ++state.roomReq;
     try {
       const d = await api('/api/rooms/' + encodeURIComponent(id) + '/messages?limit=40');
@@ -1541,6 +1565,14 @@
         const fb = el('button', 'msg-act' + (favOn ? ' is-on' : ''), favOn ? '已收藏' : '收藏');
         fb.type = 'button'; fb.dataset.act = 'favorite'; fb.setAttribute('aria-pressed', favOn ? 'true' : 'false');
         acts.appendChild(fb);
+      }
+      if (!self && !m._pending) {
+        const wb = el('button', 'msg-act', '纸条'); wb.type = 'button'; wb.dataset.act = 'whisper';
+        acts.appendChild(wb);
+      }
+      if (!m._pending && !m._failed && m.kind !== 'video' && m.kind !== 'audio') {
+        const mb = el('button', 'msg-act', '回忆'); mb.type = 'button'; mb.dataset.act = 'memory';
+        acts.appendChild(mb);
       }
       if (self && !m._pending && (Date.now() - Number(m.ts || 0)) <= 120000) {
         const rcb = el('button', 'msg-act', '撤回'); rcb.type = 'button'; rcb.dataset.act = 'recall';
@@ -1828,6 +1860,8 @@
     const m = state.messages.find((x) => x.id === id);
     if (!m) return;
     if (btn.dataset.act === 'pin') { await togglePinMessage(m); return; }
+    if (btn.dataset.act === 'whisper') { if (typeof window.xyOpenWhisper === 'function') window.xyOpenWhisper(m); return; }
+    if (btn.dataset.act === 'memory') { if (typeof window.xyAddMemory === 'function') await window.xyAddMemory(m); return; }
     if (btn.dataset.act === 'retry') {
       if (state.failedMedia.has(id)) {
         const p = state.failedMedia.get(id); state.failedMedia.delete(id);
@@ -4978,5 +5012,9 @@
   window.addEventListener('pageshow', (e) => { if (e.persisted && state.booted && !state.connected) connectSSE(); });
   window.addEventListener('beforeunload', () => { try { if (state.es) state.es.close(); } catch {} });
   try { bindNotifyUI(); bindQuietUI(); bindColorModeUI(); } catch (e) { console.warn('notify/quiet/color init', e); }
+  window.xyApp = {
+    state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles,
+    isWeb: IS_WEB, APP_VERSION: APP_VERSION
+  };
   boot();
 })();
