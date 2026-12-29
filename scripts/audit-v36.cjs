@@ -32,6 +32,7 @@ const pkg = JSON.parse(read('package.json'));
 const releaseMode = process.argv.includes('--release');
 
 check('技术版本递增', app.includes("APP_VERSION = '3.6.0'") && pkg.version === '3.6.0' && update.version === '3.6.0');
+check('服务端版本号同步', read('server.js').includes("const VERSION = '3.6.0'"));
 check('安卓 versionCode/versionName', /versionCode\s+33/.test(gradle) && /versionName\s+"3\.6\.0"/.test(gradle));
 check('WebView UA 同步', main.includes('XinyuApp/3.6.0'));
 check('旧版能识别升级', compareVer('3.6.0', '3.5.0') > 0 && compareVer('3.5.0', '3.6.0') < 0);
