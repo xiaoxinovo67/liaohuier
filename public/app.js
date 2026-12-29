@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.6.0';
+  const APP_VERSION = '3.6.1';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -36,6 +36,21 @@
     get(k, def = null) { try { const v = localStorage.getItem(k); return v === null ? def : v; } catch { return def; } },
     set(k, v) { try { localStorage.setItem(k, String(v)); } catch {} },
     del(k) { try { localStorage.removeItem(k); } catch {} },
+  };
+  /* 登录令牌原生备份（只有安卓 App 里有 XinyuNativeAuth，网页端自动跳过）：
+     有些手机装完新版后会清掉 WebView 的本地存储，这里在原生再存一份，
+     App 一启动如果发现本地令牌没了，就从原生那份恢复，不用重新输密码 */
+  const nativeAuth = {
+    save(t) { try { const b = window.XinyuNativeAuth; if (b && t) b.saveToken(String(t)); } catch {} },
+    read() { try { const b = window.XinyuNativeAuth; return b ? String(b.getToken() || '') : ''; } catch { return ''; } },
+    clear() { try { const b = window.XinyuNativeAuth; if (b) b.clearToken(); } catch {} },
+    restore() {
+      const t = store.get('lh_token') || '';
+      if (t) return t;
+      const n = this.read();
+      if (n) { store.set('lh_token', n); return n; }
+      return '';
+    },
   };
 
   function el(tag, cls, text) {
@@ -193,6 +208,23 @@
   const GLASS_KEY = 'xy_nav_glass';
   let liquidDockLoading = false;
   let liquidDockLoaded = false;
+  let appShownOnce = false;
+  let liquidDockTimer = 0;
+  // 性能优化 v3.6.1：485KB 的液态玻璃导航不再和启动抢主线程。
+  // 以前 app.js 一执行就下载解析它，手机上刚进软件/刚切回来会卡一大下；现在等主界面画出第一帧、
+  // 并且页面在前台时再排队加载 —— 外观完全不变，只是晚零点几秒出现。
+  function queueLiquidDockLoad(delay = 220) {
+    if (liquidDockLoaded || liquidDockLoading || liquidDockTimer) return;
+    if (!glassNavEnabled()) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (liquidDockLoaded || liquidDockLoading || liquidDockTimer) return;
+      if (document.hidden) return; // 在后台就先不加载，回到前台时 onAppVisible 会再排一次
+      liquidDockTimer = setTimeout(() => {
+        liquidDockTimer = 0;
+        if (glassNavEnabled()) loadLiquidDock();
+      }, delay);
+    }));
+  }
   function glassNavEnabled() {
     // v3.4.3 曾把手机端液态玻璃强制关掉；升级后自动恢复一次，之后仍尊重用户手动开关
     if (store.get('xy_nav_glass_restore344') !== '1') {
@@ -208,12 +240,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.6.0';
+      l.href = 'liquid-dock.css?v=3.6.1';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.6.0';
+    s.src = 'liquid-dock.js?v=3.6.1';
     s.async = true;
     s.dataset.liquidDock = '1';
     s.addEventListener('load', () => {
@@ -241,7 +273,7 @@
     const toggle = $('#glassNavToggle');
     if (toggle) toggle.checked = on;
     if (on) {
-      loadLiquidDock();
+      if (appShownOnce) queueLiquidDockLoad(60);
       if (liquidDockLoaded) {
         document.documentElement.classList.add('liquid-dock-ready');
         window.dispatchEvent(new Event('resize'));
@@ -260,7 +292,7 @@
   /* ================= 状态 ================= */
   let currentProfile = null;
   const state = {
-    token: store.get('lh_token') || '',
+    token: nativeAuth.restore(),
     me: null,
     settings: { announcement: '', lobbyBanner: '', allowRegister: true, readOnly: false },
     rooms: [],
@@ -577,10 +609,13 @@
   }
   function showApp() {
     authView.hidden = true; appEl.hidden = false; bootScreen.classList.add('is-gone');
+    // 主界面已经显示：等第一帧画完再加载液态玻璃导航（登录页不加载 485KB 的导航脚本）
+    appShownOnce = true;
+    queueLiquidDockLoad(220);
   }
   function handleAuthLost(err) {
     state.me = null;
-    state.token = ''; store.del('lh_token');
+    state.token = ''; store.del('lh_token'); nativeAuth.clear();
     syncAndroidNotifyService();
     showAuth();
     if (err && err.message) toast(err.message, 'warn');
@@ -644,7 +679,7 @@
         setAuthError('#loginErr', '这是管理员账号，请先打开管理后台完成两步验证绑定');
         return;
       }
-      if (d.token) { state.token = d.token; store.set('lh_token', d.token); }
+      if (d.token) { state.token = d.token; store.set('lh_token', d.token); nativeAuth.save(d.token); }
       $('#loginPassword').value = '';
       $('#loginTotp').value = '';
       tf.hidden = true;
@@ -668,7 +703,7 @@
     setBusy(btn, '注册中…');
     try {
       const d = await api('/api/auth/register', { method: 'POST', body: { nickname, username, password }, noAuthRedirect: true });
-      if (d.token) { state.token = d.token; store.set('lh_token', d.token); }
+      if (d.token) { state.token = d.token; store.set('lh_token', d.token); nativeAuth.save(d.token); }
       $('#regPassword').value = ''; $('#regPassword2').value = '';
       await enterApp();
       toast(d.firstAdmin ? '注册成功，你是第一位管理员' : '欢迎来到昕屿');
@@ -682,10 +717,12 @@
   async function boot() {
     try {
       await enterApp();
+      // 老版本升级上来的用户：本地有令牌但原生备份还是空的，这里补存一份，下次更新就不会掉登录
+      if (state.token) nativeAuth.save(state.token);
     } catch (err) {
       if (err && (err.status === 401 || err.code === 'UNAUTH') && state.token) {
         // 本机缓存的令牌失效时，先丢弃它再尝试 Cookie 登录态
-        state.token = ''; store.del('lh_token');
+        state.token = ''; store.del('lh_token'); nativeAuth.clear();
         try { await enterApp(); return; } catch (err2) { err = err2; }
       }
       if (err && (err.status === 401 || err.code === 'UNAUTH')) showAuth();
@@ -855,13 +892,18 @@
   }
   function markResuming() {
     const root = document.documentElement;
-    root.classList.add('is-resuming');
+    // v3.6.1：改用 data-resuming 属性，而不是给 <html> 加 class。
+    // 液态玻璃导航的脚本会监听 <html> 的 class 变化，一变就把整条导航的玻璃镜片重画一遍；
+    // 切后台回来本来就最卡，这一重画更是雪上加霜。换成它不监听的属性后只走 CSS 暂停动画，不再触发重画。
+    root.setAttribute('data-resuming', '1');
     clearTimeout(resumeClassTimer);
-    resumeClassTimer = setTimeout(() => root.classList.remove('is-resuming'), 760);
+    resumeClassTimer = setTimeout(() => root.removeAttribute('data-resuming'), 760);
   }
   function onAppVisible() {
     if (!state.booted) return;
     markResuming();
+    // 如果之前还没加载完液态玻璃导航（比如启动时在后台），切回前台再排一次
+    if (appShownOnce && !liquidDockLoaded && !liquidDockLoading) queueLiquidDockLoad(160);
     queuePresenceRender(560);
     // 切回前台时先让第一帧渲染完，再连 SSE / 补数据，避免“回来的一瞬间”卡住
     clearTimeout(resyncTimer);
@@ -1307,6 +1349,8 @@
     try { window.open(info.apkUrl, '_blank'); } catch { location.href = info.apkUrl; }
   }
   const btnCheckUpdate = $('#btnCheckUpdate'); if (btnCheckUpdate) btnCheckUpdate.addEventListener('click', () => checkUpdate(false));
+  // 更新卡片上的技术版本号跟着 APP_VERSION 走，以后发版不用再手动改这行字
+  { const ue = document.querySelector('.update-card-copy em'); if (ue) ue.textContent = '技术版本 v' + APP_VERSION + ' · 进入软件时优先提醒新版本'; }
   const btnUpdateQuick = $('#btnUpdateQuick'); if (btnUpdateQuick) btnUpdateQuick.addEventListener('click', () => checkUpdate(false));
   window.xyCheckUpdate = checkUpdate;
 
@@ -1366,7 +1410,7 @@
     const btn = $('#btnChangePwd'); btn.disabled = true;
     try {
       const d = await api('/api/auth/password', { method: 'POST', body: { oldPassword, newPassword } });
-      if (d.token) { state.token = d.token; store.set('lh_token', d.token); }
+      if (d.token) { state.token = d.token; store.set('lh_token', d.token); nativeAuth.save(d.token); }
       syncAndroidNotifyService();
       $('#inputOldPwd').value = ''; $('#inputNewPwd').value = '';
       toast('密码已修改，其他设备已全部下线');
@@ -1380,7 +1424,7 @@
     if (!okOut) return;
     closeModal($('#modalProfile'));
     try { await api('/api/auth/logout', { method: 'POST', noAuthRedirect: true }); } catch {}
-    state.token = ''; store.del('lh_token');
+    state.token = ''; store.del('lh_token'); nativeAuth.clear();
     state.me = null; state.booted = false;
     syncAndroidNotifyService();
     showAuth(); switchAuthTab('login'); toast('已退出登录');

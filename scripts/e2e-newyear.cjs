@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 昕屿 v3.6.0 海风跨年季 · 手机视口 E2E 验收
+ * 昕屿 v3.6.1 海风跨年季 · 手机视口 E2E 验收
  * 自包含：自动选空闲端口、在 .testdata/e2e-newyear 建临时库，跑完停服并删除临时测试库。
  * 绝不读写生产 DATA_DIR。运行：node scripts/e2e-newyear.cjs
  */
@@ -11,7 +11,7 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const EVD = path.join(ROOT, 'dist/v3.6.0-test-evidence');
+const EVD = path.join(ROOT, 'dist/v3.6.1-test-evidence');
 const DATA_DIR = path.join(ROOT, '.testdata/e2e-newyear');
 const CHROME = process.env.XY_CHROME || '/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome';
 const PASS = 'Test123456';
@@ -116,7 +116,7 @@ function fakeTimeScript({ offset }) {
   try {
     // ===== 0) 本地 update.json 开关 =====
     const upd = await (await fetch(BASE + '/update.json')).json();
-    check('update.json 已打开 newYearEnabled 且版本 3.6.0', upd.version === '3.6.0' && upd.newYearEnabled === true, JSON.stringify({ v: upd.version, ny: upd.newYearEnabled }));
+    check('update.json 已打开 newYearEnabled 且版本与 package.json 一致', upd.version === require('../package.json').version && upd.newYearEnabled === true, JSON.stringify({ v: upd.version, ny: upd.newYearEnabled }));
 
     // ===== 1) 活动开始前（真实时间 12-30）：不显示入口 =====
     const ctx1 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

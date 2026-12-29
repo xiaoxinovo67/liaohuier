@@ -416,11 +416,11 @@ html[data-dismiss~="memoryWall"] #btnMemoryWall { display: none !important; }
 }
 
 /* 切回前台的第一瞬间：暂停动画/过渡，避免 WebView 恢复时集中重绘卡顿 */
-html.is-resuming *, html.is-resuming *::before, html.is-resuming *::after {
+html[data-resuming] *, html[data-resuming] *::before, html[data-resuming] *::after {
   animation-play-state: paused !important;
   transition: none !important;
 }
-html.is-resuming .paper-bg { will-change: auto !important; }
+html[data-resuming] .paper-bg { will-change: auto !important; }
 
 
 /* v3.5.0p1 性能优化：只影响不可见的渲染开销，不改液态玻璃外观 */
@@ -431,5 +431,5 @@ html.is-resuming .paper-bg { will-change: auto !important; }
   .messages { overscroll-behavior: contain; }
   .modal-card { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   /* 切回前台缓冲期：避免隐藏的弹窗/长列表一起参与合成 */
-  html.is-resuming .msg { content-visibility: auto; }
+  html[data-resuming] .msg { content-visibility: auto; }
 }

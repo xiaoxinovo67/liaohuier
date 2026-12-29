@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 昕屿 v3.6.0 本机长期聊天记录 + 云端 48h 清理隔离专项 E2E
+ * 昕屿 v3.6.1 本机长期聊天记录 + 云端 48h 清理隔离专项 E2E
  * 自包含：自动选空闲端口、在 .testdata/e2e-local-archive 建独立测试库、跑完自动停服并删除临时测试库。
  * 绝不读取或写入生产 DATA_DIR。运行：node scripts/e2e-local-archive.cjs
  */
@@ -13,7 +13,7 @@ const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const EVD = path.join(ROOT, 'dist/v3.6.0-test-evidence');
+const EVD = path.join(ROOT, 'dist/v3.6.1-test-evidence');
 const DATA_DIR = path.join(ROOT, '.testdata/e2e-local-archive');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const CHROME = process.env.XY_CHROME || '/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome';

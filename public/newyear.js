@@ -27,6 +27,7 @@
   const SIGN_COLORS = ['#78C8FF', '#8EE6D0', '#C6B8FF', '#FFD98A', '#FFB9CC', '#A7D8FF'];
   const app = () => window.xyApp || null;
   const $ = (s, r = document) => r.querySelector(s);
+  const de = document.documentElement; // v3.6.1：html class 改成 data 属性，避免触发液态玻璃导航整条重画
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const now = () => Date.now();
   const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -278,8 +279,8 @@
   }
   function applyActivityVisibility() {
     const show = runtimeEnabled && activeAt() && ready;
-    document.documentElement.classList.toggle('xy-ny-active', show);
-    document.documentElement.classList.toggle('xy-ny-bubble', !!(show && data && data.commemorativeBubble));
+    de.toggleAttribute('data-ny-active', show);
+    de.toggleAttribute('data-ny-bubble', !!(show && data && data.commemorativeBubble));
     if (headButton) headButton.hidden = !show;
     if (sideButton) sideButton.hidden = !show;
     if (!show && root && !root.hidden) closeRoot();
@@ -350,7 +351,7 @@
   function closeRoot() {
     stopLoops();
     if (root) { root.hidden = true; root.dataset.page = ''; }
-    document.documentElement.classList.remove('xy-ny-countdown-open');
+    de.removeAttribute('data-ny-countdown-open');
     if (ready) { data.lastSeenAt = now(); save(); }
     revokePoster();
   }
@@ -369,7 +370,7 @@
     cancelAnimationFrame(rhythmRaf); rhythmRaf = 0;
     particles = []; fxBursts = 0; gameSession = null; quizSession = null; rhythmSession = null;
     const canvas = root && $('#nyFxCanvas', root); if (canvas) { canvas.hidden = true; clearCanvas(canvas); }
-    document.documentElement.classList.remove('xy-ny-countdown-open');
+    de.removeAttribute('data-ny-countdown-open');
     if (nyMusic) { try { nyMusic.pause(); } catch {} }
   }
   function setPage(name) {
@@ -484,7 +485,7 @@
     const actions = el('div', 'ny-inline-actions');
     actions.append(btn('奏响本地新年歌曲', 'ny-ghost', 'music'), btn('生成新年海报', 'ny-primary', 'poster'));
     stage.append(actions); page.append(stage);
-    document.documentElement.classList.add('xy-ny-countdown-open');
+    de.setAttribute('data-ny-countdown-open', '1');
     unlockAudio();
     tickCountdown(true);
   }
@@ -683,7 +684,7 @@
     ['跨年愿望胶囊默认保存在哪里？', ['服务器数据库', '手机本机', '公开频道', '剪贴板'], 1],
     ['想和朋友开麦聊天，应该去？', ['语音厅', '积分商城', '设置', '日记'], 0],
     ['手机端打开“我的”会自动弹出键盘吗？', ['会', '不会', '只在零点', '只在断网时'], 1],
-    ['正式版 1.0 的内部技术版本号是？', ['1.0.0', '2.0.0', '3.6.0', '10.0'], 2],
+    ['正式版 1.0 的内部技术版本号是？', ['1.0.0', '2.0.0', '3.6.x', '10.0'], 2],
     ['旧版客户端为什么不会把 1.0.0 当升级？', ['数字版本比较', '名字太短', '颜色不同', '服务器拒绝'], 0],
     ['跨年零点活动会主动上传海报吗？', ['会', '不会', '只上传昵称', '只上传烟花'], 1],
     ['昕屿消息可以保存到哪里减少云端压力？', ['本机归档', '服务器日志', '管理员邮箱', '公共网页'], 0],
@@ -1142,7 +1143,7 @@
     stopLoops();
     if (root) { root.hidden = true; root.dataset.page = ''; }
     ready = false; data = null; dataKey = ''; reportCache = null;
-    document.documentElement.classList.remove('xy-ny-active', 'xy-ny-bubble', 'xy-ny-countdown-open');
+    de.removeAttribute('data-ny-active'); de.removeAttribute('data-ny-bubble'); de.removeAttribute('data-ny-countdown-open');
     if (headButton) headButton.hidden = true; if (sideButton) sideButton.hidden = true;
     revokePoster();
   });

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 昕屿 3.6.0 / 正式版 1.0 发布前静态审计（零第三方依赖） */
+/* 昕屿 3.6.1 / 正式版 1.0 发布前静态审计（零第三方依赖） */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -31,14 +31,14 @@ const update = JSON.parse(read('public/update.json'));
 const pkg = JSON.parse(read('package.json'));
 const releaseMode = process.argv.includes('--release');
 
-check('技术版本递增', app.includes("APP_VERSION = '3.6.0'") && pkg.version === '3.6.0' && update.version === '3.6.0');
-check('服务端版本号同步', read('server.js').includes("const VERSION = '3.6.0'"));
-check('安卓 versionCode/versionName', /versionCode\s+33/.test(gradle) && /versionName\s+"3\.6\.0"/.test(gradle));
-check('WebView UA 同步', main.includes('XinyuApp/3.6.0'));
-check('旧版能识别升级', compareVer('3.6.0', '3.5.0') > 0 && compareVer('3.5.0', '3.6.0') < 0);
+check('技术版本递增', app.includes("APP_VERSION = '3.6.1'") && pkg.version === '3.6.1' && update.version === '3.6.1');
+check('服务端版本号同步', read('server.js').includes("const VERSION = '3.6.1'"));
+check('安卓 versionCode/versionName', /versionCode\s+34/.test(gradle) && /versionName\s+"3\.6\.1"/.test(gradle));
+check('WebView UA 同步', main.includes('XinyuApp/3.6.1'));
+check('旧版能识别升级', compareVer('3.6.1', '3.6.0') > 0 && compareVer('3.6.0', '3.6.1') < 0);
 check('不会错误改成 1.0.0 技术版本', compareVer('1.0.0', '3.5.0') < 0);
 check('正式版 1.0 对外标识', html.includes('正式版 1.0 纪念版') && update.officialName.includes('正式版 1.0'));
-check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.6.0') && html.includes('newyear.js?v=3.6.0'));
+check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.6.1') && html.includes('newyear.js?v=3.6.1'));
 check('活动资源进入 APK', sync.includes('v36-newyear.css') && sync.includes('newyear.js'));
 check('活动远程开关复用 update.json', update.newYearEnabled === true && app.includes("xy:update-info") && ny.includes('newYearEnabled'));
 check('登录成功才初始化活动', app.includes("xy:app-ready") && ny.includes("xy:app-ready"));
@@ -121,15 +121,26 @@ check('页面本地引用均存在', (() => {
   return refs.every((x) => fs.existsSync(path.join(ROOT, 'public', x)));
 })());
 check('CSS 大括号平衡', (css.match(/\{/g) || []).length === (css.match(/\}/g) || []).length);
+// v3.6.1 登录态原生备份（装新版后 WebView 本地存储被清也能自动恢复登录）
+const authBridge = read('android/app/src/main/java/com/liaohuier/app/NativeAuthBridge.java');
+check('原生登录令牌备份桥已接入', main.includes('new NativeAuthBridge(this)') && main.includes('"XinyuNativeAuth"') && authBridge.includes('@JavascriptInterface') && authBridge.includes('SharedPreferences'));
+check('前端接入原生登录备份', app.includes('window.XinyuNativeAuth') && app.includes('nativeAuth.restore()') && app.includes('nativeAuth.save(d.token)') && app.includes('nativeAuth.clear()'));
+check('原生备份不打印令牌', !/System\.out|println|Log\.[dvewi]/.test(authBridge));
+// v3.6.1 流畅度优化
+const v34css = read('public/v34.css');
+check('液态玻璃导航延后到主界面首帧之后加载', app.includes('queueLiquidDockLoad') && app.includes('appShownOnce = true;') && app.includes('if (appShownOnce) queueLiquidDockLoad(60);'));
+check('回前台暂停动画改用 data 属性（不触发液态玻璃重绘）', app.includes("root.setAttribute('data-resuming', '1')") && !app.includes('is-resuming') && v34css.includes('html[data-resuming]'));
+check('跨年活动改用 data 属性（不触发液态玻璃重绘）', ny.includes("toggleAttribute('data-ny-active'") && css.includes('html[data-ny-active]') && !ny.includes("classList.toggle('xy-ny-active'"));
+check('更新卡片版本号动态跟随 APP_VERSION', app.includes('update-card-copy em') && app.includes("'技术版本 v' + APP_VERSION"));
 check('更新地址使用 HTTPS', /^https:\/\//.test(update.apkUrl));
 if (releaseMode) {
   check('正式包不再指向旧 3.5.0 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO');
-  const apk = path.join(ROOT, 'dist/xinyu-v3.6.0-official-1.0.apk');
+  const apk = path.join(ROOT, 'dist/xinyu-v3.6.1-official-1.0.apk');
   check('正式 APK 已生成', fs.existsSync(apk) && fs.statSync(apk).size > 1000000, fs.existsSync(apk) ? fs.statSync(apk).size + ' bytes' : 'missing');
   if (fs.existsSync(apk)) {
     const sha = crypto.createHash('sha256').update(fs.readFileSync(apk)).digest('hex');
-    const manifest = path.join(ROOT, 'dist/xinyu-v3.6.0-official-1.0.sha256');
-    check('APK SHA256 校验文件', fs.existsSync(manifest) && read('dist/xinyu-v3.6.0-official-1.0.sha256').includes(sha), sha);
+    const manifest = path.join(ROOT, 'dist/xinyu-v3.6.1-official-1.0.sha256');
+    check('APK SHA256 校验文件', fs.existsSync(manifest) && read('dist/xinyu-v3.6.1-official-1.0.sha256').includes(sha), sha);
   }
 }
 const failed = results.filter((x) => !x.ok);
