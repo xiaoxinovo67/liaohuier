@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.6.1';
+  const APP_VERSION = '3.6.2';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -240,12 +240,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.6.1';
+      l.href = 'liquid-dock.css?v=3.6.2';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.6.1';
+    s.src = 'liquid-dock.js?v=3.6.2';
     s.async = true;
     s.dataset.liquidDock = '1';
     s.addEventListener('load', () => {
@@ -280,6 +280,8 @@
       }
     } else {
       document.documentElement.classList.remove('liquid-dock-ready');
+      // 从液态玻璃切回经典胶囊时，把隐藏期间没跟着动的滑块位置补上（玻璃接管时 setDockIndex 会跳过隐藏栏的动画）
+      try { if (dockIndex >= 0) syncDockForView(false); } catch {}
     }
     if (!silent) toast(on ? '已开启液态玻璃导航' : '已切换为经典胶囊导航');
   }
@@ -5918,11 +5920,24 @@
       setTimeout(() => d.remove(), 720);
     }
   }
+  function dockGlassActive() {
+    const de = document.documentElement;
+    return de.classList.contains('liquid-dock-ready') && !de.classList.contains('nav-classic');
+  }
   function setDockIndex(i, animate = true, tabKey = '') {
     const lens = $('#dockLens'), glare = $('#dockGlare'); if (!lens) return;
     i = Math.max(0, Math.min(4, i));
     const changed = dockIndex >= 0 && dockIndex !== i;
     const dir = i >= dockIndex ? 1 : -1;
+    const key = tabKey || DOCK_KEYS[i];
+    if (dockGlassActive()) {
+      // 液态玻璃导航接管后，原来的 #mobileTabs 是 display:none 的：
+      // 只需要同步 is-active（玻璃导航靠它知道现在切到哪一项），
+      // 隐藏栏里的滑块位移、爆炸小水珠、强制回流（读 offsetWidth）全是看不见的白工，跳过能少卡一下。
+      dockIndex = i;
+      $$('.mtab').forEach((t) => t.classList.toggle('is-active', t.dataset.mtab === key));
+      return;
+    }
     lens.style.setProperty('--dir', String(dir));
     const tr = 'translateX(' + (i * 100) + '%)';
     lens.style.transform = tr; if (glare) glare.style.transform = tr;
@@ -5931,7 +5946,6 @@
       spawnDockDrops(i);
     }
     dockIndex = i;
-    const key = tabKey || DOCK_KEYS[i];
     $$('.mtab').forEach((t) => t.classList.toggle('is-active', t.dataset.mtab === key));
     const cur = $$('.mtab').find((t) => t.dataset.mtab === key);
     if (cur && animate) { cur.classList.remove('is-pop'); void cur.offsetWidth; cur.classList.add('is-pop'); }
