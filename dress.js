@@ -9,6 +9,7 @@ const THEMES = [
   { id: 'ocean', name: '海盐汽水', desc: '清爽海盐蓝，像吹着海风聊天。', price: 90, swatch: ['#DDF1FF', '#F7FCFF', '#2B7BA8'] },
   { id: 'lavender', name: '香芋奶盖', desc: '柔和香芋紫，温柔又治愈。', price: 110, swatch: ['#EDE4FF', '#FBF9FF', '#7C5CBF'] },
   { id: 'mint', name: '薄荷奶绿', desc: '清爽薄荷与奶白，像夏天的一杯冰饮。', price: 120, swatch: ['#DDF8EC', '#F8FFFC', '#2E9C7C'] },
+  { id: 'sunset', name: '橘子晚霞', desc: '暖橘与奶油色，像海边慢慢落下的晚霞。', price: 140, swatch: ['#FFE8D6', '#FFF9F2', '#D97742'] },
 ];
 const FRAMES = [
   { id: 'none', name: '无框', desc: '简简单单的原生头像。', price: 0 },
@@ -17,6 +18,7 @@ const FRAMES = [
   { id: 'wave', name: '海风花环', desc: '青绿色海浪花环，像把海风戴在头像上。', price: 120 },
   { id: 'ring', name: '星云光环', desc: '紫粉渐变星云环，转动时像小行星带。', price: 160 },
   { id: 'aurora', name: '极光边框', desc: '青紫粉流动极光，头像像住在北极夜里。', price: 220 },
+  { id: 'sakura', name: '樱花花环', desc: '粉白樱花绕着头像开了一圈，温柔又亮眼。', price: 200 },
 ];
 const BUBBLES = [
   { id: 'classic', name: '经典气泡', desc: '圆润经典，默认样式。', price: 0 },
@@ -24,6 +26,7 @@ const BUBBLES = [
   { id: 'note', name: '手账气泡', desc: '方角手账便签风，适合慢慢写。', price: 120 },
   { id: 'ocean', name: '海浪气泡', desc: '蓝色渐变海浪边，像把海风装进消息里。', price: 150 },
   { id: 'star', name: '星光气泡', desc: '带细闪星点的半透明气泡，亮晶晶但不刺眼。', price: 180 },
+  { id: 'glass', name: '液态玻璃气泡', desc: '清透半透明玻璃质感，带一道柔和高光。', price: 220 },
 ];
 const ENTRANCES = [
   { id: 'none', name: '普通进场', desc: '安静出现，不打扰别人。', price: 0 },

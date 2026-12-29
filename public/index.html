@@ -9,18 +9,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https://xiaoxinovo.cc.cd https://xinyu.pc.ci; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.4.0" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.4.0">
-<link rel="stylesheet" href="glass.css?v=3.4.0">
-<link rel="stylesheet" href="wallpapers.css?v=3.4.0">
-<link rel="stylesheet" href="games-online.css?v=3.4.0">
-<link rel="stylesheet" href="voice-hall.css?v=3.4.0">
-<link rel="stylesheet" href="listen-room.css?v=3.4.0">
-<link rel="stylesheet" href="points.css?v=3.4.0">
-<link rel="stylesheet" href="dress.css?v=3.4.0">
-<link rel="stylesheet" href="v32.css?v=3.4.0">
-<link rel="stylesheet" href="v33.css?v=3.4.0">
-<link rel="stylesheet" href="v34.css?v=3.4.0">
+<link rel="icon" href="favicon.svg?v=3.6.0" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.6.0">
+<link rel="stylesheet" href="glass.css?v=3.6.0">
+<link rel="stylesheet" href="wallpapers.css?v=3.6.0">
+<link rel="stylesheet" href="games-online.css?v=3.6.0">
+<link rel="stylesheet" href="voice-hall.css?v=3.6.0">
+<link rel="stylesheet" href="listen-room.css?v=3.6.0">
+<link rel="stylesheet" href="points.css?v=3.6.0">
+<link rel="stylesheet" href="dress.css?v=3.6.0">
+<link rel="stylesheet" href="v32.css?v=3.6.0">
+<link rel="stylesheet" href="v33.css?v=3.6.0">
+<link rel="stylesheet" href="v34.css?v=3.6.0">
+<link rel="stylesheet" href="v35.css?v=3.6.0">
+<link rel="stylesheet" href="v36-newyear.css?v=3.6.0">
 </head>
 <body>
 
@@ -115,7 +117,7 @@
         </div>
         <div class="field">
           <label for="loginPassword">密码</label>
-          <input class="input" id="loginPassword" name="password" type="password" maxlength="128" autocomplete="current-password" enterkeyhint="go" placeholder="输入密码">
+          <div class="pwd-wrap"><input class="input" id="loginPassword" name="password" type="password" maxlength="128" autocomplete="current-password" enterkeyhint="go" placeholder="输入密码"><button class="pwd-toggle" type="button" data-pwd-toggle aria-label="显示密码" aria-pressed="false">显示</button></div>
         </div>
         <div class="field" id="loginTotpField" hidden>
           <label for="loginTotp">两步验证码</label>
@@ -136,11 +138,11 @@
         </div>
         <div class="field">
           <label for="regPassword">密码</label>
-          <input class="input" id="regPassword" name="password" type="password" maxlength="128" autocomplete="new-password" enterkeyhint="next" placeholder="至少 8 位，含字母和数字">
+          <div class="pwd-wrap"><input class="input" id="regPassword" name="password" type="password" maxlength="128" autocomplete="new-password" enterkeyhint="next" placeholder="至少 8 位，含字母和数字"><button class="pwd-toggle" type="button" data-pwd-toggle aria-label="显示密码" aria-pressed="false">显示</button></div>
         </div>
         <div class="field">
           <label for="regPassword2">确认密码</label>
-          <input class="input" id="regPassword2" name="password2" type="password" maxlength="128" autocomplete="new-password" enterkeyhint="go" placeholder="再输一遍密码">
+          <div class="pwd-wrap"><input class="input" id="regPassword2" name="password2" type="password" maxlength="128" autocomplete="new-password" enterkeyhint="go" placeholder="再输一遍密码"><button class="pwd-toggle" type="button" data-pwd-toggle aria-label="显示密码" aria-pressed="false">显示</button></div>
         </div>
         <p class="hint">第一个注册的账号会自动成为管理员。</p>
         <p class="form-err" id="regErr" hidden></p>
@@ -594,14 +596,14 @@
     <div class="divider"></div>
     <form id="formPassword" novalidate>
       <p class="section-title">修改密码</p>
-      <div class="field"><label for="inputOldPwd">原密码</label><input class="input" id="inputOldPwd" type="password" maxlength="128" autocomplete="current-password" placeholder="输入当前密码"></div>
-      <div class="field"><label for="inputNewPwd">新密码</label><input class="input" id="inputNewPwd" type="password" maxlength="128" autocomplete="new-password" placeholder="至少 8 位，含字母和数字"></div>
+      <div class="field"><label for="inputOldPwd">原密码</label><div class="pwd-wrap"><input class="input" id="inputOldPwd" type="password" maxlength="128" autocomplete="current-password" placeholder="输入当前密码"><button class="pwd-toggle" type="button" data-pwd-toggle aria-label="显示密码" aria-pressed="false">显示</button></div></div>
+      <div class="field"><label for="inputNewPwd">新密码</label><div class="pwd-wrap"><input class="input" id="inputNewPwd" type="password" maxlength="128" autocomplete="new-password" placeholder="至少 8 位，含字母和数字"><button class="pwd-toggle" type="button" data-pwd-toggle aria-label="显示密码" aria-pressed="false">显示</button></div></div>
       <span class="form-err" id="pwdErr" hidden></span>
       <div class="modal-actions"><button class="btn btn-ghost" type="submit" id="btnChangePwd">修改密码</button></div>
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>应用更新</b><em>当前版本 v3.4.0 · 新版本会提示并跳转下载安装包</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.6.0 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -630,9 +632,18 @@
     <div class="divider"></div>
     <div class="local-store" id="localStore">
       <p class="section-title">本机聊天记录</p>
-      <p class="hint">云端只保留最近 48 小时的消息；更早的消息、图片、视频和语音会自动归档在这台设备上，只占本机空间，不会上传。</p>
-      <div class="store-stats"><span><em>已归档</em><b id="storeCount">0</b><em>条</em></span><span><em>占用</em><b id="storeSize">0 KB</b></span></div>
-      <div class="modal-actions"><button class="btn btn-ghost" type="button" id="btnClearLocal"><svg class="ico"><use href="#i-trash"/></svg>清空本机记录</button></div>
+      <p class="hint">云端只保留最近 48 小时的消息；这台设备收到过的文字、图片和语音会自动存进本机空间，在聊天里向上翻就能一直看，不占云端。</p>
+      <p class="hint">为了不偷跑流量和服务器带宽，视频默认在你点开播放后才存进本机；设备关机或退出软件期间没收到的新消息，云端 48 小时清理后也无法凭空补回。</p>
+      <div class="store-stats"><span><em>当前账号已归档</em><b id="storeCount">0</b><em>条</em></span><span><em>占用本机</em><b id="storeSize">0 KB</b></span></div>
+      <p class="hint local-transfer-tip">换手机或电脑：在旧设备点「导出备份」，把生成的 zip 文件用微信文件助手、QQ 或数据线传到新设备，登录同一账号后点「导入备份」。全程走本地文件，不上传服务器。</p>
+      <label class="local-video-check"><input type="checkbox" id="exportIncludeVideo"><span>备份时打包已缓存的视频（文件会变大）</span></label>
+      <div class="modal-actions local-transfer-actions">
+        <button class="btn btn-ghost" type="button" id="btnExportLocal">导出备份文件</button>
+        <button class="btn btn-ghost" type="button" id="btnImportLocal">导入备份文件</button>
+      </div>
+      <input type="file" id="inputArchiveFile" accept=".zip,application/zip" hidden>
+      <p class="hint local-transfer-status" id="localTransferStatus" hidden></p>
+      <div class="modal-actions"><button class="btn btn-ghost" type="button" id="btnClearLocal"><svg class="ico"><use href="#i-trash"/></svg>清空当前账号本机记录</button></div>
     </div>
     <div class="divider"></div>
     <div class="modal-foot">
@@ -864,13 +875,15 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.4.0"></script>
-<script src="app.js?v=3.4.0" defer></script>
-<script src="games-online.js?v=3.4.0" defer></script>
-<script src="voice-hall.js?v=3.4.0" defer></script>
-<script src="listen-room.js?v=3.4.0" defer></script>
-<script src="points.js?v=3.4.0" defer></script>
-<script src="dress.js?v=3.4.0" defer></script>
-<script src="v34.js?v=3.4.0" defer></script>
+<script src="config.js?v=3.6.0"></script>
+<script src="app.js?v=3.6.0" defer></script>
+<script src="games-online.js?v=3.6.0" defer></script>
+<script src="voice-hall.js?v=3.6.0" defer></script>
+<script src="listen-room.js?v=3.6.0" defer></script>
+<script src="points.js?v=3.6.0" defer></script>
+<script src="dress.js?v=3.6.0" defer></script>
+<script src="v34.js?v=3.6.0" defer></script>
+<script src="v35.js?v=3.6.0" defer></script>
+<script src="newyear.js?v=3.6.0" defer></script>
 </body>
 </html>

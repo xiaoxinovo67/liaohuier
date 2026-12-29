@@ -9,7 +9,25 @@
   const API_BASE = String(window.LH_API_BASE || '').replace(/\/+$/, '');
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
-  const APP_VERSION = '3.4.0';
+  // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
+  const APP_VERSION = '3.6.0';
+  // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
+  const MOBILE_LITE = (() => {
+    try {
+      const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      const narrow = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+      const save = navigator.connection && navigator.connection.saveData;
+      return !!(coarse || narrow || save);
+    } catch { return false; }
+  })();
+  document.documentElement.classList.toggle('mobile-lite', MOBILE_LITE);
+  // 手机端把液态玻璃导航的渲染精度封顶到 1.5x：肉眼几乎看不出差别，但像素少一半，切后台回来不卡
+  if (MOBILE_LITE) {
+    try {
+      const realDpr = window.devicePixelRatio || 1;
+      if (realDpr > 1.5) Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => 1.5 });
+    } catch {}
+  }
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -104,7 +122,7 @@
   /* ================= 主题（本地保存） ================= */
   const THEME_KEY = 'xy_theme';
   const BUBBLE_KEY = 'xy_bubble';
-  const THEME_COLORS = { mist: '#DCEAFB', peach: '#FFE6EE', ocean: '#DCEFFF', lavender: '#EFE8FF' };
+  const THEME_COLORS = { mist: '#DCEAFB', peach: '#FFE6EE', ocean: '#DCEFFF', lavender: '#EFE8FF', mint: '#E0F7EF', sunset: '#FFF1E4' };
   const COLOR_MODE_KEY = 'xy_color_mode';
   let colorMode = store.get(COLOR_MODE_KEY, 'light');
   if (!['light', 'dark', 'system'].includes(colorMode)) colorMode = 'light';
@@ -175,7 +193,14 @@
   const GLASS_KEY = 'xy_nav_glass';
   let liquidDockLoading = false;
   let liquidDockLoaded = false;
-  function glassNavEnabled() { return store.get(GLASS_KEY, '0') === '1'; }
+  function glassNavEnabled() {
+    // v3.4.3 曾把手机端液态玻璃强制关掉；升级后自动恢复一次，之后仍尊重用户手动开关
+    if (store.get('xy_nav_glass_restore344') !== '1') {
+      store.set('xy_nav_glass_restore344', '1');
+      if (store.get(GLASS_KEY) === '0') store.set(GLASS_KEY, '1');
+    }
+    return store.get(GLASS_KEY, '1') === '1';
+  }
   function loadLiquidDock() {
     if (liquidDockLoaded || liquidDockLoading) return;
     liquidDockLoading = true;
@@ -183,12 +208,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.1.0';
+      l.href = 'liquid-dock.css?v=3.6.0';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.1.0';
+    s.src = 'liquid-dock.js?v=3.6.0';
     s.async = true;
     s.dataset.liquidDock = '1';
     s.addEventListener('load', () => {
@@ -288,7 +313,7 @@
     mentionMatches: [],
     mentionIndex: -1,
     everConnected: false,
-    hasMoreOlder: false, nextBefore: 0, loadingOlder: false, olderReq: 0,
+    hasMoreOlder: false, serverHasMore: false, localRoomMsgs: [], nextBefore: 0, loadingOlder: false, olderReq: 0,
     failedRetries: new Map(), failedMedia: new Map(), failedGroup: new Map(),
     blacklist: [],
     updateInfo: null,
@@ -336,7 +361,79 @@
     return data;
   }
 
-  /* ================= 轻提示 ================= */
+  /* ================= 密码显示 / 左滑移除 / 轻提示 ================= */
+  // 登录、注册、改密码里的“显示/隐藏”按钮
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pwd-toggle]'); if (!btn) return;
+    const wrap = btn.closest('.pwd-wrap'); const input = wrap && wrap.querySelector('input');
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.textContent = show ? '隐藏' : '显示';
+    btn.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+  });
+
+  // 手机端左滑收起：音乐条、横幅、今日卡片等，收起状态记在当前会话里
+  const SWIPE_KEY = 'xy_swiped_away';
+  let swipedKeys = [];
+  try { swipedKeys = JSON.parse(sessionStorage.getItem(SWIPE_KEY) || '[]') || []; } catch { swipedKeys = []; }
+  function applySwipedKeys() {
+    document.documentElement.setAttribute('data-dismiss', swipedKeys.join(' '));
+  }
+  function dismissKey(key) {
+    if (!key) return;
+    if (!swipedKeys.includes(key)) { swipedKeys.push(key); try { sessionStorage.setItem(SWIPE_KEY, JSON.stringify(swipedKeys)); } catch {} }
+    applySwipedKeys();
+  }
+  function bindSwipeDismiss(el, key, onDone) {
+    if (!el || el.dataset.swipeBound) return;
+    el.dataset.swipeBound = '1';
+    let sx = 0, sy = 0, dx = 0, tracking = false, active = false, justSwiped = false;
+    const reset = () => { el.style.transform = ''; el.style.opacity = ''; el.classList.remove('is-swiping-out'); };
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      tracking = true; active = false; sx = e.clientX; sy = e.clientY; dx = 0; justSwiped = false;
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!tracking) return;
+      const ddx = e.clientX - sx, ddy = e.clientY - sy;
+      if (!active) {
+        if (Math.abs(ddy) > 12 && Math.abs(ddy) > Math.abs(ddx)) { tracking = false; reset(); return; }
+        if (ddx < -10 && Math.abs(ddx) > Math.abs(ddy) * 1.15) active = true;
+        else return;
+      }
+      dx = Math.min(0, ddx);
+      el.style.transform = 'translate3d(' + dx + 'px,0,0)';
+      el.style.opacity = String(Math.max(.25, 1 + dx / 260));
+    });
+    const finish = () => {
+      if (!tracking) return;
+      tracking = false;
+      if (active && dx < -64) {
+        justSwiped = true;
+        el.classList.add('is-swiping-out');
+        el.style.transform = 'translate3d(-110%,0,0)';
+        el.style.opacity = '0';
+        if (key) dismissKey(key); else if (typeof onDone === 'function') onDone();
+        setTimeout(reset, 220);
+      } else reset();
+      active = false; dx = 0;
+    };
+    el.addEventListener('pointerup', finish);
+    el.addEventListener('pointercancel', finish);
+    el.addEventListener('click', (e) => { if (justSwiped) { e.preventDefault(); e.stopPropagation(); justSwiped = false; } }, true);
+  }
+  function bindChatSwipeDismiss() {
+    bindSwipeDismiss($('#mobilePlayer'), 'player');
+    bindSwipeDismiss($('#lobbyBanner'), 'lobbyBanner');
+    bindSwipeDismiss($('#pinnedBanner'), 'pinnedBanner', () => { const b = $('#pinnedBanner'); if (b) b.hidden = true; });
+    const map = { moodTideCard: 'mood', dailyCard: 'dailyCard', nightLighthouseCard: 'nightCard', ambientTag: 'ambientTag', btnMemoryWall: 'memoryWall' };
+    Object.entries(map).forEach(([id, key]) => bindSwipeDismiss($('#' + id), key));
+    $$('#siteBanners .banner').forEach((b) => bindSwipeDismiss(b, null, () => { b.hidden = true; }));
+  }
+  applySwipedKeys();
+
   let lastToastAt = 0, lastToastText = '';
   function toast(text, kind = '') {
     if (state.quiet) return;
@@ -349,8 +446,10 @@
     t.appendChild(icon(kind === 'warn' ? 'i-bell' : 'i-check'));
     t.appendChild(document.createTextNode(text));
     box.appendChild(t);
-    while (box.children.length > 3) box.firstChild.remove();
-    setTimeout(() => { t.classList.add('is-leaving'); setTimeout(() => t.remove(), 220); }, 2400);
+    while (box.children.length > 2) box.firstChild.remove();
+    const remove = () => { t.classList.add('is-leaving'); setTimeout(() => t.remove(), 200); };
+    bindSwipeDismiss(t, null, remove);
+    setTimeout(remove, 2200);
   }
 
   /* ================= 弹层 ================= */
@@ -363,6 +462,7 @@
   }
   function closeModal(m) {
     if (m && m.id === 'modalConfirm') { settleConfirm(false); return; }
+    try { const ae = document.activeElement; if (ae && m && m.contains(ae) && ae.blur) ae.blur(); } catch {}
     m.hidden = true;
     if (m && m.id === 'modalViewer') { try { stopViewerMedia(); } catch {} }
     if (m && m.id === 'modalProfile') { try { syncDockForView(true); } catch {} }
@@ -460,7 +560,9 @@
   function showAuth() {
     if (state.es) { try { state.es.close(); } catch {} state.es = null; }
     try { if (window.xyPauseMusic) window.xyPauseMusic(); } catch {}
+    try { resetArchiveSessionView(); } catch {}
     appEl.hidden = true; authView.hidden = false; bootScreen.classList.add('is-gone');
+    try { window.dispatchEvent(new CustomEvent('xy:auth-hidden')); } catch {}
     const tf = $('#loginTotpField'); if (tf) tf.hidden = true;
     const ti = $('#loginTotp'); if (ti) ti.value = '';
   }
@@ -588,12 +690,16 @@
       }
       if (err && (err.status === 401 || err.code === 'UNAUTH')) showAuth();
       else { showAuth(); if (err && err.message) toast(err.message, 'warn'); }
+    } finally {
+      // 一进入软件（登录页或主页都算）就立刻检查版本，有更新马上弹提醒
+      setTimeout(() => { try { checkUpdate(true, { auto: true }); } catch {} }, 220);
     }
   }
 
   async function enterApp() {
     const d = await api('/api/bootstrap', { noAuthRedirect: true });
     state.me = d.user;
+    ensureArchiveReady().catch(() => {});
     state.settings = d.settings || state.settings;
     state.rooms = d.rooms || [];
     state.online = d.online || [];
@@ -614,6 +720,8 @@
     player.autoplay();
     loadDefaultData();
     if (initial) selectRoom(initial.id).catch(() => {});
+    // 活动模块只在登录成功后初始化；不会参与登录、令牌刷新或退出流程
+    try { window.dispatchEvent(new CustomEvent('xy:app-ready')); } catch {}
   }
 
   async function loadDefaultData() {
@@ -663,7 +771,7 @@
       if (closed || retryTimer) return;
       // 指数退避 + 抖动：1s → 2s → 4s → 8s → 15s 封顶，避免断网时死循环打服务器
       const base = Math.min(15000, 800 * Math.pow(2, Math.min(attempt, 5)));
-      const delay = Math.round(base + base * 0.2 * Math.random());
+      const delay = Math.round(base + Math.random() * 1200);
       attempt++;
       if (stream.onretry) { try { stream.onretry(delay, attempt); } catch {} }
       retryTimer = setTimeout(() => { retryTimer = 0; connect(); }, delay);
@@ -724,7 +832,45 @@
   }
 
   let lastAuthCheck = 0;
-  let presenceRaf = 0;
+  let presenceRaf = 0, presenceTimer = 0, presencePendingSig = '', presencePaintSig = '';
+  function queuePresenceRender(delay = 80) {
+    if (document.hidden || presenceTimer) return;
+    presenceTimer = setTimeout(() => {
+      presenceTimer = 0;
+      if (document.hidden || presencePendingSig === presencePaintSig) return;
+      presenceRaf = requestAnimationFrame(() => {
+        presenceRaf = 0;
+        if (document.hidden) return;
+        presencePaintSig = presencePendingSig;
+        repaintAvatars(); renderMembers();
+        if (state.view === 'friends') renderFriendsView();
+      });
+    }, delay);
+  }
+  let resyncTimer = 0, resyncBusy = false, resyncAgain = false, resumeClassTimer = 0;
+  let lastHiddenAt = 0;
+  function scheduleResync(delay = 0) {
+    clearTimeout(resyncTimer);
+    resyncTimer = setTimeout(() => { resyncTimer = 0; resync(); }, Math.max(0, delay));
+  }
+  function markResuming() {
+    const root = document.documentElement;
+    root.classList.add('is-resuming');
+    clearTimeout(resumeClassTimer);
+    resumeClassTimer = setTimeout(() => root.classList.remove('is-resuming'), 760);
+  }
+  function onAppVisible() {
+    if (!state.booted) return;
+    markResuming();
+    queuePresenceRender(560);
+    // 切回前台时先让第一帧渲染完，再连 SSE / 补数据，避免“回来的一瞬间”卡住
+    clearTimeout(resyncTimer);
+    resyncTimer = setTimeout(() => {
+      resyncTimer = 0;
+      if (!state.connected) connectSSE();
+      else scheduleResync(900);
+    }, 520);
+  }
   function connectSSE() {
     if (state.es) { try { state.es.close(); } catch {} state.es = null; }
     if (!IS_WEB && !state.token) return;
@@ -735,7 +881,8 @@
       state.connected = true;
       state.everConnected = true;
       updateMeState();
-      if (state.booted && !was) resync();
+      // 重连后的数据补齐延后一点，避免和切回前台的动画/首帧撞在一起
+      if (state.booted && !was) scheduleResync(lastHiddenAt && Date.now() - lastHiddenAt < 15000 ? 220 : 40);
     };
     es.onretry = () => { updateMeState(); };
     es.onerror = () => {
@@ -752,13 +899,11 @@
       try {
         const d = JSON.parse(e.data); state.online = d.online || [];
         (state.online || []).forEach((u) => { if (u && u.id) { if (u.avatar) state.avatars[u.id] = u.avatar; if (u.frame) state.frames[u.id] = u.frame; } });
-        // 在线状态可能连续推送，合并到一帧里刷新，避免频繁重建列表掉帧
-        if (presenceRaf) return;
-        presenceRaf = requestAnimationFrame(() => {
-          presenceRaf = 0;
-          repaintAvatars(); renderMembers();
-          if (state.view === 'friends') renderFriendsView();
-        });
+        // 在线状态可能连续推送：先比较数据，再按 80ms 合并绘制，后台不操作 DOM
+        const signature = JSON.stringify((state.online || []).map((u) => [u && u.id, u && u.name, u && u.avatar, u && u.frame]));
+        if (signature === presencePendingSig) return;
+        presencePendingSig = signature;
+        queuePresenceRender(80);
       } catch {}
     });
     es.addEventListener('me:update', (e) => {
@@ -801,8 +946,8 @@
       } catch {}
     });
     es.addEventListener('settings', (e) => { try { state.settings = JSON.parse(e.data).settings || state.settings; applySettings(); } catch {} });
-    es.addEventListener('room', (e) => { try { const d = JSON.parse(e.data); if (d.room && !state.rooms.some((r) => r.id === d.room.id)) { state.rooms.push(d.room); renderRooms(); } } catch {} });
-    const v34Events = ['room:ambient', 'room:memory', 'room:memory:remove', 'whisper', 'lighthouse:msg', 'mood:today'];
+    es.addEventListener('room', (e) => { try { const d = JSON.parse(e.data); if (d.room) { const cur = state.rooms.find((r) => r.id === d.room.id); if (cur) Object.assign(cur, d.room); else state.rooms.push(d.room); renderRooms(); try { window.dispatchEvent(new CustomEvent('xy:roomupdate', { detail: { room: d.room } })); } catch {} } } catch {} });
+    const v34Events = ['room:ambient', 'room:memory', 'room:memory:remove', 'whisper', 'lighthouse:msg', 'mood:today', 'room:cleared', 'room:mod'];
     v34Events.forEach((evt) => es.addEventListener(evt, (e) => { try { window.dispatchEvent(new CustomEvent('xy:sse', { detail: { type: evt, data: JSON.parse(e.data) } })); } catch {} }));
     es.addEventListener('rooms:presence', (e) => {
       try {
@@ -842,7 +987,7 @@
     es.addEventListener('notify:read', (e) => {
       try { const d = JSON.parse(e.data); if (d && Number.isFinite(d.unread)) { state.notifyUnread = d.unread; renderNotifyBadges(); } } catch {}
     });
-    es.addEventListener('messages:bulk-delete', (e) => { try { const d = JSON.parse(e.data); onMessagesBulkDeleted(d.ids || [], d.roomId || null); } catch {} });
+    es.addEventListener('messages:bulk-delete', (e) => { try { const d = JSON.parse(e.data); onMessagesBulkDeleted(d.ids || [], d.roomId || null, d); } catch {} });
     es.addEventListener('typing', (e) => { try { onTyping(JSON.parse(e.data)); } catch {} });
     es.addEventListener('bottle:update', () => { loadMineBottles(true).catch(() => {}); if (state.view === 'bottles') loadPlaza(true).catch(() => {}); });
     es.addEventListener('friends:update', () => { loadFriends(false).catch(() => {}); loadConversations(true).catch(() => {}); });
@@ -873,22 +1018,94 @@
       });
     }
   }
+  const idle = (fn, ms = 0) => {
+    const run = () => { try { fn(); } catch {} };
+    if (ms > 0) setTimeout(run, ms);
+    else if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 400 });
+    else setTimeout(run, 30);
+  };
   async function resync() {
+    if (resyncBusy) { resyncAgain = true; return; }
+    resyncBusy = true;
     try {
       const d = await api('/api/bootstrap');
+      const prev = {
+        me: state.me, settings: state.settings, rooms: state.rooms, online: state.online,
+        sigMe: JSON.stringify([state.me, state.settings, state.online]),
+        sigRooms: JSON.stringify(state.rooms),
+        sigOnline: JSON.stringify((state.online || []).map((u) => [u.id, u.avatar, u.frame, u.nickname])),
+      };
       state.me = d.user; state.settings = d.settings || state.settings; state.rooms = d.rooms || []; state.online = d.online || [];
       state.avatars = Object.assign({}, state.avatars || {}, d.avatars || {});
       (state.online || []).forEach((u) => { if (u && u.id) { if (u.avatar) state.avatars[u.id] = u.avatar; if (u.frame) state.frames[u.id] = u.frame; } });
-      applyDressFromUser();
-      renderMe(); applySettings(); renderRooms(); renderMembers(); repaintAvatars();
-      if (state.currentRoomId) { const msgs = await api('/api/rooms/' + encodeURIComponent(state.currentRoomId) + '/messages?limit=40'); if (state.view === 'chat') { state.messages = msgs.messages || []; state.hasMoreOlder = !!msgs.hasMore; state.nextBefore = Number(msgs.nextBefore) || 0; renderMessages(); renderPinnedBanner(); } }
-      loadFriends(true).catch(() => {}); loadMineBottles(true).catch(() => {}); loadConversations(true).catch(() => {}); loadNotifications(true); loadFavorites(true).catch(() => {}); checkPendingGameInvites();
+      const sigMe2 = JSON.stringify([state.me, state.settings, state.online]);
+      const sigRooms2 = JSON.stringify(state.rooms);
+      const sigOnline2 = JSON.stringify((state.online || []).map((u) => [u.id, u.avatar, u.frame, u.nickname]));
+      // 后台不画 DOM；切回前台后由 onAppVisible 再安排一次刷新
+      if (!document.hidden && sigMe2 !== prev.sigMe) {
+        applyDressFromUser();
+        // 等一帧再改 DOM，避免多个同步渲染挤在同一帧
+        await new Promise((r) => requestAnimationFrame(r));
+        if (!document.hidden) { renderMe(); applySettings(); }
+      }
+      if (!document.hidden && sigOnline2 !== prev.sigOnline) {
+        await new Promise((r) => requestAnimationFrame(r));
+        if (!document.hidden) { renderMembers(); repaintAvatars(); }
+      }
+      if (!document.hidden && sigRooms2 !== prev.sigRooms) {
+        await new Promise((r) => requestAnimationFrame(r));
+        if (!document.hidden) renderRooms();
+      }
+      if (state.currentRoomId) {
+        const roomId = state.currentRoomId;
+        const msgs = await api('/api/rooms/' + encodeURIComponent(roomId) + '/messages?limit=40');
+        if (roomId === state.currentRoomId) {
+          const list = msgs.messages || [];
+          const prevById = new Map(state.messages.map((m) => [m.id, m]));
+          const oldIds = state.messages.map((m) => m.id).join(',');
+          const map = new Map();
+          for (const m of state.messages) map.set(m.id, m);
+          for (const m of list) map.set(m.id, Object.assign({}, m, { _local: false }));
+          const merged = Array.from(map.values()).sort(compareMsg);
+          const mergedIds = merged.map((m) => m.id).join(',');
+          let contentChanged = oldIds !== mergedIds;
+          if (!contentChanged) {
+            for (const m of list) {
+              const p = prevById.get(m.id);
+              if (!p || p.text !== m.text || !!p.recalled !== !!m.recalled || JSON.stringify(p.reactions || {}) !== JSON.stringify(m.reactions || {})) { contentChanged = true; break; }
+            }
+          }
+          state.messages = merged;
+          state.serverHasMore = !!msgs.hasMore;
+          // 注意：nextBefore 只由服务端分页推进，绝不用“最新 40 条”的游标覆盖，否则会跳过中间还没加载的服务端消息
+          if (!state.nextBefore && msgs.nextBefore) state.nextBefore = Number(msgs.nextBefore) || 0;
+          state.hasMoreOlder = computeHasMoreOlder();
+          archiveMany(list);
+          if (state.view === 'chat') renderLoadMoreBar();
+          if (contentChanged && state.view === 'chat' && !document.hidden) {
+            await new Promise((r) => requestAnimationFrame(r));
+            if (!document.hidden && roomId === state.currentRoomId) {
+              renderMessages({ keepScroll: !state.nearBottom });
+              renderPinnedBanner();
+            }
+          }
+        }
+      }
+      // 这些不是当前聊天首屏，切回前台后错开时间慢慢补齐，不跟首帧抢主线程
+      idle(() => loadFriends(true).catch(() => {}), 80);
+      idle(() => loadMineBottles(true).catch(() => {}), 160);
+      idle(() => loadConversations(true).catch(() => {}), 240);
+      idle(() => { loadNotifications(true); loadFavorites(true).catch(() => {}); checkPendingGameInvites(); }, 320);
     } catch {}
+    finally {
+      resyncBusy = false;
+      if (resyncAgain) { resyncAgain = false; scheduleResync(160); }
+    }
   }
 
   /* ================= 主题 / 头像框 / 气泡装扮 ================= */
   function applyBubble(name) {
-    const b = ['classic', 'cloud', 'note', 'ocean', 'star'].includes(name) ? name : 'classic';
+    const b = ['classic', 'cloud', 'note', 'ocean', 'star', 'glass'].includes(name) ? name : 'classic';
     document.documentElement.dataset.bubble = b;
     store.set(BUBBLE_KEY, b);
   }
@@ -990,13 +1207,17 @@
 
   function openProfile() {
     if (!state.me) return;
+    // 关键修复：每次打开“我的”都把弹窗滚回顶部，避免上次停在底部的“退出登录”正好落在“我的”按钮位置，被同一次点击误触
+    const profileCard = $('#modalProfile .modal-card');
+    if (profileCard) profileCard.scrollTop = 0;
     $('#inputName').value = state.me.nickname || '';
     $('#nameErr').hidden = true; $('#pwdErr').hidden = true;
     $('#inputOldPwd').value = ''; $('#inputNewPwd').value = '';
     const pv = $('#profileAvatarPreview'); if (pv) paintAvatar(pv, state.me.nickname || state.me.username, state.me.id);
     const rb = $('#btnResetAvatar'); if (rb) rb.hidden = !state.me.avatar;
-    openModal($('#modalProfile'), '#inputName');
-    renderLocalStats();
+    // 不自动聚焦输入框：手机端点“我的”只打开页面，不召唤键盘
+    openModal($('#modalProfile'));
+    requestAnimationFrame(() => { try { renderLocalStats(); } catch {} });
   }
   async function compressAvatarFile(file) {
     if (!file || !(file.type || '').startsWith('image/')) throw new Error('请选择一张图片');
@@ -1055,7 +1276,8 @@
     }
     return 0;
   }
-  async function checkUpdate(silent) {
+  async function checkUpdate(silent, opts) {
+    opts = opts || {};
     let info;
     try {
       const res = await fetch(apiUrl('/update.json?t=' + Date.now()), { cache: 'no-store', credentials: IS_WEB ? 'same-origin' : 'omit' });
@@ -1067,13 +1289,19 @@
     }
     if (!info || !info.version) { if (!silent) toast('更新信息暂时不可用，请稍后再试', 'warn'); return; }
     state.updateInfo = info;
+    // 复用启动时已有的更新请求下发活动开关；关闭活动不需要新接口或重启服务
+    try { window.dispatchEvent(new CustomEvent('xy:update-info', { detail: info })); } catch {}
     if (compareVer(info.version, APP_VERSION) <= 0) { if (!silent) toast('已经是最新版本 v' + APP_VERSION, 'ok'); return; }
+    // 进入软件时自动提醒：同一次启动只弹一次，避免重复打扰
+    if (opts.auto && state.autoPromptedVersion === info.version) return;
+    if (opts.auto) state.autoPromptedVersion = info.version;
     const notes = String(info.notes || '修复问题并带来新体验').replace(/\\n/g, '\n');
     const ok = await askConfirm({
       title: '发现新版本 v' + String(info.version),
-      desc: notes + (info.sizeText ? '\n安装包大小：' + info.sizeText : '') + '\n点击“立即下载”会打开系统浏览器下载 APK，下载完成后点击安装即可。',
-      okText: '立即下载',
+      desc: notes + (info.sizeText ? '\n安装包大小：' + info.sizeText : '') + '\n点击“立即更新”会打开系统浏览器下载 APK，下载完成后点击安装即可。',
+      okText: '立即更新',
       cancelText: '稍后再说',
+      danger: false,
     });
     if (!ok || !info.apkUrl) return;
     try { window.open(info.apkUrl, '_blank'); } catch { location.href = info.apkUrl; }
@@ -1148,6 +1376,8 @@
     finally { btn.disabled = false; }
   });
   $('#btnLogout').addEventListener('click', async () => {
+    const okOut = await askConfirm({ title: '退出登录？', desc: '退出后需要重新输入账号和密码登录。', okText: '退出登录', cancelText: '再想想', danger: true });
+    if (!okOut) return;
     closeModal($('#modalProfile'));
     try { await api('/api/auth/logout', { method: 'POST', noAuthRedirect: true }); } catch {}
     state.token = ''; store.del('lh_token');
@@ -1167,7 +1397,18 @@
 
   /* ================= 房间与视图 ================= */
   const roomList = $('#roomList');
+  let roomRenderSignature = '', mobileRoomRenderSignature = '', lastMobileActiveRoom = '';
+  function roomListSignature() {
+    return JSON.stringify([
+      state.view, state.currentRoomId, state.unread,
+      state.rooms.map((r) => [r.id, r.name, r.last && r.last.ts || 0]),
+    ]);
+  }
   function renderRooms() {
+    // 房间、未读和当前页都没变化时不重建 DOM，避免切视图/后台恢复时整列重绘
+    const signature = roomListSignature();
+    if (signature === roomRenderSignature) return;
+    roomRenderSignature = signature;
     const frag = document.createDocumentFragment();
     state.rooms.forEach((r) => {
       const b = el('button', 'room-btn');
@@ -1188,11 +1429,17 @@
     });
     roomList.replaceChildren(frag);
     $('#roomCount').textContent = String(state.rooms.length);
-    renderMobileRooms();
+    renderMobileRooms(signature);
   }
-  function renderMobileRooms() {
+  function renderMobileRooms(signature) {
     const box = $('#mobileRooms');
     if (!box) return;
+    const sig = signature || roomListSignature();
+    if (sig === mobileRoomRenderSignature) return;
+    mobileRoomRenderSignature = sig;
+    const activeRoom = state.view === 'chat' ? state.currentRoomId : '';
+    const shouldCenterActive = !!activeRoom && activeRoom !== lastMobileActiveRoom;
+    lastMobileActiveRoom = activeRoom;
     const frag = document.createDocumentFragment();
     state.rooms.forEach((r) => {
       const b = el('button', 'mroom-chip' + (state.view === 'chat' && state.currentRoomId === r.id ? ' is-active' : ''));
@@ -1208,7 +1455,7 @@
     frag.appendChild(add);
     box.replaceChildren(frag);
     const active = box.querySelector('.is-active');
-    if (active && box.scrollWidth > box.clientWidth) {
+    if (shouldCenterActive && active && box.scrollWidth > box.clientWidth) {
       try { box.scrollTo({ left: Math.max(0, active.offsetLeft - 20), behavior: 'smooth' }); } catch {}
     }
   }
@@ -1373,7 +1620,8 @@
   const mobileTabsEl = $('#mobileTabs');
   let suppressMobileTabClick = false;
   function activateMobileTab(key) {
-    if (key === 'me') { openProfile(); return; }
+    // 延后 40ms 再打开“我的”，让当前这次点击先结束，避免点击穿透到弹窗里的“退出登录”
+    if (key === 'me') { setTimeout(() => { if (state.me) openProfile(); }, 40); return; }
     if (key === 'chat') {
       if (state.view !== 'chat') {
         if (!state.currentRoomId && state.rooms[0]) selectRoom(state.rooms[0].id);
@@ -1416,8 +1664,8 @@
     state.unread[id] = 0;
     state.replyTo = null; renderReplyBar();
     state.pendingNew = 0; $('#btnJumpNew').hidden = true;
-    state.messages = []; state.msgEls.clear(); $('#msgList').replaceChildren();
-    state.hasMoreOlder = false; state.nextBefore = 0; state.loadingOlder = false;
+    state.messages = []; state.localRoomMsgs = []; state.roomLoadedLocal = ''; state.msgEls.clear(); $('#msgList').replaceChildren();
+    state.hasMoreOlder = false; state.serverHasMore = false; state.nextBefore = 0; state.loadingOlder = false;
     setView('chat');
     api('/api/rooms/' + encodeURIComponent(id) + '/focus', { method: 'POST', body: {} }).then(() => { try { window.dispatchEvent(new CustomEvent('xy:room', { detail: { roomId: id } })); } catch {} }).catch(() => {});
     const req = ++state.roomReq;
@@ -1425,14 +1673,16 @@
       const d = await api('/api/rooms/' + encodeURIComponent(id) + '/messages?limit=40');
       if (req !== state.roomReq) return;
       const serverMsgs = d.messages || [];
-      state.hasMoreOlder = !!d.hasMore;
+      state.serverHasMore = !!d.hasMore;
       state.nextBefore = Number(d.nextBefore) || (serverMsgs.length ? (Number(serverMsgs[0].seq) || 0) : 0);
       state.olderReq = req;
       let localMsgs = [];
       try { localMsgs = await archiveGetRoom(id); } catch {}
       if (req !== state.roomReq) return;
+      state.localRoomMsgs = localMsgs; state.roomLoadedLocal = id;
       const merged = mergeServerAndLocal(serverMsgs, localMsgs);
       state.messages = merged.slice(-300);
+      state.hasMoreOlder = computeHasMoreOlder();
       try { await preloadMediaUrls(state.messages); } catch {}
       if (req !== state.roomReq) return;
       renderMessages();
@@ -1441,7 +1691,24 @@
       loadRoomDraft(id);
       archiveMany(serverMsgs);
       updateRetentionNote(localMsgs.length, merged.length);
-    } catch (err) { toast(err.message || '加载消息失败', 'warn'); }
+    } catch (err) {
+      // 断网时先用本机归档撑住，不让聊天页变空白
+      let localMsgs = [];
+      try { localMsgs = await archiveGetRoom(id); } catch {}
+      if (req === state.roomReq && localMsgs.length) {
+        state.localRoomMsgs = localMsgs;
+        state.serverHasMore = false;
+        state.nextBefore = 0;
+        state.messages = localMsgs.slice(-300);
+        state.hasMoreOlder = computeHasMoreOlder();
+        try { await preloadMediaUrls(state.messages); } catch {}
+        if (req !== state.roomReq) return;
+        renderMessages(); renderPinnedBanner(); updateRetentionNote(localMsgs.length, state.messages.length);
+        toast('网络不太稳，先显示本机缓存的消息', 'warn');
+        return;
+      }
+      toast(err.message || '加载消息失败', 'warn');
+    }
   }
 
   /* ================= 消息渲染 ================= */
@@ -1458,10 +1725,15 @@
       state.nearBottom = true; state.pendingNew = 0; $('#btnJumpNew').hidden = true;
     });
   }
+  let scrollCheckRaf = 0;
   messagesEl.addEventListener('scroll', () => {
-    state.nearBottom = nearBottom();
-    if (state.nearBottom && !$('#btnJumpNew').hidden) { state.pendingNew = 0; $('#btnJumpNew').hidden = true; }
-    if (messagesEl.scrollTop < 60 && state.hasMoreOlder && !state.loadingOlder) loadOlderMessages();
+    if (scrollCheckRaf) return;
+    scrollCheckRaf = requestAnimationFrame(() => {
+      scrollCheckRaf = 0;
+      state.nearBottom = nearBottom();
+      if (state.nearBottom && !$('#btnJumpNew').hidden) { state.pendingNew = 0; $('#btnJumpNew').hidden = true; }
+      if (messagesEl.scrollTop < 60 && state.hasMoreOlder && !state.loadingOlder) loadOlderMessages();
+    });
   }, { passive: true });
 
   function makeDaySep(ts) {
@@ -1539,7 +1811,7 @@
       if (cap) { const cp = el('div', 'photo-cap'); cp.appendChild(el('span', '', cap)); cp.appendChild(el('em', '', imgs.length > 1 ? ('共 ' + imgs.length + ' 张 · 点击看大图') : '点击看大图')); bubble.appendChild(cp); }
     } else if (kind === 'video') {
       const frame = el('button', 'video-frame'); frame.type = 'button';
-      const v = el('video'); v.muted = true; v.playsInline = true; v.preload = 'metadata';
+      const v = el('video'); v.muted = true; v.playsInline = true; v.preload = 'none';
       v.src = mediaSrc(m.media);
       v.addEventListener('error', () => { frame.classList.add('is-missing'); frame.textContent = '视频已过期或未缓存'; }, { once: true });
       frame.appendChild(v);
@@ -1560,6 +1832,10 @@
       const acts = el('div', 'msg-acts');
       const rb = el('button', 'msg-act', '回复'); rb.type = 'button'; rb.dataset.act = 'reply';
       acts.appendChild(rb);
+      if (!m._pending && !m._failed) {
+        const rmb = el('button', 'msg-act', '提醒'); rmb.type = 'button'; rmb.dataset.act = 'remind';
+        acts.appendChild(rmb);
+      }
       if (!m._pending) {
         const favOn = state.favoriteIds.has(m.id);
         const fb = el('button', 'msg-act' + (favOn ? ' is-on' : ''), favOn ? '已收藏' : '收藏');
@@ -1578,11 +1854,12 @@
         const rcb = el('button', 'msg-act', '撤回'); rcb.type = 'button'; rcb.dataset.act = 'recall';
         acts.appendChild(rcb);
       }
-      if ((self || (state.me && state.me.role === 'admin')) && !m._pending && !m._failed) {
+      const roomNow = state.rooms.find((r) => r.id === m.roomId);
+      const roomPower = !!(state.me && roomNow && (state.me.role === 'admin' || roomNow.createdBy === state.me.id || (Array.isArray(roomNow.admins) && roomNow.admins.some((x) => x && (x.id === state.me.id || x === state.me.id)))));
+      if ((self || roomPower) && !m._pending && !m._failed) {
         const db = el('button', 'msg-act', '删除'); db.type = 'button'; db.dataset.act = 'delete';
         acts.appendChild(db);
       }
-      const roomNow = state.rooms.find((r) => r.id === m.roomId);
       if (!m._pending && !m._failed && state.me && (state.me.role === 'admin' || (roomNow && roomNow.createdBy === state.me.id))) {
         const pinned = !!(roomNow && roomNow.pinned && roomNow.pinned.id === m.id);
         const pb = el('button', 'msg-act' + (pinned ? ' is-on' : ''), pinned ? '取消置顶' : '置顶'); pb.type = 'button'; pb.dataset.act = 'pin';
@@ -1643,7 +1920,7 @@
       const node = buildMessage(current);
       old.replaceWith(node); state.msgEls.set(m.id, node);
     }
-    archiveDeleteMessage(m.id).catch(() => {});
+    archiveMarkRecalled(m.id).catch(() => {});
   }
   function applyFavoritesList(list) {
     state.favorites = Array.isArray(list) ? list : [];
@@ -1704,17 +1981,31 @@
     node.addEventListener('animationend', () => node.classList.remove('is-new'), { once: true });
     msgList.appendChild(node);
     state.msgEls.set(m.id, node);
-    // 限制 DOM 数量，避免长会话卡顿
-    while (state.messages.length > 300) {
-      const old = state.messages.shift();
-      const oldNode = state.msgEls.get(old.id);
-      if (oldNode) { oldNode.remove(); state.msgEls.delete(old.id); }
+    // 只在用户正停在底部看新消息时收缩顶部 DOM；被收起的消息仍在本机，hasMoreOlder 保持可向上翻回
+    if (state.nearBottom && !state.loadingOlder && state.messages.length > 600) {
+      while (state.messages.length > 500) {
+        const old = state.messages.shift();
+        const oldNode = state.msgEls.get(old.id);
+        if (oldNode) { oldNode.remove(); state.msgEls.delete(old.id); }
+      }
+      state.hasMoreOlder = computeHasMoreOlder();
+      renderLoadMoreBar();
     }
   }
   function renderMessages(opts = {}) {
     const keep = opts && opts.keepScroll;
-    const prevHeight = keep ? messagesEl.scrollHeight : 0;
-    const prevTop = keep ? messagesEl.scrollTop : 0;
+    if (keep && scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = 0; }
+    let anchorId = null, anchorOffset = 0, prevTop = 0;
+    if (keep) {
+      prevTop = messagesEl.scrollTop;
+      const boxTop = messagesEl.getBoundingClientRect().top;
+      for (const m of state.messages) {
+        const node = state.msgEls.get(m.id);
+        if (!node || !node.isConnected) continue;
+        const r = node.getBoundingClientRect();
+        if (r.bottom > boxTop) { anchorId = m.id; anchorOffset = r.top - boxTop; break; }
+      }
+    }
     const frag = document.createDocumentFragment();
     state.msgEls.clear();
     let prevTs = 0;
@@ -1726,39 +2017,73 @@
       prevTs = m.ts;
     }
     msgList.replaceChildren(frag);
+    scheduleDomImageArchive();
     $('#emptyState').hidden = state.messages.length > 0;
     renderLoadMoreBar();
     if (keep) {
-      const delta = messagesEl.scrollHeight - prevHeight;
-      messagesEl.scrollTop = Math.max(0, prevTop + delta);
+      const anchorNode = anchorId ? state.msgEls.get(anchorId) : null;
+      if (anchorNode && anchorNode.isConnected) {
+        const boxTop = messagesEl.getBoundingClientRect().top;
+        const nextOffset = anchorNode.getBoundingClientRect().top - boxTop;
+        messagesEl.scrollTop = Math.max(0, prevTop + (nextOffset - anchorOffset));
+      } else messagesEl.scrollTop = prevTop;
+      state.nearBottom = nearBottom();
     } else scrollToBottom(true);
   }
   function renderLoadMoreBar() {
     const bar = $('#loadMoreBar'); if (!bar) return;
     bar.hidden = !state.hasMoreOlder;
     bar.disabled = !!state.loadingOlder;
-    bar.textContent = state.loadingOlder ? '正在加载更早的消息…' : '上拉加载更早的消息';
+    if (state.loadingOlder) bar.textContent = '正在加载更早的消息…';
+    else {
+      const first = state.messages[0];
+      const localCount = first ? localMsgsBefore(first).length : 0;
+      bar.textContent = localCount > 0 ? ('加载更早的本机记录（还有 ' + localCount + ' 条）') : '加载云端更早的消息';
+    }
   }
   async function loadOlderMessages() {
-    if (!state.currentRoomId || state.loadingOlder || !state.hasMoreOlder || !state.nextBefore) return;
-    const roomId = state.currentRoomId, req = state.roomReq, before = state.nextBefore;
+    if (!state.currentRoomId || state.loadingOlder || !state.hasMoreOlder) return;
+    const roomId = state.currentRoomId, req = state.roomReq;
     state.loadingOlder = true; renderLoadMoreBar();
     try {
-      const d = await api('/api/rooms/' + encodeURIComponent(roomId) + '/messages?limit=40&before=' + encodeURIComponent(before));
-      if (req !== state.roomReq || roomId !== state.currentRoomId) return;
-      const older = (d.messages || []).filter((m) => m && m.id);
-      const seen = new Set(state.messages.map((m) => m.id));
-      const fresh = older.filter((m) => !seen.has(m.id));
-      if (fresh.length) {
-        state.messages = [...fresh, ...state.messages].sort((a, b) => (a.ts - b.ts) || ((a.seq || 0) - (b.seq || 0)));
-        if (state.messages.length > 300) state.messages = state.messages.slice(-300);
-        renderMessages({ keepScroll: true });
-        archiveMany(fresh);
+      if (!Array.isArray(state.localRoomMsgs) || (state.localRoomMsgs.length === 0 && state.roomLoadedLocal !== roomId)) {
+        try { state.localRoomMsgs = await archiveGetRoom(roomId); } catch { state.localRoomMsgs = []; }
+        state.roomLoadedLocal = roomId;
+        if (req !== state.roomReq || roomId !== state.currentRoomId) return;
       }
-      state.hasMoreOlder = !!d.hasMore && older.length > 0;
-      state.nextBefore = Number(d.nextBefore) || (older.length ? (Number(older[0].seq) || 0) : 0);
-    } catch (err) { toast(err.message || '加载更早消息失败', 'warn'); }
-    finally { state.loadingOlder = false; renderLoadMoreBar(); }
+      const first = state.messages[0] || null;
+      const localBefore = first ? localMsgsBefore(first) : (state.localRoomMsgs || []).slice();
+      const seen = new Set(state.messages.map((m) => m.id));
+      let batch = localBefore.length ? localBefore.slice(-80).filter((m) => !seen.has(m.id)) : [];
+      if (!batch.length && state.serverHasMore && state.nextBefore) {
+        const d = await api('/api/rooms/' + encodeURIComponent(roomId) + '/messages?limit=40&before=' + encodeURIComponent(state.nextBefore));
+        if (req !== state.roomReq || roomId !== state.currentRoomId) return;
+        const older = (d.messages || []).filter((m) => m && m.id);
+        batch = older.filter((m) => !seen.has(m.id));
+        state.serverHasMore = !!d.hasMore && older.length > 0;
+        state.nextBefore = Number(d.nextBefore) || (older.length ? (Number(older[0].seq) || 0) : state.nextBefore);
+        if (older.length) {
+          archiveMany(older);
+          const mergedLocal = new Map((state.localRoomMsgs || []).map((m) => [m.id, m]));
+          for (const m of older) mergedLocal.set(m.id, m);
+          state.localRoomMsgs = Array.from(mergedLocal.values()).sort(compareMsg);
+        }
+      }
+      if (batch.length) {
+        state.messages = [...batch, ...state.messages].sort(compareMsg);
+        try { await preloadMediaUrls(state.messages); } catch {}
+        if (req !== state.roomReq || roomId !== state.currentRoomId) return;
+        renderMessages({ keepScroll: true });
+      }
+      state.hasMoreOlder = computeHasMoreOlder();
+      if (!batch.length && !state.serverHasMore) {
+        // 兜底防止脏数据导致永远显示“还有更早”却再也翻不出内容
+        state.hasMoreOlder = false;
+      }
+    } catch (err) {
+      toast(err.message || '加载更早消息失败', 'warn');
+      state.hasMoreOlder = computeHasMoreOlder();
+    } finally { state.loadingOlder = false; renderLoadMoreBar(); }
   }
   const loadMoreBarEl = $('#loadMoreBar'); if (loadMoreBarEl) loadMoreBarEl.addEventListener('click', loadOlderMessages);
   function renderPinnedBanner() {
@@ -1821,22 +2146,32 @@
     const node = state.msgEls.get(id);
     if (node) { node.remove(); state.msgEls.delete(id); }
     state.messages = state.messages.filter((m) => m.id !== id);
+    state.hasMoreOlder = computeHasMoreOlder();
+    renderLoadMoreBar();
     if (state.view === 'chat' && roomId === state.currentRoomId) $('#emptyState').hidden = state.messages.length > 0;
     archiveDeleteMessage(id).catch(() => {});
   }
-  function onMessagesBulkDeleted(ids, roomId) {
+  function onMessagesBulkDeleted(ids, roomId, opts = {}) {
     if (!Array.isArray(ids) || !ids.length) return;
-    if (roomId && state.currentRoomId && roomId !== state.currentRoomId) return;
-    const drop = new Set(ids);
-    for (const id of ids) {
-      const node = state.msgEls.get(id);
-      if (node) { node.remove(); state.msgEls.delete(id); }
+    // messages:bulk-delete 只来自云端 48 小时到期或后台按天清理：本机归档和当前屏幕上的本地记录都保留。
+    // 单条违规删除与撤回分别走 message:delete / message:recall，仍会同步清理本机记录。
+    if (!roomId || roomId === state.currentRoomId) {
+      state.hasMoreOlder = computeHasMoreOlder();
+      renderLoadMoreBar();
     }
-    state.messages = state.messages.filter((m) => !drop.has(m.id));
-    if (state.view === 'chat') $('#emptyState').hidden = state.messages.length > 0;
-    renderRooms();
   }
   msgList.addEventListener('click', async (e) => {
+    // 手机端：点一下气泡才展开这条消息的操作按钮，平时收起省屏幕
+    const bubbleHit = e.target.closest('.bubble, .msg-media');
+    if (bubbleHit && !e.target.closest('button, a') && window.matchMedia && window.matchMedia('(max-width: 860px)').matches) {
+      const row = bubbleHit.closest('.msg');
+      if (row) {
+        const willOpen = !row.classList.contains('is-actions-open');
+        $$('.msg.is-actions-open').forEach((x) => x.classList.remove('is-actions-open'));
+        row.classList.toggle('is-actions-open', willOpen);
+        return;
+      }
+    }
     const avatarHit = e.target.closest('.avatar[data-avatar-user]');
     if (avatarHit) { openUserProfile(avatarHit.dataset.avatarUser, avatarHit.dataset.avatarName || ''); return; }
     const reactHit = e.target.closest('.react-chip, .react-pick-item');
@@ -1880,6 +2215,7 @@
     }
     if (m._failed) return;
     if (btn.dataset.act === 'reply') { setReply(m); return; }
+    if (btn.dataset.act === 'remind') { if (typeof window.xyV35Remind === 'function') window.xyV35Remind(m); else toast('提醒功能加载中，请稍后再试', 'warn'); return; }
     if (btn.dataset.act === 'favorite') { await toggleFavoriteMessage(m); return; }
     if (btn.dataset.act === 'recall') {
       const ok = await askConfirm({
@@ -1952,10 +2288,16 @@
 
   /* ================= 发送 ================= */
   const inputEl = $('#input'), btnSend = $('#btnSend');
+  let autoGrowRaf = 0;
   function autoGrow() {
-    inputEl.style.height = 'auto';
-    inputEl.style.height = Math.min(120, Math.max(34, inputEl.scrollHeight)) + 'px';
+    // 发送按钮立即更新；输入框高度一帧只计算一次，快速打字不反复触发布局
     btnSend.disabled = !inputEl.value.trim() || state.sending;
+    if (autoGrowRaf) return;
+    autoGrowRaf = requestAnimationFrame(() => {
+      autoGrowRaf = 0;
+      inputEl.style.height = 'auto';
+      inputEl.style.height = Math.min(120, Math.max(34, inputEl.scrollHeight)) + 'px';
+    });
   }
   function closeMentionPop() {
     const pop = $('#mentionPop'); if (pop) pop.hidden = true;
@@ -3528,7 +3870,7 @@
         try { if (offset > 0 && offset < (ad || 1e9)) audioEl.currentTime = offset; } catch {}
         playing = true; lastSec = -1; lastLyric = -1; lastPlayingUi = null;
         if (timer) clearInterval(timer);
-        timer = setInterval(tick, 180);
+        timer = setInterval(tick, MOBILE_LITE ? 350 : 180);
         try {
           const p = audioEl.play();
           if (p && p.catch) p.catch((err) => {
@@ -3559,7 +3901,7 @@
       barIndex = Math.floor(offset / barDur);
       playing = true; lastSec = -1; lastLyric = -1; lastPlayingUi = null;
       if (master) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(volume * 0.42, ctx.currentTime, 0.04); }
-      timer = setInterval(tick, 180);
+      timer = setInterval(tick, MOBILE_LITE ? 350 : 180);
       tick(); updateUI(true);
       setMediaMeta();
     }
@@ -3925,36 +4267,167 @@
     updateUI(); draw();
   })();
 
-  /* ================= v2.5 本机归档（IndexedDB）+ 媒体输入 / 预览 / 语音 ================= */
+  /* ================= 本机归档 v3.6（按账号隔离 IndexedDB + 长期可见 + 纯本地备份导入导出） ================= */
   const ARCHIVE_DB = 'xinyu_archive_v1';
+  const ARCHIVE_DB_VER = 2;
+  const OWNER_TS_MAX = 9007199254740991;
   let archiveDbPromise = null;
-  const mediaUrlCache = new Map();   // server /media/xxx -> blob: objectURL
+  let archiveMigratePromise = null;
+  const mediaUrlCache = new Map();   // server /media/xxx -> blob: objectURL（仅当前登录账号）
   let voiceAudio = null;
   let viewerMediaEl = null;
   let mediaQueue = Promise.resolve();
   let recState = null;
 
+  function currentArchiveOwner() { return state.me && state.me.id ? String(state.me.id) : ''; }
+  function ownerRange(owner) { return IDBKeyRange.bound([owner, 0], [owner, OWNER_TS_MAX]); }
+  function msgStoreKey(owner, id) { return owner + '|' + String(id); }
+  function mediaStoreKey(owner, url) { return owner + '|' + String(url); }
+  function isMediaServerUrl(u) { return typeof u === 'string' && /^\/media\/[A-Za-z0-9._-]+$/.test(u); }
+  function compareMsg(a, b) {
+    return ((Number(a.ts) || 0) - (Number(b.ts) || 0)) || ((Number(a.seq) || 0) - (Number(b.seq) || 0)) || String(a.id).localeCompare(String(b.id));
+  }
+  function localMsgsBefore(first) {
+    if (!first || !Array.isArray(state.localRoomMsgs) || !state.localRoomMsgs.length) return [];
+    let lo = 0, hi = state.localRoomMsgs.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (compareMsg(state.localRoomMsgs[mid], first) < 0) lo = mid + 1; else hi = mid;
+    }
+    return state.localRoomMsgs.slice(0, lo);
+  }
+  function computeHasMoreOlder() {
+    if (state.serverHasMore) return true;
+    if (!Array.isArray(state.localRoomMsgs) || !state.localRoomMsgs.length) return false;
+    const first = state.messages[0];
+    if (!first) return true;
+    return localMsgsBefore(first).length > 0;
+  }
+  function cleanMediaItem(it) {
+    if (!it || typeof it !== 'object' || !isMediaServerUrl(String(it.url || ''))) return null;
+    return {
+      url: String(it.url),
+      mime: String(it.mime || '').slice(0, 80),
+      size: Math.max(0, Number(it.size) || 0),
+      kind: String(it.kind || '').slice(0, 20),
+      width: Math.max(0, Number(it.width) || 0),
+      height: Math.max(0, Number(it.height) || 0),
+      duration: Math.max(0, Number(it.duration) || 0),
+    };
+  }
+  function archiveCleanRecord(m) {
+    const recalled = !!m.recalled;
+    const media = recalled ? null : cleanMediaItem(m.media);
+    let images = [];
+    if (!recalled && Array.isArray(m.images)) images = m.images.map(cleanMediaItem).filter(Boolean).slice(0, 9);
+    if (!recalled && !images.length && media && (m.kind === 'image')) images = [media];
+    return {
+      id: String(m.id || '').slice(0, 100),
+      roomId: String(m.roomId || '').slice(0, 80),
+      seq: Number(m.seq) || 0,
+      userId: m.userId ? String(m.userId).slice(0, 64) : '',
+      name: String(m.name || '').slice(0, 60),
+      text: recalled ? '消息已撤回' : String(m.text || '').slice(0, 20000),
+      ts: Number(m.ts) || 0,
+      replyTo: (!recalled && m.replyTo && typeof m.replyTo === 'object') ? {
+        id: String(m.replyTo.id || '').slice(0, 100),
+        name: String(m.replyTo.name || '').slice(0, 60),
+        text: String(m.replyTo.text || '').slice(0, 300),
+      } : null,
+      kind: recalled ? 'text' : (['text', 'image', 'video', 'audio'].includes(m.kind) ? m.kind : 'text'),
+      media, images,
+      mentions: !recalled && Array.isArray(m.mentions) ? m.mentions.slice(0, 10).map((x) => ({ id: String(x && x.id || '').slice(0, 64), name: String(x && x.name || '').slice(0, 60) })) : [],
+      recalled,
+    };
+  }
+
   function openArchiveDb() {
     if (!('indexedDB' in window)) return Promise.resolve(null);
     if (!archiveDbPromise) {
       archiveDbPromise = new Promise((resolve) => {
-        let req;
-        try { req = indexedDB.open(ARCHIVE_DB, 1); } catch { resolve(null); return; }
+        let req, settled = false;
+        const finish = (db) => {
+          if (settled) { if (db) { try { db.close(); } catch {} } return; }
+          settled = true;
+          if (!db) archiveDbPromise = null;
+          resolve(db);
+        };
+        const timer = setTimeout(() => finish(null), 2500);
+        try { req = indexedDB.open(ARCHIVE_DB, ARCHIVE_DB_VER); } catch { clearTimeout(timer); finish(null); return; }
         req.onupgradeneeded = () => {
           const db = req.result;
-          if (!db.objectStoreNames.contains('messages')) {
-            const st = db.createObjectStore('messages', { keyPath: 'id' });
-            st.createIndex('roomId', 'roomId', { unique: false });
+          if (!db.objectStoreNames.contains('user_messages')) {
+            const st = db.createObjectStore('user_messages', { keyPath: 'key' });
+            st.createIndex('ownerRoom', ['ownerId', 'roomId'], { unique: false });
+            st.createIndex('ownerTs', ['ownerId', 'ts'], { unique: false });
           }
-          if (!db.objectStoreNames.contains('media')) db.createObjectStore('media', { keyPath: 'url' });
+          if (!db.objectStoreNames.contains('user_media')) {
+            const mt = db.createObjectStore('user_media', { keyPath: 'key' });
+            mt.createIndex('ownerId', 'ownerId', { unique: false });
+          }
+          // 旧版未分账号的 messages / media 表暂不在升级回调里删除，由 ensureArchiveReady 在登录后原子迁移
         };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-        req.onblocked = () => resolve(null);
+        req.onsuccess = () => {
+          clearTimeout(timer);
+          const db = req.result;
+          db.onversionchange = () => { try { db.close(); } catch {} };
+          finish(db);
+        };
+        req.onerror = () => { clearTimeout(timer); finish(null); };
+        req.onabort = () => { clearTimeout(timer); finish(null); };
+        req.onblocked = () => { /* 交给 2.5s 超时释放 Promise，下次打开会重试，绝不永久挂起 selectRoom */ };
       });
     }
     return archiveDbPromise;
   }
+
+  async function ensureArchiveReady() {
+    const owner = currentArchiveOwner();
+    if (!owner) return null;
+    const db = await openArchiveDb();
+    if (!db || !db.objectStoreNames.contains('messages')) return db;
+    if (!archiveMigratePromise) {
+      archiveMigratePromise = new Promise((resolve) => {
+        let tx;
+        const stores = ['user_messages', 'user_media'];
+        if (db.objectStoreNames.contains('messages')) stores.push('messages');
+        if (db.objectStoreNames.contains('media')) stores.push('media');
+        try { tx = db.transaction(stores, 'readwrite'); } catch { archiveMigratePromise = null; resolve(db); return; }
+        tx.oncomplete = () => resolve(db);
+        tx.onerror = () => { archiveMigratePromise = null; resolve(db); };
+        tx.onabort = () => { archiveMigratePromise = null; resolve(db); };
+        if (db.objectStoreNames.contains('messages')) {
+          const rq = tx.objectStore('messages').getAll();
+          rq.onsuccess = () => {
+            const rows = rq.result || [];
+            const st = tx.objectStore('user_messages');
+            for (const m of rows) {
+              if (!m || !m.id || !m.roomId || !Number.isFinite(Number(m.ts))) continue;
+              const rec = archiveCleanRecord(m);
+              rec.ownerId = owner; rec.key = msgStoreKey(owner, rec.id);
+              st.put(rec);
+            }
+            tx.objectStore('messages').clear();
+          };
+        }
+        if (db.objectStoreNames.contains('media')) {
+          const rq = tx.objectStore('media').getAll();
+          rq.onsuccess = () => {
+            const rows = rq.result || [];
+            const mt = tx.objectStore('user_media');
+            for (const x of rows) {
+              if (!x || !x.url || !x.blob) continue;
+              mt.put({ key: mediaStoreKey(owner, x.url), ownerId: owner, url: String(x.url), blob: x.blob, size: Number(x.size) || x.blob.size || 0, mime: x.mime || x.blob.type || '', ts: Number(x.ts) || Date.now() });
+            }
+            tx.objectStore('media').clear();
+          };
+        }
+      });
+    }
+    await archiveMigratePromise;
+    return db;
+  }
+
   function idbReq(req) {
     return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
   }
@@ -3969,15 +4442,11 @@
       try { out = fn(tx); } catch (e) { try { tx.abort(); } catch {} rej(e); }
     });
   }
-  function archiveCleanRecord(m) {
-    return {
-      id: m.id, roomId: m.roomId, seq: m.seq || 0, userId: m.userId, name: m.name,
-      text: m.text || '', ts: m.ts, replyTo: m.replyTo || null,
-      kind: m.kind || 'text', media: m.media || null,
-      mentions: Array.isArray(m.mentions) ? m.mentions.slice(0, 10) : [],
-    };
+
+  function clearMediaObjectUrls() {
+    for (const u of mediaUrlCache.values()) { try { URL.revokeObjectURL(u); } catch {} }
+    mediaUrlCache.clear();
   }
-  function isMediaServerUrl(u) { return typeof u === 'string' && u.startsWith('/media/'); }
   function createMediaObjectUrl(url, blob) {
     const old = mediaUrlCache.get(url);
     if (old) { try { URL.revokeObjectURL(old); } catch {} }
@@ -3986,85 +4455,212 @@
     return obj;
   }
   async function mediaStoreBlob(url, blob) {
-    if (!isMediaServerUrl(url) || !blob) return;
+    const owner = currentArchiveOwner();
+    if (!owner || !isMediaServerUrl(url) || !blob) return;
     try {
-      const db = await openArchiveDb(); if (!db) return;
-      await idbTx(db, ['media'], 'readwrite', (tx) => {
-        tx.objectStore('media').put({ url, blob, size: blob.size || 0, mime: blob.type || '', ts: Date.now() });
+      const db = await ensureArchiveReady(); if (!db) return;
+      await idbTx(db, ['user_media'], 'readwrite', (tx) => {
+        tx.objectStore('user_media').put({ key: mediaStoreKey(owner, url), ownerId: owner, url, blob, size: blob.size || 0, mime: blob.type || '', ts: Date.now() });
       });
-      createMediaObjectUrl(url, blob);
+      if (owner === currentArchiveOwner()) createMediaObjectUrl(url, blob);
     } catch {}
   }
   async function getMediaBlob(url) {
-    if (!isMediaServerUrl(url)) return null;
+    const owner = currentArchiveOwner();
+    if (!owner || !isMediaServerUrl(url)) return null;
     try {
-      const db = await openArchiveDb(); if (!db) return null;
-      const row = await idbReq(db.transaction('media', 'readonly').objectStore('media').get(url));
+      const db = await ensureArchiveReady(); if (!db) return null;
+      const row = await idbReq(db.transaction('user_media', 'readonly').objectStore('user_media').get(mediaStoreKey(owner, url)));
       return row && row.blob ? row.blob : null;
     } catch { return null; }
   }
+  async function getMediaBlobsBatch(urls) {
+    const owner = currentArchiveOwner(), out = new Map();
+    const list = Array.from(new Set(urls || [])).filter(isMediaServerUrl).slice(0, 400);
+    if (!owner || !list.length) return out;
+    try {
+      const db = await ensureArchiveReady(); if (!db) return out;
+      await new Promise((resolve) => {
+        let tx;
+        try { tx = db.transaction('user_media', 'readonly'); } catch { resolve(); return; }
+        tx.oncomplete = () => resolve(); tx.onerror = () => resolve(); tx.onabort = () => resolve();
+        const st = tx.objectStore('user_media');
+        for (const u of list) {
+          const rq = st.get(mediaStoreKey(owner, u));
+          rq.onsuccess = () => { if (rq.result && rq.result.blob) out.set(u, rq.result.blob); };
+        }
+      });
+    } catch {}
+    return out;
+  }
   async function ensureMediaCached(url) {
-    if (!isMediaServerUrl(url) || mediaUrlCache.has(url)) return;
-    if (await getMediaBlob(url)) return;
+    const owner = currentArchiveOwner();
+    if (!owner || !isMediaServerUrl(url)) return;
+    if (mediaUrlCache.has(url)) return;
+    const cached = await getMediaBlob(url);
+    if (cached) { if (owner === currentArchiveOwner()) createMediaObjectUrl(url, cached); return; }
     try {
       const res = await fetch(apiUrl(url), { credentials: IS_WEB ? 'same-origin' : 'omit', cache: 'force-cache' });
       if (!res.ok) return;
       const blob = await res.blob();
-      if (blob && blob.size > 0) await mediaStoreBlob(url, blob);
+      if (blob && blob.size > 0 && owner === currentArchiveOwner()) await mediaStoreBlob(url, blob);
     } catch {}
   }
   function queueMediaCache(url) {
     if (!isMediaServerUrl(url)) return;
     mediaQueue = mediaQueue.then(() => ensureMediaCached(url)).catch(() => {});
   }
+  let domImgCacheTimer = 0;
+  function scheduleDomImageArchive() {
+    if (domImgCacheTimer) clearTimeout(domImgCacheTimer);
+    domImgCacheTimer = setTimeout(() => { domImgCacheTimer = 0; queueRenderedDomImages(); }, 400);
+  }
+  function queueRenderedDomImages() {
+    if (!msgList || document.hidden) return;
+    const imgs = msgList.querySelectorAll('img');
+    for (let i = 0; i < imgs.length; i++) {
+      const img = imgs[i];
+      if (!img.complete || !img.naturalWidth) continue;
+      const raw = img.getAttribute('src') || '';
+      if (isMediaServerUrl(raw)) queueMediaCache(raw);
+      else {
+        try { const u = new URL(img.currentSrc || raw, location.href); if (isMediaServerUrl(u.pathname)) queueMediaCache(u.pathname); } catch {}
+      }
+    }
+  }
+  if (msgList && !msgList.dataset.archiveImgBound) {
+    msgList.dataset.archiveImgBound = '1';
+    // 图片元素触发 load 说明浏览器已经下载过该 URL，随后 force-cache 落本机命中 48h 浏览器缓存，不额外打服务器
+    msgList.addEventListener('load', (e) => {
+      if (e.target && e.target.tagName === 'IMG') scheduleDomImageArchive();
+    }, true);
+  }
+
+  function noteLocalMessages(recs) {
+    if (!Array.isArray(state.localRoomMsgs) || !state.currentRoomId) return;
+    let touched = false;
+    const map = new Map(state.localRoomMsgs.map((m) => [m.id, m]));
+    for (const r of recs) {
+      if (r.roomId !== state.currentRoomId) continue;
+      map.set(r.id, Object.assign({}, r, { _local: true }));
+      touched = true;
+    }
+    if (touched) state.localRoomMsgs = Array.from(map.values()).sort(compareMsg);
+  }
   async function archiveMessage(m, opts = {}) {
     if (!m || !m.id || m._pending || String(m.id).startsWith('tmp_')) return;
-    try {
-      const db = await openArchiveDb(); if (!db) return;
+    if (opts && opts.blob && m.media && isMediaServerUrl(m.media.url)) await mediaStoreBlob(m.media.url, opts.blob);
+    return archiveMany([m]);
+  }
+  function archiveMany(list) {
+    const owner = currentArchiveOwner();
+    if (!owner || !Array.isArray(list) || !list.length) return Promise.resolve();
+    const clean = [], mediaToCache = new Set();
+    for (const m of list) {
+      if (!m || !m.id || m._pending || String(m.id).startsWith('tmp_')) continue;
       const rec = archiveCleanRecord(m);
-      await idbTx(db, ['messages'], 'readwrite', (tx) => { tx.objectStore('messages').put(rec); });
-      const url = rec.media && rec.media.url;
-      if (isMediaServerUrl(url)) {
-        if (opts.blob) await mediaStoreBlob(url, opts.blob);
-        else if (rec.kind === 'image' || rec.kind === 'audio') queueMediaCache(url);
+      if (!rec.id || !rec.roomId || !Number.isFinite(rec.ts)) continue;
+      rec.ownerId = owner; rec.key = msgStoreKey(owner, rec.id);
+      clean.push(rec);
+      if (!rec.recalled && (rec.kind === 'image' || rec.kind === 'audio') && rec.media && isMediaServerUrl(rec.media.url)) {
+        mediaToCache.add(rec.media.url); // 只自动缓存首图/语音，与旧版请求量一致，不额外拉取多图和视频
       }
+    }
+    if (!clean.length) return Promise.resolve();
+    noteLocalMessages(clean);
+    for (const u of mediaToCache) queueMediaCache(u);
+    return ensureArchiveReady().then((db) => {
+      if (!db || owner !== currentArchiveOwner()) return;
+      return new Promise((resolve) => {
+        let tx;
+        try { tx = db.transaction('user_messages', 'readwrite'); } catch { resolve(); return; }
+        tx.oncomplete = () => resolve(); tx.onerror = () => resolve(); tx.onabort = () => resolve();
+        const st = tx.objectStore('user_messages');
+        for (const rec of clean) st.put(rec);
+      });
+    }).catch(() => {});
+  }
+  async function archiveDeleteMany(ids) {
+    const owner = currentArchiveOwner();
+    if (!owner || !Array.isArray(ids) || !ids.length) return;
+    const drop = new Set(ids.map(String));
+    state.localRoomMsgs = (state.localRoomMsgs || []).filter((m) => !drop.has(String(m.id)));
+    try {
+      const db = await ensureArchiveReady(); if (!db) return;
+      await idbTx(db, ['user_messages'], 'readwrite', (tx) => {
+        const st = tx.objectStore('user_messages');
+        for (const id of ids) st.delete(msgStoreKey(owner, id));
+      });
     } catch {}
   }
-  function archiveMany(list) { if (Array.isArray(list)) for (const m of list) archiveMessage(m); }
-  async function archiveDeleteMessage(id) {
+  function archiveDeleteMessage(id) { return archiveDeleteMany(id ? [id] : []); }
+  async function archiveMarkRecalled(id) {
+    if (!id) return;
+    const owner = currentArchiveOwner(); if (!owner) return;
+    const applyLocal = (rec) => rec ? Object.assign({}, rec, { recalled: true, text: '消息已撤回', kind: 'text', media: null, images: [], replyTo: null, mentions: [] }) : null;
+    state.localRoomMsgs = (state.localRoomMsgs || []).map((m) => String(m.id) === String(id) ? applyLocal(m) : m);
     try {
-      const db = await openArchiveDb(); if (!db) return;
-      await idbTx(db, ['messages'], 'readwrite', (tx) => { tx.objectStore('messages').delete(id); });
+      const db = await ensureArchiveReady(); if (!db) return;
+      await new Promise((resolve) => {
+        let tx;
+        try { tx = db.transaction('user_messages', 'readwrite'); } catch { resolve(); return; }
+        tx.oncomplete = () => resolve(); tx.onerror = () => resolve(); tx.onabort = () => resolve();
+        const st = tx.objectStore('user_messages'), key = msgStoreKey(owner, id);
+        const rq = st.get(key);
+        rq.onsuccess = () => { if (rq.result) st.put(applyLocal(rq.result)); };
+      });
     } catch {}
   }
   async function archiveGetRoom(roomId) {
+    const owner = currentArchiveOwner();
+    if (!owner || !roomId) return [];
     try {
-      const db = await openArchiveDb(); if (!db) return [];
-      const store = db.transaction('messages', 'readonly').objectStore('messages');
-      let rows;
-      if (store.indexNames.contains('roomId')) rows = await idbReq(store.index('roomId').getAll(roomId));
-      else rows = (await idbReq(store.getAll())).filter((x) => x && x.roomId === roomId);
-      return (rows || []).filter((x) => x && x.id && Number.isFinite(x.ts)).sort((a, b) => (a.ts - b.ts) || ((a.seq || 0) - (b.seq || 0)));
+      const db = await ensureArchiveReady(); if (!db) return [];
+      const rows = await idbReq(db.transaction('user_messages', 'readonly').objectStore('user_messages').index('ownerRoom').getAll(IDBKeyRange.only([owner, String(roomId)])));
+      return (rows || []).filter((x) => x && x.id && Number.isFinite(x.ts)).map((x) => Object.assign({}, x, { _local: true })).sort(compareMsg);
+    } catch { return []; }
+  }
+  async function archiveRecent(limit = 500) {
+    // 只给本机年度报告使用：按当前账号的 ownerTs 复合索引倒序游标最多读 cap 条，不整表 getAll，不返回媒体 Blob，不访问网络
+    const cap = Math.max(1, Math.min(500, Number(limit) || 500));
+    const owner = currentArchiveOwner();
+    if (!owner) return [];
+    try {
+      const db = await ensureArchiveReady(); if (!db) return [];
+      return await new Promise((resolve) => {
+        const out = [];
+        let tx;
+        try { tx = db.transaction('user_messages', 'readonly'); } catch { resolve([]); return; }
+        tx.oncomplete = () => resolve(out.reverse());
+        tx.onerror = () => resolve(out.reverse());
+        tx.onabort = () => resolve(out.reverse());
+        const cur = tx.objectStore('user_messages').index('ownerTs').openCursor(ownerRange(owner), 'prev');
+        cur.onsuccess = () => {
+          const c = cur.result;
+          if (!c || out.length >= cap) return;
+          const m = c.value;
+          if (m && m.id && Number.isFinite(m.ts)) out.push({ id: m.id, roomId: m.roomId, ts: m.ts, name: m.name || '', text: m.text || '', kind: m.kind || 'text' });
+          c.continue();
+        };
+      });
     } catch { return []; }
   }
   function mergeServerAndLocal(serverMsgs, localMsgs) {
     const map = new Map();
-    for (const m of localMsgs || []) if (m && m.id) map.set(m.id, { ...m, _local: true });
-    for (const m of serverMsgs || []) if (m && m.id) map.set(m.id, { ...m, _local: false });
-    return Array.from(map.values()).sort((a, b) => (a.ts - b.ts) || ((a.seq || 0) - (b.seq || 0)) || String(a.id).localeCompare(String(b.id)));
+    for (const m of localMsgs || []) if (m && m.id) map.set(m.id, Object.assign({}, m, { _local: true }));
+    for (const m of serverMsgs || []) if (m && m.id) map.set(m.id, Object.assign({}, m, { _local: false }));
+    return Array.from(map.values()).sort(compareMsg);
   }
   async function preloadMediaUrls(msgs) {
-    const seen = new Set();
+    const need = [];
     for (const m of msgs || []) {
-      const u = m && m.media && m.media.url;
-      if (!isMediaServerUrl(u) || seen.has(u) || mediaUrlCache.has(u)) continue;
-      seen.add(u);
+      if (!m || m.recalled) continue;
+      if (m.media && isMediaServerUrl(m.media.url) && !mediaUrlCache.has(m.media.url)) need.push(m.media.url);
+      if (Array.isArray(m.images)) for (const it of m.images) if (it && isMediaServerUrl(it.url) && !mediaUrlCache.has(it.url)) need.push(it.url);
     }
-    // 并行读取本机媒体缓存，避免媒体多的房间逐张等待拖慢首屏
-    await Promise.all([...seen].map(async (u) => {
-      const blob = await getMediaBlob(u);
-      if (blob) createMediaObjectUrl(u, blob);
-    }));
+    if (!need.length) return;
+    const map = await getMediaBlobsBatch(need);
+    for (const [u, blob] of map.entries()) createMediaObjectUrl(u, blob);
   }
   function mediaSrc(media) {
     if (!media || !media.url) return '';
@@ -4078,15 +4674,22 @@
     if (mediaUrlCache.has(url)) return mediaUrlCache.get(url);
     const blob = await getMediaBlob(url);
     if (blob) return createMediaObjectUrl(url, blob);
-    if (cacheVideo) queueMediaCache(url);
+    if (cacheVideo || m.kind === 'image' || m.kind === 'audio') queueMediaCache(url);
     return apiUrl(url);
+  }
+  function resetArchiveSessionView() {
+    state.localRoomMsgs = []; state.roomLoadedLocal = '';
+    state.serverHasMore = false; state.hasMoreOlder = false; state.nextBefore = 0;
+    state.messages = []; state.msgEls.clear(); state.roomReq++;
+    state.currentRoomId = '';
+    clearMediaObjectUrls();
   }
   function updateRetentionNote(localCount) {
     const elNote = $('#retentionNote'); if (!elNote) return;
     const span = elNote.querySelector('span') || elNote;
     span.textContent = localCount > 0
-      ? ('云端保留 48 小时 · 本机已归档 ' + localCount + ' 条聊天记录')
-      : '云端保留 48 小时 · 更早的消息自动存到本机';
+      ? ('云端保留 48 小时 · 本机已存 ' + localCount + ' 条（向上翻可看更早记录，只占本机空间）')
+      : '云端保留 48 小时 · 本机收到的消息会自动存到本机';
   }
   function fmtBytes(n) {
     n = Number(n) || 0;
@@ -4096,12 +4699,19 @@
     return (n / 1073741824).toFixed(2) + ' GB';
   }
   async function archiveStats() {
+    const owner = currentArchiveOwner();
+    if (!owner) return { count: 0, bytes: 0 };
     try {
-      const db = await openArchiveDb(); if (!db) return { count: 0, bytes: 0 };
-      const count = await idbReq(db.transaction('messages', 'readonly').objectStore('messages').count());
-      const medias = await idbReq(db.transaction('media', 'readonly').objectStore('media').getAll());
+      const db = await ensureArchiveReady(); if (!db) return { count: 0, bytes: 0 };
+      const count = await idbReq(db.transaction('user_messages', 'readonly').objectStore('user_messages').index('ownerTs').count(ownerRange(owner)));
       let bytes = 0;
-      for (const x of medias || []) bytes += Number(x && x.size) || (x && x.blob && x.blob.size) || 0;
+      await new Promise((resolve) => {
+        let tx;
+        try { tx = db.transaction('user_media', 'readonly'); } catch { resolve(); return; }
+        tx.oncomplete = () => resolve(); tx.onerror = () => resolve(); tx.onabort = () => resolve();
+        const cur = tx.objectStore('user_media').index('ownerId').openCursor(IDBKeyRange.only(owner));
+        cur.onsuccess = () => { const c = cur.result; if (!c) return; const v = c.value; bytes += Number(v && v.size) || 0; c.continue(); };
+      });
       return { count: count || 0, bytes };
     } catch { return { count: 0, bytes: 0 }; }
   }
@@ -4111,19 +4721,447 @@
     cEl.textContent = String(st.count);
     sEl.textContent = fmtBytes(st.bytes);
   }
+  function cursorDeleteByIndex(tx, storeName, indexName, range) {
+    return new Promise((resolve) => {
+      const st = tx.objectStore(storeName);
+      const src = indexName ? st.index(indexName) : st;
+      const cur = src.openCursor(range);
+      cur.onsuccess = () => { const c = cur.result; if (!c) return; c.delete(); c.continue(); };
+    });
+  }
   async function clearLocalArchive() {
+    const owner = currentArchiveOwner();
+    if (!owner) return;
     try {
-      const db = await openArchiveDb();
-      if (db) await idbTx(db, ['messages', 'media'], 'readwrite', (tx) => { tx.objectStore('messages').clear(); tx.objectStore('media').clear(); });
-      for (const u of mediaUrlCache.values()) { try { URL.revokeObjectURL(u); } catch {} }
-      mediaUrlCache.clear();
+      const db = await ensureArchiveReady();
+      if (db) {
+        // 只删当前 owner 的记录，绝不清空整张表误伤同设备其他账号
+        await new Promise((resolve, reject) => {
+          let tx;
+          try { tx = db.transaction(['user_messages', 'user_media'], 'readwrite'); } catch (e) { reject(e); return; }
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error || new Error('清空未完成'));
+          cursorDeleteByIndex(tx, 'user_messages', 'ownerTs', ownerRange(owner));
+          cursorDeleteByIndex(tx, 'user_media', 'ownerId', IDBKeyRange.only(owner));
+        });
+      }
+      clearMediaObjectUrls();
+      state.localRoomMsgs = [];
       state.messages = state.messages.filter((m) => !m._local);
-      renderMessages();
+      state.hasMoreOlder = computeHasMoreOlder();
+      if (state.currentRoomId) renderMessages({ keepScroll: true });
       await renderLocalStats();
-      toast('本机聊天记录已清空');
+      toast('当前账号的本机聊天记录已清空');
       updateRetentionNote(0);
     } catch { toast('清空失败，请稍后再试', 'warn'); }
   }
+
+  /* ---- 纯本地未压缩 ZIP 备份（STORE 模式，无第三方依赖，支持大 Blob 切片流式 CRC） ---- */
+  let CRC_TABLE = null;
+  function crcTable() {
+    if (CRC_TABLE) return CRC_TABLE;
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    CRC_TABLE = t; return t;
+  }
+  async function blobCrc32(blob) {
+    const t = crcTable();
+    let c = 0xFFFFFFFF;
+    const step = 1024 * 1024;
+    for (let pos = 0; pos < blob.size; pos += step) {
+      const buf = new Uint8Array(await blob.slice(pos, Math.min(blob.size, pos + step)).arrayBuffer());
+      for (let i = 0; i < buf.length; i++) c = t[(c ^ buf[i]) & 255] ^ (c >>> 8);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function dosDateTime(ts) {
+    const d = new Date(ts || Date.now());
+    const year = Math.max(1980, d.getFullYear());
+    return {
+      time: (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2),
+      date: ((year - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),
+    };
+  }
+  async function buildZipBlob(entries, onProgress) {
+    const enc = new TextEncoder(), dt = dosDateTime(Date.now());
+    const metas = [], parts = [];
+    let offset = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const nameBytes = enc.encode(e.name);
+      const size = e.blob.size;
+      const crc = await blobCrc32(e.blob);
+      const lh = new Uint8Array(30 + nameBytes.length), lv = new DataView(lh.buffer);
+      lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true); lv.setUint16(10, dt.time, true); lv.setUint16(12, dt.date, true);
+      lv.setUint32(14, crc, true); lv.setUint32(18, size, true); lv.setUint32(22, size, true);
+      lv.setUint16(26, nameBytes.length, true); lv.setUint16(28, 0, true);
+      lh.set(nameBytes, 30);
+      metas.push({ nameBytes, crc, size, offset });
+      parts.push(lh, e.blob);
+      offset += lh.length + size;
+      if (offset > 3500000000) throw new Error('备份总大小超过单次 3.5GB 上限，请取消勾选视频后再导出');
+      if (onProgress) onProgress(i + 1, entries.length);
+    }
+    const cdStart = offset, cdParts = [];
+    let cdSize = 0;
+    for (const m of metas) {
+      const ch = new Uint8Array(46 + m.nameBytes.length), cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true); cv.setUint16(12, dt.time, true); cv.setUint16(14, dt.date, true);
+      cv.setUint32(16, m.crc, true); cv.setUint32(20, m.size, true); cv.setUint32(24, m.size, true);
+      cv.setUint16(28, m.nameBytes.length, true); cv.setUint16(30, 0, true); cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true); cv.setUint16(36, 0, true); cv.setUint32(38, 0, true); cv.setUint32(42, m.offset, true);
+      ch.set(m.nameBytes, 46);
+      cdParts.push(ch); cdSize += ch.length;
+    }
+    const end = new Uint8Array(22), ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true); ev.setUint16(4, 0, true); ev.setUint16(6, 0, true);
+    ev.setUint16(8, metas.length, true); ev.setUint16(10, metas.length, true);
+    ev.setUint32(12, cdSize, true); ev.setUint32(16, cdStart, true); ev.setUint16(20, 0, true);
+    return new Blob(parts.concat(cdParts, [end]), { type: 'application/zip' });
+  }
+
+  function setLocalTransferStatus(text, isErr) {
+    const elSt = $('#localTransferStatus');
+    if (elSt) { elSt.hidden = !text; elSt.textContent = text || ''; elSt.classList.toggle('is-err', !!isErr); }
+  }
+  async function saveBackupBlobToDevice(blob, filename) {
+    const bridge = window.XinyuNativeAudio;
+    if (bridge && typeof bridge.beginBackupFile === 'function' && typeof bridge.appendBackupChunk === 'function' && typeof bridge.finishBackupFile === 'function') {
+      const token = bridge.beginBackupFile(filename);
+      if (!token) throw new Error('手机无法创建备份临时文件（存储空间可能不足）');
+      try {
+        const chunkSize = 512 * 1024;
+        const totalChunks = Math.max(1, Math.ceil(blob.size / chunkSize));
+        for (let i = 0, idx = 0; i < blob.size || (blob.size === 0 && i === 0); i += chunkSize, idx++) {
+          const b64 = await blobToBase64(blob.slice(i, Math.min(blob.size, i + chunkSize)));
+          if (!bridge.appendBackupChunk(token, b64)) throw new Error('写入备份数据中断（请检查手机剩余空间）');
+          if (idx % 8 === 0 || idx + 1 === totalChunks) setLocalTransferStatus('正在保存备份文件到手机… ' + Math.round((idx + 1) * 100 / totalChunks) + '%');
+          await new Promise((r) => setTimeout(r, 0));
+          if (blob.size === 0) break;
+        }
+        const where = bridge.finishBackupFile(token, 'application/zip', filename);
+        if (!where) throw new Error('保存到系统下载目录失败');
+        return '已保存到：' + where;
+      } catch (err) {
+        try { if (typeof bridge.cancelBackupFile === 'function') bridge.cancelBackupFile(token); } catch {}
+        throw err;
+      }
+    }
+    const url = URL.createObjectURL(blob);
+    try {
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+    } finally {
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 30000);
+    }
+    return '浏览器已开始下载备份文件，请在“下载”中查找 ' + filename;
+  }
+
+  async function collectOwnerMediaRows(db, owner) {
+    return new Promise((resolve) => {
+      const rows = [];
+      let tx;
+      try { tx = db.transaction('user_media', 'readonly'); } catch { resolve(rows); return; }
+      tx.oncomplete = () => resolve(rows); tx.onerror = () => resolve(rows); tx.onabort = () => resolve(rows);
+      const cur = tx.objectStore('user_media').index('ownerId').openCursor(IDBKeyRange.only(owner));
+      cur.onsuccess = () => {
+        const c = cur.result; if (!c) return;
+        const v = c.value;
+        if (v && v.url && v.blob) rows.push({ url: String(v.url), mime: String(v.mime || v.blob.type || ''), size: Number(v.size) || v.blob.size || 0, blob: v.blob });
+        c.continue();
+      };
+    });
+  }
+
+  let archiveTransferBusy = false;
+  async function exportLocalArchive(opts = {}) {
+    const owner = currentArchiveOwner();
+    if (!owner) throw new Error('请先登录账号');
+    if (archiveTransferBusy) { toast('已有备份任务正在进行，请稍候', 'warn'); return null; }
+    archiveTransferBusy = true;
+    const exportBtn = $('#btnExportLocal'), importBtn = $('#btnImportLocal');
+    if (exportBtn) exportBtn.disabled = true;
+    if (importBtn) importBtn.disabled = true;
+    try {
+      setLocalTransferStatus('正在读取当前账号的本机归档…');
+      const db = await ensureArchiveReady();
+      if (!db) throw new Error('当前环境不支持本机数据库（IndexedDB）');
+      const rows = await idbReq(db.transaction('user_messages', 'readonly').objectStore('user_messages').index('ownerTs').getAll(ownerRange(owner)));
+      const records = (rows || []).map((m) => archiveCleanRecord(m));
+      if (!records.length) throw new Error('这台设备上当前账号还没有本机归档记录，先聊几句或打开几个房间再来导出');
+      if (records.length > 100000) records.splice(0, records.length - 100000);
+      const enc = new TextEncoder();
+      const messagesBytes = enc.encode(JSON.stringify(records));
+      if (messagesBytes.length > 80 * 1024 * 1024) throw new Error('消息文字总量超过单次备份 80MB 上限，请先清理部分本机记录');
+
+      const includeVideo = !!(opts.includeVideo !== undefined ? opts.includeVideo : ($('#exportIncludeVideo') && $('#exportIncludeVideo').checked));
+      const mediaRows = await collectOwnerMediaRows(db, owner);
+      const chosenMedia = includeVideo ? mediaRows : mediaRows.filter((x) => !x.mime.startsWith('video/'));
+      let mediaTotal = 0;
+      for (const x of chosenMedia) mediaTotal += x.size;
+      if (mediaTotal > 3500000000) throw new Error('要打包的媒体总大小超过 3.5GB，请取消勾选“打包已缓存的视频”后再导出');
+      if (mediaTotal > 180 * 1024 * 1024 && !(opts.skipConfirm)) {
+        const ok = await askConfirm({
+          title: '备份文件比较大',
+          desc: '本次包含已缓存媒体约 ' + fmtBytes(mediaTotal) + '（共 ' + chosenMedia.length + ' 个），导出时可能耗时一两分钟。建议保持屏幕常亮。继续吗？',
+          okText: '继续导出', cancelText: '取消'
+        });
+        if (!ok) { setLocalTransferStatus('已取消导出'); return null; }
+      }
+      const exportedAt = Date.now();
+      const manifest = {
+        format: 'xinyu-local-archive', version: 1, exportedAt,
+        appVersion: APP_VERSION, messageCount: records.length,
+        mediaCount: chosenMedia.length, mediaBytes: mediaTotal,
+        skippedVideos: !includeVideo ? mediaRows.filter((x) => x.mime.startsWith('video/')).length : 0,
+        note: '昕屿本机聊天记录备份（不含密码、登录令牌，不上传服务器）'
+      };
+      setLocalTransferStatus('正在整理消息与媒体索引…');
+      const entries = [
+        { name: 'manifest.json', blob: new Blob([enc.encode(JSON.stringify(manifest))]) },
+        { name: 'messages.json', blob: new Blob([messagesBytes]) },
+      ];
+      const mediaIndex = {};
+      chosenMedia.forEach((m, i) => {
+        const zipName = 'media/m' + i + '.bin';
+        mediaIndex[zipName] = { url: m.url, mime: m.mime || m.blob.type || 'application/octet-stream', size: m.size };
+        entries.push({ name: zipName, blob: m.blob });
+      });
+      entries.splice(2, 0, { name: 'media-index.json', blob: new Blob([enc.encode(JSON.stringify(mediaIndex))]) });
+      const zipBlob = await buildZipBlob(entries, (done, total) => {
+        setLocalTransferStatus('正在生成备份包… ' + done + '/' + total + ' 个文件');
+      });
+      const d = new Date(exportedAt), p = (n) => String(n).padStart(2, '0');
+      const fname = 'xinyu-backup-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.zip';
+      const where = await saveBackupBlobToDevice(zipBlob, fname);
+      const videoNote = manifest.skippedVideos ? '（未含 ' + manifest.skippedVideos + ' 个视频，可按需勾选包含视频）' : '';
+      const summary = '导出完成：' + records.length + ' 条记录、' + chosenMedia.length + ' 个媒体，约 ' + fmtBytes(zipBlob.size) + videoNote + '。' + where;
+      setLocalTransferStatus(summary);
+      toast('本机备份已导出');
+      return { filename: fname, size: zipBlob.size, count: records.length, mediaCount: chosenMedia.length, where };
+    } catch (err) {
+      const msg = (err && err.message) || '导出失败';
+      setLocalTransferStatus('导出失败：' + msg, true);
+      toast(msg, 'warn');
+      throw err;
+    } finally {
+      archiveTransferBusy = false;
+      if (exportBtn) exportBtn.disabled = false;
+      if (importBtn) importBtn.disabled = false;
+    }
+  }
+
+  async function readZipDirectory(file) {
+    if (!file || !file.size || file.size < 22) throw new Error('这不是有效的备份压缩包');
+    const tailSize = Math.min(file.size, 65557);
+    const tail = new DataView(await file.slice(file.size - tailSize, file.size).arrayBuffer());
+    let eocd = -1;
+    for (let i = tail.byteLength - 22; i >= 0; i--) {
+      if (tail.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('找不到 ZIP 目录，请选择昕屿导出的 .zip 备份文件');
+    const count = tail.getUint16(eocd + 10, true), cdSize = tail.getUint32(eocd + 12, true), cdOffset = tail.getUint32(eocd + 16, true);
+    if (count === 0xFFFF || cdOffset === 0xFFFFFFFF) throw new Error('不支持 ZIP64 格式，请使用昕屿导出的备份包');
+    if (!count || count > 50000 || cdOffset + cdSize > file.size) throw new Error('备份目录信息异常');
+    const cdBuf = new Uint8Array(await file.slice(cdOffset, cdOffset + cdSize).arrayBuffer());
+    const dv = new DataView(cdBuf.buffer);
+    const dec = new TextDecoder('utf-8');
+    const map = new Map();
+    let pos = 0;
+    for (let n = 0; n < count; n++) {
+      if (pos + 46 > cdBuf.length || dv.getUint32(pos, true) !== 0x02014b50) throw new Error('备份目录损坏');
+      const method = dv.getUint16(pos + 10, true), uncompSize = dv.getUint32(pos + 24, true), compSize = dv.getUint32(pos + 20, true);
+      const nameLen = dv.getUint16(pos + 28, true), extraLen = dv.getUint16(pos + 30, true), commentLen = dv.getUint16(pos + 32, true);
+      const localOffset = dv.getUint32(pos + 42, true);
+      if (pos + 46 + nameLen > cdBuf.length || localOffset >= file.size) throw new Error('备份条目越界');
+      const name = dec.decode(cdBuf.subarray(pos + 46, pos + 46 + nameLen));
+      map.set(name, { name, method, compSize, uncompSize, localOffset });
+      pos += 46 + nameLen + extraLen + commentLen;
+    }
+    return map;
+  }
+  async function readZipEntryBlob(file, entry, maxBytes) {
+    if (!entry) throw new Error('备份缺少必要文件');
+    if (entry.uncompSize > maxBytes || entry.compSize > maxBytes * 2) throw new Error('备份内单个文件过大：' + entry.name);
+    const head = new DataView(await file.slice(entry.localOffset, entry.localOffset + 30).arrayBuffer());
+    if (head.getUint32(0, true) !== 0x04034b50) throw new Error('备份文件头损坏');
+    const nameLen = head.getUint16(26, true), extraLen = head.getUint16(28, true);
+    const dataStart = entry.localOffset + 30 + nameLen + extraLen;
+    if (dataStart + entry.compSize > file.size) throw new Error('备份内容不完整');
+    const raw = file.slice(dataStart, dataStart + entry.compSize);
+    if (entry.method === 0) return raw.slice(0, raw.size);
+    if (entry.method === 8) {
+      if (typeof DecompressionStream !== 'function') throw new Error('当前浏览器不支持解压该压缩包，请用最新版 Chrome / Edge / 昕屿 App 打开');
+      const ds = new DecompressionStream('deflate-raw');
+      return await new Response(raw.stream().pipeThrough(ds)).blob();
+    }
+    throw new Error('不支持的压缩方式（仅支持标准 ZIP）');
+  }
+  function sanitizeImportedMessage(raw) {
+    if (!raw || typeof raw !== 'object' || !raw.id || !raw.roomId) return null;
+    const id = String(raw.id);
+    const roomId = String(raw.roomId);
+    const ts = Number(raw.ts);
+    if (!id || id.length > 100 || /[\u0000-\u001f]/.test(id)) return null;
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(roomId)) return null;
+    if (!Number.isFinite(ts) || ts < 946684800000 || ts > Date.now() + 30 * 86400000) return null;
+    const rec = archiveCleanRecord(raw);
+    rec.ts = ts;
+    return rec;
+  }
+
+  async function importLocalArchive(file) {
+    const owner = currentArchiveOwner();
+    if (!owner) throw new Error('请先登录账号再导入');
+    if (archiveTransferBusy) { toast('已有备份任务正在进行，请稍候', 'warn'); return null; }
+    archiveTransferBusy = true;
+    const exportBtn = $('#btnExportLocal'), importBtn = $('#btnImportLocal');
+    if (exportBtn) exportBtn.disabled = true;
+    if (importBtn) importBtn.disabled = true;
+    try {
+      setLocalTransferStatus('正在检查备份文件…');
+      const dir = await readZipDirectory(file);
+      const dec = new TextDecoder('utf-8');
+      const manifest = JSON.parse(dec.decode(await (await readZipEntryBlob(file, dir.get('manifest.json'), 4 * 1024 * 1024)).arrayBuffer()));
+      if (!manifest || manifest.format !== 'xinyu-local-archive' || Number(manifest.version) !== 1) throw new Error('这不是昕屿本机记录备份文件');
+      const rawMsgs = JSON.parse(dec.decode(await (await readZipEntryBlob(file, dir.get('messages.json'), 80 * 1024 * 1024)).arrayBuffer()));
+      if (!Array.isArray(rawMsgs)) throw new Error('备份中的消息列表格式不正确');
+      const byKey = new Map();
+      for (const item of rawMsgs) {
+        const rec = sanitizeImportedMessage(item);
+        if (!rec) continue;
+        const key = msgStoreKey(owner, rec.id);
+        const prev = byKey.get(key);
+        if (!prev || rec.ts >= prev.ts) byKey.set(key, rec);
+      }
+      const valid = Array.from(byKey.values());
+      const db = await ensureArchiveReady();
+      if (!db) throw new Error('当前环境不支持本机数据库（IndexedDB）');
+      let added = 0, skipped = 0;
+      for (let i = 0; i < valid.length; i += 500) {
+        const batch = valid.slice(i, i + 500);
+        const res = await new Promise((resolve) => {
+          let bAdded = 0, bSkipped = 0;
+          let tx;
+          try { tx = db.transaction('user_messages', 'readwrite'); } catch { resolve({ added: 0, skipped: batch.length, failed: true }); return; }
+          tx.oncomplete = () => resolve({ added: bAdded, skipped: bSkipped, failed: false });
+          tx.onerror = () => resolve({ added: bAdded, skipped: batch.length - bAdded, failed: true });
+          tx.onabort = () => resolve({ added: bAdded, skipped: batch.length - bAdded, failed: true });
+          const st = tx.objectStore('user_messages');
+          for (const rec of batch) {
+            const row = Object.assign({}, rec, { ownerId: owner, key: msgStoreKey(owner, rec.id) });
+            const rq = st.add(row); // 已存在的本机记录不覆盖，避免把本机更新状态改旧
+            rq.onsuccess = () => { bAdded++; };
+            rq.onerror = (ev) => { ev.preventDefault(); ev.stopPropagation(); bSkipped++; };
+          }
+        });
+        added += res.added; skipped += res.skipped;
+        setLocalTransferStatus('正在导入文字记录… ' + Math.min(valid.length, i + 500) + '/' + valid.length);
+        if (res.failed) throw new Error('本机存储空间不足，文字记录未能全部写入（已写入 ' + added + ' 条）');
+        await new Promise((r) => setTimeout(r, 0));
+      }
+
+      let mediaOk = 0, mediaFailed = 0;
+      const mediaIndexEntry = dir.get('media-index.json');
+      if (mediaIndexEntry) {
+        const mediaIndex = JSON.parse(dec.decode(await (await readZipEntryBlob(file, mediaIndexEntry, 16 * 1024 * 1024)).arrayBuffer()));
+        const names = Object.keys(mediaIndex || {}).filter((zipName) => /^media\/[A-Za-z0-9_-]+\.bin$/.test(zipName)).slice(0, 50000);
+        const pairs = [];
+        for (const zipName of names) {
+          const meta = mediaIndex[zipName] || {};
+          const url = String(meta.url || '');
+          if (!isMediaServerUrl(url)) continue;
+          const mime = /^(image|audio|video)\/[a-z0-9.+-]+$/i.test(String(meta.mime || '')) ? String(meta.mime) : 'application/octet-stream';
+          const entry = dir.get(zipName);
+          if (!entry || entry.uncompSize > 64 * 1024 * 1024) { mediaFailed++; continue; }
+          pairs.push({ url, mime, entry });
+        }
+        for (let i = 0; i < pairs.length; i += 5) {
+          const slice = pairs.slice(i, i + 5);
+          const withBlob = [];
+          for (const p of slice) {
+            try { withBlob.push({ url: p.url, mime: p.mime, blob: (await readZipEntryBlob(file, p.entry, 64 * 1024 * 1024)).slice(0, p.entry.uncompSize, p.mime) }); }
+            catch { mediaFailed++; }
+          }
+          if (!withBlob.length) continue;
+          const batchOk = await new Promise((resolve) => {
+            let tx;
+            try { tx = db.transaction('user_media', 'readwrite'); } catch { resolve(false); return; }
+            tx.oncomplete = () => resolve(true); tx.onerror = () => resolve(false); tx.onabort = () => resolve(false);
+            const st = tx.objectStore('user_media');
+            for (const x of withBlob) st.put({ key: mediaStoreKey(owner, x.url), ownerId: owner, url: x.url, blob: x.blob, size: x.blob.size || 0, mime: x.mime, ts: Date.now() });
+          });
+          if (batchOk) mediaOk += withBlob.length;
+          else {
+            const failedAfterBatch = pairs.length - Math.min(pairs.length, i + slice.length);
+            mediaFailed += (slice.length - withBlob.length) + failedAfterBatch;
+            setLocalTransferStatus('文字已导入，但手机剩余空间不足，后续媒体停止写入。', true);
+            break;
+          }
+          setLocalTransferStatus('正在导入图片与语音… ' + Math.min(pairs.length, i + 5) + '/' + pairs.length);
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+
+      // 当前打开房间立即合并刚导入的本机记录；不一次性把所有房间历史塞进 DOM
+      if (state.currentRoomId && !$('#app').hidden) {
+        const importedForRoom = valid.filter((m) => m.roomId === state.currentRoomId);
+        const localMap = new Map((state.localRoomMsgs || []).map((m) => [m.id, m]));
+        for (const m of importedForRoom) localMap.set(m.id, Object.assign({}, m, { _local: true }));
+        state.localRoomMsgs = Array.from(localMap.values()).sort(compareMsg);
+        state.roomLoadedLocal = state.currentRoomId;
+        const shownMap = new Map();
+        for (const m of state.messages) shownMap.set(m.id, m);
+        for (const m of importedForRoom) if (!shownMap.has(m.id)) shownMap.set(m.id, Object.assign({}, m, { _local: true }));
+        state.messages = Array.from(shownMap.values()).sort(compareMsg);
+        state.hasMoreOlder = computeHasMoreOlder();
+        await preloadMediaUrls(state.messages);
+        renderMessages({ keepScroll: true });
+        const localTotal = state.localRoomMsgs.length;
+        updateRetentionNote(localTotal);
+      }
+      await renderLocalStats();
+      const extra = skipped ? '（另有 ' + skipped + ' 条本机已存在，已自动跳过）' : '';
+      const mediaTxt = mediaOk || mediaFailed ? ('，媒体成功 ' + mediaOk + ' 个' + (mediaFailed ? '、未写入 ' + mediaFailed + ' 个（可能空间不足）' : '')) : '';
+      const summary = '导入完成：新增 ' + added + ' 条记录' + extra + mediaTxt + '。在聊天页向上翻或点顶部“加载更早的本机记录”即可查看。';
+      setLocalTransferStatus(summary, mediaFailed > 0 && mediaOk === 0);
+      toast(added > 0 ? ('已导入 ' + added + ' 条本机记录') : '备份中没有需要新增的记录', added > 0 ? 'ok' : '');
+      return { added, skipped, mediaOk, mediaFailed };
+    } catch (err) {
+      const msg = (err && err.message) || '导入失败';
+      setLocalTransferStatus('导入失败：' + msg, true);
+      toast(msg, 'warn');
+      throw err;
+    } finally {
+      archiveTransferBusy = false;
+      if (exportBtn) exportBtn.disabled = false;
+      if (importBtn) importBtn.disabled = false;
+      const inp = $('#inputArchiveFile'); if (inp) inp.value = '';
+    }
+  }
+
+  function bindArchiveTransferUI() {
+    const exp = $('#btnExportLocal'), imp = $('#btnImportLocal'), inp = $('#inputArchiveFile');
+    if (exp && !exp.dataset.bound) {
+      exp.dataset.bound = '1';
+      exp.addEventListener('click', () => { exportLocalArchive().catch(() => {}); });
+    }
+    if (imp && inp && !imp.dataset.bound) {
+      imp.dataset.bound = '1';
+      imp.addEventListener('click', () => { if (!archiveTransferBusy) { inp.value = ''; inp.click(); } });
+      inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; if (f) importLocalArchive(f).catch(() => {}); });
+    }
+  }
+  bindArchiveTransferUI();
 
   /* ---- 媒体展示小工具 ---- */
   function mediaCaptionText(m) {
@@ -4149,7 +5187,32 @@
     }
     const dur = el('span', 'voice-dur', fmtMediaDur(m.media && m.media.duration || 1));
     btn.addEventListener('click', (e) => { e.stopPropagation(); toggleVoicePlay(m, btn); });
-    wrap.append(btn, wave, dur);
+    // 点击波形任意位置可拖动进度
+    wave.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!voiceAudio || voiceAudio.dataset.msgId !== m.id) return;
+      const rect = wave.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      const total = (isFinite(voiceAudio.duration) && voiceAudio.duration > 0) ? voiceAudio.duration : ((m.media && Number(m.media.duration)) || 0);
+      if (total > 0) { try { voiceAudio.currentTime = frac * total; } catch {} }
+    });
+    // 倍速按钮：1x → 1.5x → 2x
+    const sp = el('button', 'voice-speed', (store.get('xy_voice_rate', '1') || '1') + 'x');
+    sp.type = 'button'; sp.setAttribute('aria-label', '切换语音倍速');
+    sp.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const rates = [1, 1.5, 2];
+      const cur = Number(store.get('xy_voice_rate', '1')) || 1;
+      const next = rates[(rates.indexOf(cur) + 1) % rates.length];
+      store.set('xy_voice_rate', String(next));
+      $$('.voice-speed').forEach((b) => { b.textContent = next + 'x'; });
+      if (voiceAudio && voiceAudio.dataset.msgId === m.id) { try { voiceAudio.playbackRate = next; } catch {} }
+    });
+    wrap.append(btn, wave, dur, sp);
+    if (m.kind === 'audio' && m.text && m.text !== '[语音]') {
+      const tr = el('div', 'voice-text', m.text);
+      wrap.appendChild(tr);
+    }
     return wrap;
   }
   function resetVoiceUi() {
@@ -4171,6 +5234,7 @@
     if (!src) { toast('语音不可用', 'warn'); return; }
     const audio = new Audio(src);
     audio.dataset.msgId = m.id; voiceAudio = audio;
+    audio.playbackRate = Number(store.get('xy_voice_rate', '1')) || 1;
     const waveBox = btn.parentElement && btn.parentElement.querySelector('.wave');
     const bars = waveBox ? Array.from(waveBox.children) : [];
     audio.ontimeupdate = () => {
@@ -4594,8 +5658,35 @@
     if (vrow) vrow.hidden = !on;
     if (on) { closeAttachPanel(); closeEmojiPop(); }
   }
+  // 语音转文字：录音时如果系统浏览器支持语音识别，就顺带把说的话转成文字；不支持则静默跳过
+  function startSpeechCapture(st) {
+    try {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return;
+      const rec = new SR();
+      rec.lang = 'zh-CN'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+      let finalText = '';
+      rec.onresult = (ev) => {
+        let interim = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const r = ev.results[i];
+          if (r.isFinal) finalText += r[0].transcript || ''; else interim += r[0].transcript || '';
+        }
+        st.speechText = (finalText + interim).trim();
+      };
+      rec.onerror = () => {};
+      rec.onend = () => { try { if (st.speechActive && !st.released && !st.cancelled) rec.start(); } catch {} };
+      st.speechRec = rec; st.speechActive = true;
+      rec.start();
+    } catch {}
+  }
+  function stopSpeechCapture(st) {
+    try { if (st.speechRec) { st.speechActive = false; st.speechRec.onend = null; st.speechRec.stop(); } } catch {}
+    return String(st.speechText || '').trim().slice(0, 500);
+  }
   function endRecording(cancel) {
     const rs = recState; if (!rs) return;
+    const liveSpeech = stopSpeechCapture(rs);
     recState = null;
     clearTimeout(rs.maxTimer); clearInterval(rs.tickTimer);
     const btn = $('#btnTalk'), hint = $('#voiceHint');
@@ -4604,12 +5695,13 @@
     const cleanup = () => { try { if (rs.stream) rs.stream.getTracks().forEach((t) => t.stop()); } catch {} };
     if (!rs.started) { cleanup(); return; }
     if (rs.native) {
+      const speechText = liveSpeech;
       const blob = nativeAudioStopBlob();
       const dur = (Date.now() - (rs.startedAt || Date.now())) / 1000;
       if (cancel) return;
       if (!blob || !blob.size) { toast('没有录到声音，再试一次', 'warn'); return; }
       if (dur < 0.6) { toast('说话时间太短啦', 'warn'); return; }
-      sendMediaMessage({ blob, mime: 'audio/mp4', kind: 'audio', caption: '', duration: Math.round(dur * 10) / 10 });
+      sendMediaMessage({ blob, mime: 'audio/mp4', kind: 'audio', caption: speechText, duration: Math.round(dur * 10) / 10 });
       return;
     }
     try {
@@ -4622,7 +5714,7 @@
         if (cancel) return;
         if (!blob.size) { toast('没有录到声音，再试一次', 'warn'); return; }
         if (dur < 0.6) { toast('说话时间太短啦', 'warn'); return; }
-        sendMediaMessage({ blob, mime: baseMime, kind: 'audio', caption: '', duration: Math.round(dur * 10) / 10 });
+        sendMediaMessage({ blob, mime: baseMime, kind: 'audio', caption: liveSpeech, duration: Math.round(dur * 10) / 10 });
       };
       if (mr.state !== 'inactive') mr.stop(); else cleanup();
     } catch { cleanup(); }
@@ -4650,7 +5742,7 @@
         if (!nativeAudioStart()) throw new Error(micPermissionHint());
         if (recState !== st || st.released || st.cancelled) { nativeAudioStopBlob(); return; }
         st.native = true; st.startedAt = Date.now(); st.started = true;
-        showRecordingUI(st);
+        startSpeechCapture(st); showRecordingUI(st);
         return;
       }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { throw new Error('这台设备不支持录音'); }
@@ -4663,7 +5755,7 @@
       mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
       st.stream = stream; st.mr = mr; st.chunks = chunks; st.startedAt = Date.now(); st.started = true;
       mr.start(200);
-      showRecordingUI(st);
+      startSpeechCapture(st); showRecordingUI(st);
     } catch (err) {
       if (recState === st) { recState = null; const btn = $('#btnTalk'); if (btn) { btn.classList.remove('is-recording', 'is-cancel'); btn.textContent = '按住 说话'; } const hint = $('#voiceHint'); if (hint) hint.hidden = true; }
       const raw = (err && err.message) || '未知错误';
@@ -4726,6 +5818,7 @@
     ['#btnPlus', '#btnVoicePlus'].forEach((sel) => { const b = $(sel); if (b) { b.classList.toggle('is-on', on); b.setAttribute('aria-expanded', on ? 'true' : 'false'); } });
   }
   function bindV25Inputs() {
+    if (bindV25Inputs.done) return; bindV25Inputs.done = true;
     const btnMic = $('#btnMic'), btnPlus = $('#btnPlus'), btnVoiceKey = $('#btnVoiceKey'), btnVoicePlus = $('#btnVoicePlus'), btnVoiceEmoji = $('#btnVoiceEmoji');
     if (btnMic) btnMic.addEventListener('click', () => enterVoiceMode(!state.voiceMode));
     if (btnVoiceKey) btnVoiceKey.addEventListener('click', () => { enterVoiceMode(false); setTimeout(() => inputEl.focus(), 30); });
@@ -4754,8 +5847,8 @@
     const clearBtn = $('#btnClearLocal');
     if (clearBtn) clearBtn.addEventListener('click', async () => {
       const ok = await askConfirm({
-        title: '清空本机记录？',
-        desc: '会清空这台设备上归档的聊天记录和图片/语音/视频。云端最近 48 小时的消息不受影响，但更早的本机记录清空后无法恢复。',
+        title: '清空当前账号的本机记录？',
+        desc: '只会清空当前账号在这台设备上归档的消息和媒体，不影响这台设备上的其他账号，也不影响云端最近 48 小时消息和你已导出的备份文件。清空后未备份的本机记录无法恢复。',
         okText: '清空',
         cancelText: '取消'
       });
@@ -4805,6 +5898,7 @@
     setDockIndex(i, animate, state.view);
   }
   function bindDock() {
+    if (bindDock.done) return; bindDock.done = true;
     const dock = $('#mobileTabs'); if (!dock) return;
     dock.addEventListener('pointerdown', () => dock.classList.add('is-press'));
     ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => dock.addEventListener(ev, () => dock.classList.remove('is-press')));
@@ -5007,14 +6101,50 @@
   }
 
   /* ================= 启动 ================= */
-  window.addEventListener('online', () => { if (state.booted && !state.connected) connectSSE(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.booted && !state.connected) connectSSE(); });
-  window.addEventListener('pageshow', (e) => { if (e.persisted && state.booted && !state.connected) connectSSE(); });
+  window.addEventListener('online', () => { if (state.booted && !state.connected) scheduleResync(120); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { lastHiddenAt = Date.now(); return; }
+    onAppVisible();
+  });
+  window.addEventListener('pageshow', (e) => { if (e.persisted && state.booted) onAppVisible(); });
   window.addEventListener('beforeunload', () => { try { if (state.es) state.es.close(); } catch {} });
-  try { bindNotifyUI(); bindQuietUI(); bindColorModeUI(); } catch (e) { console.warn('notify/quiet/color init', e); }
+  try { bindNotifyUI(); bindQuietUI(); bindColorModeUI(); bindChatSwipeDismiss(); } catch (e) { console.warn('notify/quiet/color init', e); }
+  /* 弱网发送队列：网络恢复/切回前台时自动重试失败消息（失败期间保留“重试”按钮） */
+  let autoRetrying = false;
+  async function autoRetryFailed() {
+    if (autoRetrying || !state.me || !navigator.onLine || state.sending || state.mediaBusy) return;
+    autoRetrying = true;
+    try {
+      for (const [id, p] of Array.from(state.failedRetries.entries()).slice(0, 3)) {
+        if (!state.failedRetries.has(id)) continue;
+        state.failedRetries.delete(id); removePendingMessage(id);
+        await deliverTextMessage(p);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      for (const [id, p] of Array.from(state.failedMedia.entries()).slice(0, 2)) {
+        if (!state.failedMedia.has(id)) continue;
+        state.failedMedia.delete(id); removePendingMessage(id, p.tmpUrl);
+        await sendMediaMessage(p);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      for (const [id, p] of Array.from(state.failedGroup.entries()).slice(0, 2)) {
+        if (!state.failedGroup.has(id)) continue;
+        state.failedGroup.delete(id); removePendingMessage(id);
+        for (const u of (p.tmpUrls || [])) { try { URL.revokeObjectURL(u); } catch {} }
+        await sendImageGroup(p);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    } finally { autoRetrying = false; }
+  }
+  window.xyV35RetryFailed = autoRetryFailed;
+  window.addEventListener('online', () => { setTimeout(() => { autoRetryFailed(); }, 500); });
+  setInterval(() => { if (state.me && !document.hidden && navigator.onLine && (state.failedRetries.size || state.failedMedia.size || state.failedGroup.size)) autoRetryFailed(); }, 20000);
+
   window.xyApp = {
     state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles,
-    isWeb: IS_WEB, APP_VERSION: APP_VERSION
+    isWeb: IS_WEB, APP_VERSION: APP_VERSION, autoRetryFailed,
+    archiveRecent, archiveGetRoom, archiveStats, exportLocalArchive, importLocalArchive, loadOlderMessages,
+    sendText: deliverTextMessage
   };
   boot();
 })();

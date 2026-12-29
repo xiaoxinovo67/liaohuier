@@ -46,7 +46,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '3.4.0';
+const VERSION = '3.5.0';
 const MAX_BODY = 64 * 1024;
 const MAX_FAVORITES = 100;
 const RECALL_WINDOW_MS = 2 * 60 * 1000;
@@ -139,6 +139,9 @@ function makeFreshDb() {
     moodPicks: {},
     timedLetters: [],
     lighthouse: { date: '', pairs: {}, messages: [] },
+    reminders: [],
+    diaries: {},
+    songGuess: {},
   };
 }
 
@@ -164,7 +167,10 @@ function loadDb() {
     if (!d.lighthouse || typeof d.lighthouse !== 'object' || Array.isArray(d.lighthouse)) d.lighthouse = { date: '', pairs: {}, messages: [] };
     if (!d.lighthouse.pairs || typeof d.lighthouse.pairs !== 'object') d.lighthouse.pairs = {};
     if (!Array.isArray(d.lighthouse.messages)) d.lighthouse.messages = [];
-    for (const r of d.rooms) { if (r && typeof r === 'object' && !Array.isArray(r.memories)) r.memories = []; }
+    if (!Array.isArray(d.reminders)) d.reminders = [];
+    if (!d.diaries || typeof d.diaries !== 'object' || Array.isArray(d.diaries)) d.diaries = {};
+    if (!d.songGuess || typeof d.songGuess !== 'object' || Array.isArray(d.songGuess)) d.songGuess = {};
+    for (const r of d.rooms) { if (r && typeof r === 'object') { if (!Array.isArray(r.memories)) r.memories = []; if (!Array.isArray(r.admins)) r.admins = []; if (typeof r.announcement !== 'string') r.announcement = ''; if (!r.muted || typeof r.muted !== 'object' || Array.isArray(r.muted)) r.muted = {}; } }
     if (!d.aiReview || typeof d.aiReview !== 'object' || Array.isArray(d.aiReview)) d.aiReview = {};
     if (typeof d.aiWatchToken !== 'string') d.aiWatchToken = '';
     d.bottles = d.bottles.filter((b) => b && typeof b === 'object' && b.id && b.userId);
@@ -584,6 +590,20 @@ function clientIp(req) {
 }
 
 const roomById = (id) => db.rooms.find((r) => r.id === id) || null;
+function roomMuteOf(room, userId) {
+  if (!room || !userId) return null;
+  if (!room.muted || typeof room.muted !== 'object') room.muted = {};
+  const m = room.muted[userId];
+  if (!m) return null;
+  if (m.until && m.until <= Date.now()) { delete room.muted[userId]; return null; }
+  return m;
+}
+function hasRoomPower(a, room) {
+  if (!a || !a.user || !room) return false;
+  if (hasAdminPower(a)) return true;
+  if (room.createdBy === a.user.id) return true;
+  return Array.isArray(room.admins) && room.admins.includes(a.user.id);
+}
 
 function roomLastMessage(roomId) {
   for (let i = db.messages.length - 1; i >= 0; i--) {
@@ -596,6 +616,9 @@ function roomPublic(room) {
   const last = roomLastMessage(room.id);
   return {
     id: room.id, name: room.name, topic: room.topic, createdAt: room.createdAt, createdBy: room.createdBy || '', pinned: room.pinned || null,
+    announcement: room.announcement || '',
+    admins: (Array.isArray(room.admins) ? room.admins : []).map((id) => { const u = findUserById(id); return { id, name: u ? (u.nickname || u.username) : '房管' }; }),
+    mutedUsers: Object.keys(room.muted || {}).filter((id) => { const m = room.muted[id]; return m && (!m.until || m.until > Date.now()); }).map((id) => { const u = findUserById(id); return { id, name: u ? (u.nickname || u.username) : '岛民', until: (room.muted[id] || {}).until || 0, reason: (room.muted[id] || {}).reason || '' }; }),
     online: countRoomFocus(room.id), ambient: ambientOf(room.id), memoryCount: Array.isArray(room.memories) ? room.memories.length : 0,
     last: last ? { userId: last.userId || '', name: last.name, text: String(last.text || '[消息]').slice(0, 80), ts: last.ts } : null,
   };
@@ -765,14 +788,30 @@ function purgeOldMessages(cutoffTs, opts = {}) {
   db.messages = db.messages.filter((m) => !ids.has(m.id));
   const files = cleanupMediaFromMessages(removed);
   saveDbNow();
-  if (opts.broadcast !== false) broadcast('messages:bulk-delete', { ids: [...ids], roomId });
+  if (opts.broadcast !== false) broadcast('messages:bulk-delete', { ids: [...ids], roomId, cloudOnly: true, reason: opts.reason || 'cloud-cleanup' });
   return { removed: removed.length, files };
 }
+function pruneDailyState() {
+  let removed = 0;
+  const now = Date.now();
+  const dayMs = (k) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(k)); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : 0; };
+  const cutoffCards = now - 30 * 86400000;
+  for (const k of Object.keys(db.dailyCards || {})) {
+    if (dayMs(k) < cutoffCards) { delete db.dailyCards[k]; removed++; }
+  }
+  const cutoffPicks = now - 14 * 86400000;
+  for (const k of Object.keys(db.moodPicks || {})) {
+    if (dayMs(k) < cutoffPicks) { delete db.moodPicks[k]; removed++; }
+  }
+  if (removed) saveDb();
+  return removed;
+}
 function runRetentionCleanup() {
-  const res = purgeOldMessages(Date.now() - MESSAGE_RETENTION_MS, { broadcast: true });
+  const res = purgeOldMessages(Date.now() - MESSAGE_RETENTION_MS, { broadcast: true, reason: 'retention' });
   const orphan = cleanupOrphanUploads(MESSAGE_RETENTION_MS);
-  if (res.removed || res.files || orphan) console.log(`[retention] 清理 ${res.removed} 条超过 ${RETENTION_HOURS} 小时的消息，删除 ${res.files + orphan} 个媒体文件`);
-  return { ...res, orphan };
+  const pruned = pruneDailyState();
+  if (res.removed || res.files || orphan || pruned) console.log(`[retention] 清理 ${res.removed} 条超过 ${RETENTION_HOURS} 小时的消息，删除 ${res.files + orphan} 个媒体文件，清理 ${pruned} 条过期每日数据`);
+  return { ...res, orphan, pruned };
 }
 
 function areFriends(a, b) {
@@ -1045,9 +1084,9 @@ function publicUser(u) {
     mute: u.mute ? { until: u.mute.until || 0, reason: u.mute.reason || '', at: u.mute.at || 0 } : null,
     points: Math.max(0, Math.floor(Number(u.points) || 0)),
     title: typeof u.title === 'string' ? u.title : '',
-    theme: ['mist', 'peach', 'ocean', 'lavender', 'mint'].includes(u.theme) ? u.theme : 'mist',
-    frame: ['none', 'glow', 'star', 'wave', 'ring', 'aurora'].includes(u.frame) ? u.frame : 'none',
-    bubble: ['classic', 'cloud', 'note', 'ocean', 'star'].includes(u.bubble) ? u.bubble : 'classic',
+    theme: ['mist', 'peach', 'ocean', 'lavender', 'mint', 'sunset'].includes(u.theme) ? u.theme : 'mist',
+    frame: ['none', 'glow', 'star', 'wave', 'ring', 'aurora', 'sakura'].includes(u.frame) ? u.frame : 'none',
+    bubble: ['classic', 'cloud', 'note', 'ocean', 'star', 'glass'].includes(u.bubble) ? u.bubble : 'classic',
     entrance: ['none', 'wave', 'sparkle', 'heart'].includes(u.entrance) ? u.entrance : 'none',
     wallpaper: (typeof u.wallpaper === 'string' && /^\/media\/[iva]_[a-f0-9]{24}\.[a-z0-9]{2,5}$/.test(u.wallpaper)) ? u.wallpaper : '',
   };
@@ -1317,6 +1356,8 @@ const loginIpHits = new Map();   // ip -> [ts]        登录 IP 限流
 const registerHits = new Map();  // ip -> [ts]        注册 IP 限流
 const loginFails = new Map();    // 用户名小写 -> { count, firstAt, lockedUntil }  失败锁定
 const uploadHits = new Map();    // userId -> [ts]    上传限流
+const whisperHits = new Map();   // userId -> [ts]    悄悄话纸条独立限流
+const ambientHits = new Map();   // roomId:userId -> [ts]  房间音景切换限流
 
 const hitApiLimit = (ip) => hitWindow(apiHits, ip, GENERAL_WINDOW, GENERAL_MAX);
 const hitRegisterLimit = (ip) => hitWindow(registerHits, ip, REGISTER_WINDOW, REGISTER_MAX);
@@ -1356,7 +1397,7 @@ setInterval(() => {
     const keep = arr.filter((t) => now - t < 10000);
     if (keep.length) buckets.set(k, keep); else buckets.delete(k);
   }
-  for (const [map, win] of [[apiHits, GENERAL_WINDOW], [loginIpHits, LOGIN_IP_WINDOW], [registerHits, REGISTER_WINDOW], [uploadHits, 10 * 60 * 1000]]) {
+  for (const [map, win] of [[apiHits, GENERAL_WINDOW], [loginIpHits, LOGIN_IP_WINDOW], [registerHits, REGISTER_WINDOW], [uploadHits, 10 * 60 * 1000], [whisperHits, 10 * 1000], [ambientHits, 10 * 1000]]) {
     for (const [k, arr] of map) {
       const keep = arr.filter((t) => now - t < win);
       if (keep.length) map.set(k, keep); else map.delete(k);
@@ -1537,8 +1578,9 @@ function sendFile(req, res, filePath) {
       'Cache-Control': isHtml ? 'no-store' : 'public, max-age=0, must-revalidate',
       'Last-Modified': st.mtime.toUTCString(),
       ...COMMON_SEC_HEADERS,
+      ...(res._cors || {}),
       'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Resource-Policy': 'same-origin',
+      'Cross-Origin-Resource-Policy': res._corp || 'same-origin',
     };
     if (isHtml) headers['Content-Security-Policy'] = HTML_CSP;
     else if (ext === '.svg') headers['Content-Security-Policy'] = SVG_CSP;
@@ -1602,6 +1644,12 @@ function serveStatic(req, res, pathname) {
   }
   if (pathname === '/' || pathname === '/love') {
     return sendFile(req, res, path.join(PUBLIC_DIR, 'index.html'));
+  }
+  // 安卓 APK 从 file:// 页面拉更新信息，需要允许 null 来源读取这个公开 JSON
+  if (pathname === '/update.json') {
+    res._cors = corsHeadersFor(req);
+    res._corp = 'cross-origin';
+    return sendFile(req, res, path.join(PUBLIC_DIR, 'update.json'));
   }
   if (pathname === ADMIN_PATH || pathname === ADMIN_PATH + '/') {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -2404,7 +2452,7 @@ async function handleApi(req, res, url) {
     if (!name) return sendJson(res, 400, { ok: false, msg: '请输入房间名称' });
     if (db.rooms.some((r) => r.name === name)) return sendJson(res, 409, { ok: false, msg: '已经有同名房间了，换一个吧' });
     if (db.rooms.length >= 60) return sendJson(res, 400, { ok: false, msg: '房间太多了，先删几个吧' });
-    const room = { id: rid('r'), name, topic, createdAt: Date.now(), createdBy: a.user.id };
+    const room = { id: rid('r'), name, topic, createdAt: Date.now(), createdBy: a.user.id, announcement: '', admins: [], muted: {}, memories: [] };
     db.rooms.push(room);
     saveDb();
     const pub = roomPublic(room);
@@ -2441,6 +2489,10 @@ async function handleApi(req, res, url) {
           msg: '你已被禁言：' + muteText(a.user.mute) + (a.user.mute.reason ? '，原因：' + a.user.mute.reason : ''),
           mute: a.user.mute,
         });
+      }
+      const rmute = roomMuteOf(room, a.user.id);
+      if (rmute) {
+        return sendJson(res, 403, { ok: false, code: 'ROOM_MUTED', msg: '你在本房间已被房管禁言' + (rmute.reason ? '：' + rmute.reason : '') + (rmute.until ? '，解除时间 ' + new Date(rmute.until).toLocaleString('zh-CN') : ''), mute: rmute });
       }
       const b = await readBody(req);
       let rawText = clean(b.text, MAX_TEXT + 1);
@@ -2693,7 +2745,9 @@ async function handleApi(req, res, url) {
     if (idx < 0) return sendJson(res, 404, { ok: false, msg: '消息不存在' });
     const msg = db.messages[idx];
     const isAdmin = hasAdminPower(a);
-    if (msg.userId !== a.user.id && !isAdmin) return sendJson(res, 403, { ok: false, msg: '只能删除自己的消息' });
+    const roomOfMsg = roomById(msg.roomId);
+    const canMod = hasRoomPower(a, roomOfMsg);
+    if (msg.userId !== a.user.id && !canMod) return sendJson(res, 403, { ok: false, msg: '只能删除自己的消息' });
     db.messages.splice(idx, 1);
     cleanupMediaFromMessages([msg]);
     saveDb();
@@ -3178,6 +3232,17 @@ async function handleApi(req, res, url) {
     if (toId === a.user.id) return sendJson(res, 400, { ok: false, msg: '不能给自己传纸条' });
     const target = findUserById(toId);
     if (!target || target.ban) return sendJson(res, 404, { ok: false, msg: '对方不在岛上' });
+    // 只允许在同一个房间里的两个人传纸条，且任何一方拉黑都不能发送
+    const myFocus = roomFocus.get(a.user.id), toFocus = roomFocus.get(toId);
+    if (!myFocus || myFocus.roomId !== room.id || !toFocus || toFocus.roomId !== room.id) {
+      return sendJson(res, 403, { ok: false, msg: '你们现在不在同一个房间哦' });
+    }
+    const myBlocked = Array.isArray(a.user.blocked) ? a.user.blocked : [];
+    const toBlocked = Array.isArray(target.blocked) ? target.blocked : [];
+    if (myBlocked.includes(toId) || toBlocked.includes(a.user.id)) {
+      return sendJson(res, 403, { ok: false, msg: '你们之间现在不能传纸条' });
+    }
+    if (hitWindow(whisperHits, a.user.id, 10 * 1000, 5)) return sendJson(res, 429, { ok: false, msg: '纸条传得太快啦，慢一点' });
     const c = clients.get(toId);
     if (!c || !c.conns.size) return sendJson(res, 409, { ok: false, msg: '对方暂时不在线，纸条没寄到' });
     text = filterSensitive(text);
@@ -3226,6 +3291,13 @@ async function handleApi(req, res, url) {
     const a = requireAuth(req, res, url); if (!a) return;
     const room = roomById(mamb[1]);
     if (!room) return sendJson(res, 404, { ok: false, msg: '房间不存在' });
+    const focused = (roomFocus.get(a.user.id) || {}).roomId === room.id;
+    if (!(focused || room.createdBy === a.user.id || (a.user.role || 'user') === 'admin')) {
+      return sendJson(res, 403, { ok: false, msg: '只有在当前房间里的岛民才能切换音景' });
+    }
+    if (hitWindow(ambientHits, room.id + ':' + a.user.id, 10 * 1000, 5)) {
+      return sendJson(res, 429, { ok: false, msg: '音景切换太快啦，慢一点' });
+    }
     const b = await readBody(req);
     const type = String(b.type || '');
     const allowed = ['rain', 'wave', 'fire', 'cafe'];
@@ -3326,7 +3398,10 @@ async function handleApi(req, res, url) {
     deliverDueLetters();
     const list = db.timedLetters.filter((L) => L && (L.fromId === a.user.id || L.toId === a.user.id))
       .sort((x, y) => y.createdAt - x.createdAt).slice(0, 100)
-      .map((L) => ({ id: L.id, self: !!L.self, mine: L.fromId === a.user.id, fromName: L.self ? '未来的你' : L.fromName, toName: L.self ? (L.fromName || '我') : ((findUserById(L.toId) || {}).nickname || '好友'), text: L.text, days: L.days, createdAt: L.createdAt, deliverAt: L.deliverAt, delivered: !!L.delivered, locked: !L.delivered && L.toId === a.user.id, leftMs: Math.max(0, L.deliverAt - Date.now()) }));
+      .map((L) => {
+        const locked = !L.delivered && L.toId === a.user.id;
+        return { id: L.id, self: !!L.self, mine: L.fromId === a.user.id, fromName: L.self ? '未来的你' : L.fromName, toName: L.self ? (L.fromName || '我') : ((findUserById(L.toId) || {}).nickname || '好友'), text: locked ? '' : L.text, days: L.days, createdAt: L.createdAt, deliverAt: L.deliverAt, delivered: !!L.delivered, locked, leftMs: Math.max(0, L.deliverAt - Date.now()) };
+      });
     return sendJson(res, 200, { ok: true, letters: list, serverNow: Date.now() });
   }
 
@@ -3802,6 +3877,232 @@ async function handleApi(req, res, url) {
     return sendJson(res, 404, { ok: false, msg: 'not found' });
   }
 
+
+  /* ================= v3.5.0 房间公告 / 房管 / 稍后提醒 / 海风日记 / 房间周报 / 听歌猜曲 ================= */
+  let ra = p.match(/^\/api\/rooms\/([A-Za-z0-9_\-]+)\/announcement$/);
+  if (ra) {
+    const a = requireAuth(req, res, url); if (!a) return;
+    const room = roomById(ra[1]);
+    if (!room) return sendJson(res, 404, { ok: false, msg: '房间不存在' });
+    if (m === 'GET') return sendJson(res, 200, { ok: true, announcement: room.announcement || '', canEdit: hasRoomPower(a, room) });
+    if (m === 'POST') {
+      if (!hasRoomPower(a, room)) return sendJson(res, 403, { ok: false, msg: '只有房主、房管或管理员可以设置公告' });
+      const b = await readBody(req);
+      let text = clean(b.announcement != null ? b.announcement : (b.text || ''), 300);
+      if (text) text = filterSensitive(text);
+      room.announcement = text;
+      addAudit(a.user, 'room.announcement', 'room', room.id, room.name, text ? ('更新房间公告：' + text.slice(0, 80)) : '清空房间公告');
+      saveDbNow();
+      broadcast('room', { room: roomPublic(room) });
+      return sendJson(res, 200, { ok: true, room: roomPublic(room) });
+    }
+  }
+
+  let radm = p.match(/^\/api\/rooms\/([A-Za-z0-9_\-]+)\/admins$/);
+  if (radm && m === 'POST') {
+    const a = requireAuth(req, res, url); if (!a) return;
+    const room = roomById(radm[1]);
+    if (!room) return sendJson(res, 404, { ok: false, msg: '房间不存在' });
+    const ownerPower = hasAdminPower(a) || room.createdBy === a.user.id;
+    if (!ownerPower) return sendJson(res, 403, { ok: false, msg: '只有房主或管理员可以任命房管' });
+    const b = await readBody(req);
+    const uid = clean(b.userId, 64), action = b.action === 'remove' ? 'remove' : 'add';
+    const target = findUserById(uid);
+    if (!target) return sendJson(res, 404, { ok: false, msg: '用户不存在' });
+    if (target.id === room.createdBy) return sendJson(res, 400, { ok: false, msg: '房主本来就是最高管理啦' });
+    if (!Array.isArray(room.admins)) room.admins = [];
+    if (action === 'add') { if (!room.admins.includes(uid)) { if (room.admins.length >= 5) return sendJson(res, 400, { ok: false, msg: '每个房间最多 5 位房管' }); room.admins.push(uid); } }
+    else room.admins = room.admins.filter((x) => x !== uid);
+    addAudit(a.user, action === 'add' ? 'room.admin.add' : 'room.admin.remove', 'room', room.id, room.name, (action === 'add' ? '任命房管：' : '取消房管：') + (target.nickname || target.username));
+    saveDbNow();
+    broadcast('room', { room: roomPublic(room) });
+    sendToUser(uid, 'toast', { text: action === 'add' ? ('你已被设为 #' + room.name + ' 的房管') : ('你已被取消 #' + room.name + ' 的房管身份') });
+    return sendJson(res, 200, { ok: true, room: roomPublic(room) });
+  }
+
+  let rmod = p.match(/^\/api\/rooms\/([A-Za-z0-9_\-]+)\/mod$/);
+  if (rmod && m === 'POST') {
+    const a = requireAuth(req, res, url); if (!a) return;
+    const room = roomById(rmod[1]);
+    if (!room) return sendJson(res, 404, { ok: false, msg: '房间不存在' });
+    if (!hasRoomPower(a, room)) return sendJson(res, 403, { ok: false, msg: '只有房主、房管或管理员可以管理房间' });
+    const b = await readBody(req);
+    const action = String(b.action || '');
+    if (action === 'clear') {
+      const removed = db.messages.filter((x) => x.roomId === room.id);
+      db.messages = db.messages.filter((x) => x.roomId !== room.id);
+      cleanupMediaFromMessages(removed);
+      addAudit(a.user, 'room.clear', 'room', room.id, room.name, '清空房间消息 ' + removed.length + ' 条');
+      saveDbNow();
+      broadcast('room:cleared', { roomId: room.id, by: a.user.nickname || a.user.username });
+      return sendJson(res, 200, { ok: true, cleared: removed.length });
+    }
+    const target = findUserById(clean(b.userId, 64));
+    if (!target) return sendJson(res, 404, { ok: false, msg: '用户不存在' });
+    if (target.id === a.user.id) return sendJson(res, 400, { ok: false, msg: '不能对自己操作' });
+    if (hasRoomPower({ user: target }, room)) return sendJson(res, 400, { ok: false, msg: '不能管理房主、房管或管理员' });
+    if (action === 'mute') {
+      const mins = Math.min(7 * 24 * 60, Math.max(1, parseInt(b.minutes || 10, 10) || 10));
+      const reason = reasonText(b.reason, '违反房间秩序');
+      if (!room.muted || typeof room.muted !== 'object') room.muted = {};
+      room.muted[target.id] = { until: Date.now() + mins * 60000, reason, by: a.user.id, at: Date.now() };
+      addAudit(a.user, 'room.mute', 'room', room.id, room.name, '房间禁言 @' + target.username + ' ' + mins + ' 分钟：' + reason);
+      saveDbNow();
+      broadcast('room', { room: roomPublic(room) });
+      sendToUser(target.id, 'toast', { text: '你已被 #' + room.name + ' 房管禁言 ' + mins + ' 分钟：' + reason });
+      broadcast('room:mod', { roomId: room.id, action: 'mute', userId: target.id, name: target.nickname || target.username, minutes: mins });
+      return sendJson(res, 200, { ok: true, room: roomPublic(room) });
+    }
+    if (action === 'unmute') {
+      if (room.muted) delete room.muted[target.id];
+      addAudit(a.user, 'room.unmute', 'room', room.id, room.name, '解除房间禁言 @' + target.username);
+      saveDbNow();
+      broadcast('room', { room: roomPublic(room) });
+      return sendJson(res, 200, { ok: true, room: roomPublic(room) });
+    }
+    if (action === 'kick') {
+      sendToUser(target.id, 'toast', { text: '你已被请出 #' + room.name + (b.reason ? '：' + clean(b.reason, 60) : '') });
+      broadcast('room:mod', { roomId: room.id, action: 'kick', userId: target.id, name: target.nickname || target.username });
+      return sendJson(res, 200, { ok: true });
+    }
+    return sendJson(res, 400, { ok: false, msg: '未知操作' });
+  }
+
+  if (p === '/api/reminders' && (m === 'GET' || m === 'POST')) {
+    const a = requireAuth(req, res, url); if (!a) return;
+    const now = Date.now();
+    if (m === 'GET') {
+      const list = (db.reminders || []).filter((r) => r && r.userId === a.user.id && (r.remindAt > now - 86400000)).sort((x, y) => x.remindAt - y.remindAt).slice(0, 60);
+      return sendJson(res, 200, { ok: true, reminders: list.map((r) => ({ ...r, mine: true })), serverNow: now });
+    }
+    if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '慢一点，稍后再试' });
+    const b = await readBody(req);
+    const kind = b.kind === 'message' ? 'message' : 'remind';
+    let remindAt = Number(b.remindAt) || 0;
+    if (!remindAt && b.minutes) remindAt = now + Math.max(1, Math.min(43200, Number(b.minutes) || 1)) * 60000;
+    if (remindAt < now + 3000) return sendJson(res, 400, { ok: false, msg: '提醒时间要在 3 秒以后' });
+    if (remindAt > now + 30 * 86400000) return sendJson(res, 400, { ok: false, msg: '最多只能定时到 30 天后' });
+    let text = clean(b.text, 500);
+    if (!text) return sendJson(res, 400, { ok: false, msg: '写点内容再定时吧' });
+    text = filterSensitive(text);
+    let roomId = '';
+    if (kind === 'message') {
+      const room = roomById(clean(b.roomId, 64));
+      if (!room) return sendJson(res, 404, { ok: false, msg: '房间不存在' });
+      roomId = room.id;
+      if (roomMuteOf(room, a.user.id)) return sendJson(res, 403, { ok: false, msg: '你在本房间被禁言中，暂时不能定时发言' });
+    }
+    const mine = (db.reminders || []).filter((r) => r && r.userId === a.user.id && !r.sent);
+    if (mine.length >= 30) return sendJson(res, 400, { ok: false, msg: '待发送的提醒太多了，先等几条发完吧' });
+    const R = { id: rid('rm'), userId: a.user.id, kind, text, roomId, messageId: clean(b.messageId, 80), remindAt, createdAt: now, sent: false };
+    db.reminders.push(R);
+    if (db.reminders.length > 2000) db.reminders = db.reminders.slice(-2000);
+    saveDb();
+    return sendJson(res, 200, { ok: true, reminder: R });
+  }
+  let rmd = p.match(/^\/api\/reminders\/([A-Za-z0-9_\-]+)$/);
+  if (rmd && m === 'DELETE') {
+    const a = requireAuth(req, res, url); if (!a) return;
+    const idx = (db.reminders || []).findIndex((r) => r && r.id === rmd[1] && r.userId === a.user.id);
+    if (idx < 0) return sendJson(res, 404, { ok: false, msg: '提醒不存在' });
+    db.reminders.splice(idx, 1); saveDb();
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (p === '/api/diary' && (m === 'GET' || m === 'POST')) {
+    const a = requireAuth(req, res, url); if (!a) return;
+    const date = todayKey();
+    const prompts = ['今天海风是什么味道的？', '今天有没有一句话，让你记了很久？', '今天做对了哪一件小事？', '如果今天能重来一次，你会停在哪个瞬间？', '今天最想感谢的人是谁？', '今天有没有偷偷开心一下？', '此刻的你，想对明天的自己说什么？'];
+    const prompt = prompts[Math.abs([...date].reduce((n, c) => n * 31 + c.charCodeAt(0), 7)) % prompts.length];
+    if (m === 'GET') {
+      const mine = Object.values(db.diaries || {}).filter((d) => d && d.userId === a.user.id).sort((x, y) => (y.date || '').localeCompare(x.date || '')).slice(0, 31);
+      return sendJson(res, 200, { ok: true, date, prompt, today: (db.diaries || {})[date + ':' + a.user.id] || null, diaries: mine });
+    }
+    if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '写日记不用这么快，慢慢来' });
+    const b = await readBody(req);
+    let text = clean(b.text, 600);
+    if (!text) return sendJson(res, 400, { ok: false, msg: '写下今天的一点心情吧' });
+    text = filterSensitive(text);
+    const key = date + ':' + a.user.id;
+    const old = db.diaries[key];
+    const D = { id: old ? old.id : rid('dy'), date, userId: a.user.id, name: a.user.nickname || a.user.username, text, mood: clean(b.mood, 12), createdAt: old ? old.createdAt : Date.now(), updatedAt: Date.now() };
+    db.diaries[key] = D;
+    if (Object.keys(db.diaries).length > 3000) {
+      const keys = Object.keys(db.diaries).sort((x, y) => String(db.diaries[x].date || '').localeCompare(String(db.diaries[y].date || '')));
+      for (const k of keys.slice(0, keys.length - 3000)) delete db.diaries[k];
+    }
+    saveDb();
+    return sendJson(res, 200, { ok: true, date, prompt, today: D });
+  }
+
+  let rep = p.match(/^\/api\/rooms\/([A-Za-z0-9_\-]+)\/report$/);
+  if (rep && m === 'GET') {
+    const a = requireAuth(req, res, url); if (!a) return;
+    const room = roomById(rep[1]);
+    if (!room) return sendJson(res, 404, { ok: false, msg: '房间不存在' });
+    const now = Date.now(), since = now - 7 * 86400000;
+    const msgs = db.messages.filter((x) => x.roomId === room.id && Number(x.ts) >= since);
+    const byUser = new Map(), byDay = new Map(), byHour = new Array(24).fill(0);
+    let reactions = 0, media = 0;
+    let top = null;
+    for (const x of msgs) {
+      const nm = x.name || '岛民';
+      byUser.set(nm, (byUser.get(nm) || 0) + 1);
+      const dk = new Date(Number(x.ts) || now).toISOString().slice(0, 10);
+      byDay.set(dk, (byDay.get(dk) || 0) + 1);
+      byHour[new Date(Number(x.ts) || now).getHours()]++;
+      if (x.media) media++;
+      const rc = Object.values(x.reactions || {}).reduce((n, arr) => n + (Array.isArray(arr) ? arr.length : 0), 0);
+      reactions += rc;
+      if (rc > 0 && (!top || rc > top.rc)) top = { name: nm, text: String(x.text || '[消息]').slice(0, 60), rc };
+    }
+    const posters = [...byUser.entries()].map(([name, count]) => ({ name, count })).sort((x, y) => y.count - x.count).slice(0, 5);
+    const days = [...byDay.entries()].map(([date, count]) => ({ date, count })).sort((x, y) => x.date.localeCompare(y.date));
+    const peakHour = byHour.indexOf(Math.max(...byHour));
+    const total = msgs.length;
+    let summary = total ? ('本周 #' + room.name + ' 一共聊了 ' + total + ' 句，' + (posters[0] ? posters[0].name + ' 最活跃' : '大家都很安静') + '。') : ('本周 #' + room.name + ' 还很安静，去说第一句话吧。');
+    if (total) summary += '最热闹的是 ' + peakHour + ':00–' + ((peakHour + 1) % 24) + ':00。';
+    return sendJson(res, 200, { ok: true, room: { id: room.id, name: room.name }, range: { from: since, to: now }, total, activeDays: byDay.size, media, reactions, posters, days, peakHour, topMessage: top, summary });
+  }
+
+  if (p === '/api/song-guess' && (m === 'GET' || m === 'POST')) {
+    const a = requireAuth(req, res, url); if (!a) return;
+    const SONGS = [
+      { id: 'sg1', title: '海誓山盟', artist: '王震', url: 'music/haishishanmeng.mp3' },
+      { id: 'sg2', title: '如果呢', artist: '郑润泽', url: 'music/ruguo_ne.mp3' },
+      { id: 'sg3', title: '戒烟', artist: '李荣浩', url: 'music/jieyan.mp3' },
+      { id: 'sg4', title: '我爱你但是我要回家', artist: '未知歌手', url: 'music/woaini_huijia.mp3' },
+      { id: 'sg5', title: 'Everybody Dies In Their Nightmares', artist: 'XXXTENTACION', url: 'music/everybody_dies.mp3' },
+      { id: 'sg6', title: '下雨天', artist: '南拳妈妈', url: 'music/xiayutian.mp3' },
+      { id: 'sg7', title: '日不落', artist: '蔡依林', url: 'music/ribuluo.mp3' },
+    ];
+    const date = todayKey();
+    let h = 0; for (const c of date) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const song = SONGS[h % SONGS.length];
+    const opts = SONGS.filter((x) => x.id !== song.id).map((x) => x.title);
+    let sh = h; const shuffled = [];
+    for (let i = 0; i < opts.length; i++) { sh = (sh * 1664525 + 1013904223) >>> 0; const j = sh % opts.length; shuffled.push(opts[j]); }
+    const options = [...new Set([song.title, ...shuffled])].slice(0, 4).sort((x, y) => (x + date).localeCompare(y + date) || x.localeCompare(y));
+    const key = date + ':' + a.user.id;
+    const entry = db.songGuess[key] || null;
+    const scores = new Map();
+    for (const [k, v] of Object.entries(db.songGuess || {})) { if (!v || !v.correct) continue; const uid = k.split(':')[1]; scores.set(uid, (scores.get(uid) || 0) + 1); }
+    const leaderboard = [...scores.entries()].map(([uid, score]) => { const u = findUserById(uid); return { userId: uid, name: u ? (u.nickname || u.username) : '岛民', score }; }).sort((x, y) => y.score - x.score).slice(0, 10);
+    if (m === 'GET') {
+      return sendJson(res, 200, { ok: true, date, song: { id: song.id, url: song.url, artist: song.artist }, options, answered: entry ? entry.guess : '', correct: entry ? !!entry.correct : false, answer: entry ? song.title : '', myScore: scores.get(a.user.id) || 0, leaderboard, serverNow: Date.now() });
+    }
+    if (entry) return sendJson(res, 200, { ok: true, already: true, correct: !!entry.correct, answer: song.title, myScore: scores.get(a.user.id) || 0 });
+    const b = await readBody(req);
+    const guess = clean(b.guess, 80);
+    if (!guess) return sendJson(res, 400, { ok: false, msg: '先选一个答案吧' });
+    const correct = guess.toLowerCase() === song.title.toLowerCase();
+    db.songGuess[key] = { guess, correct, at: Date.now() };
+    if (correct) { const u = findUserById(a.user.id); if (u) { u.points = Math.max(0, Number(u.points) || 0) + 5; } }
+    saveDb();
+    const newScore = (scores.get(a.user.id) || 0) + (correct ? 1 : 0);
+    return sendJson(res, 200, { ok: true, correct, answer: song.title, myScore: newScore, gained: correct ? 5 : 0 });
+  }
+
   return sendJson(res, 404, { ok: false, msg: 'not found' });
 }
 
@@ -3883,13 +4184,46 @@ const server = http.createServer(async (req, res) => {
 
 // 防慢速请求 / 超大请求头拖垮服务器
 server.headersTimeout = 20000;
-server.requestTimeout = 30000;
+server.requestTimeout = 120000; // 10MB 视频在手机弱网下上传可能超过 30 秒，放宽到 120 秒
 server.keepAliveTimeout = 65000;
 server.maxHeadersCount = 100;
 server.on('clientError', (err, socket) => {
   if (socket && socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
 });
 process.on('unhandledRejection', (e) => { console.error('[unhandledRejection]', e); });
+
+function processDueReminders() {
+  if (!Array.isArray(db.reminders) || !db.reminders.length) return;
+  const now = Date.now();
+  let changed = false;
+  for (const r of db.reminders) {
+    if (!r || r.sent || Number(r.remindAt) > now) continue;
+    r.sent = true; r.sentAt = now; changed = true;
+    const u = findUserById(r.userId);
+    if (!u || u.ban) continue;
+    if (r.kind === 'message') {
+      const room = roomById(r.roomId);
+      if (!room || !r.text) continue;
+      if (u.mute || roomMuteOf(room, u.id)) continue;
+      const msg = { id: rid('m'), roomId: room.id, seq: db.nextSeq++, userId: u.id, username: u.username, name: u.nickname, text: r.text, ts: now, replyTo: null, kind: 'text', media: null, images: [], mentions: [] };
+      db.messages.push(msg);
+      const roomMsgs = db.messages.filter((x) => x.roomId === room.id);
+      if (roomMsgs.length > MAX_MSGS_PER_ROOM) {
+        const dropped = roomMsgs.slice(0, roomMsgs.length - MAX_MSGS_PER_ROOM);
+        const drop = new Set(dropped.map((x) => x.id));
+        db.messages = db.messages.filter((x) => !drop.has(x.id));
+        cleanupMediaFromMessages(dropped);
+      }
+      broadcast('message', { roomId: room.id, message: publicMessage(msg) });
+      broadcast('room', { room: roomPublic(room) });
+    } else {
+      notifyUser(r.userId, { type: 'reminder', title: '稍后提醒', body: String(r.text || '').slice(0, 120), data: { view: 'chat', roomId: r.roomId || '', messageId: r.messageId || '' } });
+    }
+  }
+  if (changed) saveDb();
+}
+setInterval(() => { try { processDueReminders(); } catch (e) { console.error('[reminders]', e.message); } }, 8000).unref?.();
+setTimeout(() => { try { processDueReminders(); } catch {} }, 2000).unref?.();
 
 server.listen(PORT, HOST, () => {
   console.log(`昕屿 v${VERSION} 已启动： http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  （同时支持 /love；管理后台入口已隐藏，可通过 ADMIN_PATH 环境变量自定义）`);

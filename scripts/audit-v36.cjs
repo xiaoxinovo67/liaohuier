@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+/* 昕屿 3.6.0 / 正式版 1.0 发布前静态审计（零第三方依赖） */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const ROOT = path.resolve(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const results = [];
+function check(name, condition, detail = '') {
+  results.push({ name, ok: !!condition, detail });
+  console.log((condition ? 'PASS ' : 'FAIL ') + name + (detail ? ' · ' + detail : ''));
+}
+function compareVer(a, b) {
+  const pa = String(a).replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+  const pb = String(b).replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d > 0 ? 1 : -1;
+  }
+  return 0;
+}
+const app = read('public/app.js');
+const ny = read('public/newyear.js');
+const css = read('public/v36-newyear.css');
+const html = read('public/index.html');
+const gradle = read('android/app/build.gradle');
+const main = read('android/app/src/main/java/com/liaohuier/app/MainActivity.java');
+const sync = read('android/sync-assets.sh');
+const update = JSON.parse(read('public/update.json'));
+const pkg = JSON.parse(read('package.json'));
+const releaseMode = process.argv.includes('--release');
+
+check('技术版本递增', app.includes("APP_VERSION = '3.6.0'") && pkg.version === '3.6.0' && update.version === '3.6.0');
+check('安卓 versionCode/versionName', /versionCode\s+33/.test(gradle) && /versionName\s+"3\.6\.0"/.test(gradle));
+check('WebView UA 同步', main.includes('XinyuApp/3.6.0'));
+check('旧版能识别升级', compareVer('3.6.0', '3.5.0') > 0 && compareVer('3.5.0', '3.6.0') < 0);
+check('不会错误改成 1.0.0 技术版本', compareVer('1.0.0', '3.5.0') < 0);
+check('正式版 1.0 对外标识', html.includes('正式版 1.0 纪念版') && update.officialName.includes('正式版 1.0'));
+check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.6.0') && html.includes('newyear.js?v=3.6.0'));
+check('活动资源进入 APK', sync.includes('v36-newyear.css') && sync.includes('newyear.js'));
+check('活动远程开关复用 update.json', update.newYearEnabled === true && app.includes("xy:update-info") && ny.includes('newYearEnabled'));
+check('登录成功才初始化活动', app.includes("xy:app-ready") && ny.includes("xy:app-ready"));
+check('退出登录清理活动', app.includes("xy:auth-hidden") && ny.includes("xy:auth-hidden"));
+check('液态玻璃导航仍接入', app.includes("l.href = 'liquid-dock.css") && app.includes("s.src = 'liquid-dock.js") && app.includes("get: () => 1.5") && !ny.includes('liquid-dock'));
+check('活动包体不超过 90 KiB', Buffer.byteLength(ny) + Buffer.byteLength(css) <= 90 * 1024, ((Buffer.byteLength(ny) + Buffer.byteLength(css)) / 1024).toFixed(1) + ' KiB');
+check('活动无网络请求 API', !/\bfetch\s*\(|XMLHttpRequest|EventSource|sendBeacon|WebSocket\s*\(/.test(ny));
+check('活动不读取令牌或 Cookie', !/lh_token|Authorization|document\.cookie|state\.token/.test(ny));
+check('活动不写服务器数据库', !/\/data\/db|\/api\/admin|\/api\/auth|saveDb\s*\(/.test(ny));
+check('活动无周期网络定时器', !/setInterval\s*\(/.test(ny));
+check('活动无原生弹窗', !/\b(alert|confirm|prompt)\s*\(/.test(ny));
+check('活动仅一处静态模板 innerHTML', (ny.match(/\.innerHTML\s*=/g) || []).length === 1 && ny.includes('root.innerHTML = STATIC_MARKUP'));
+check('倒数固定北京时间', ny.includes("Date.parse('2027-01-01T00:00:00+08:00')"));
+check('烟花性能上限', ny.includes('maxParticles: 48') && ny.includes('fxDprCap: 1.25') && ny.includes('elapsed >= 3600'));
+check('后台暂停与恢复', (ny.match(/visibilitychange/g) || []).length >= 1 && ny.includes('document.hidden'));
+check('减少动态效果支持', css.includes('@media(prefers-reduced-motion:reduce)') && ny.includes('prefers-reduced-motion: reduce'));
+check('本地音乐资源存在', fs.existsSync(path.join(ROOT, 'public/music/haishishanmeng.mp3')));
+check('视频气泡不预载', app.includes("v.preload = 'none'"));
+check('房间列表签名去重', app.includes('roomListSignature()') && app.includes('mobileRoomRenderSignature'));
+check('在线成员 80ms 合并', app.includes('queuePresenceRender(80)') && app.includes('presencePendingSig'));
+check('输入框高度合帧', app.includes('autoGrowRaf = requestAnimationFrame'));
+function fnBody(src, name) {
+  const start = src.indexOf('function ' + name + '(');
+  if (start < 0) return '';
+  let i = src.indexOf('(', start), paren = 0, mode = '';
+  for (; i < src.length; i++) {
+    const ch = src[i], nx = src[i + 1];
+    if (mode === 'line') { if (ch === '\n') mode = ''; continue; }
+    if (mode === 'block') { if (ch === '*' && nx === '/') { mode = ''; i++; } continue; }
+    if (mode) { if (ch === '\\') { i++; continue; } if (ch === mode) mode = ''; continue; }
+    if (ch === '/' && nx === '/') { mode = 'line'; i++; continue; }
+    if (ch === '/' && nx === '*') { mode = 'block'; i++; continue; }
+    if (ch === "'" || ch === '"' || ch === '`') { mode = ch; continue; }
+    if (ch === '(') paren++;
+    else if (ch === ')') { paren--; if (!paren) { i++; break; } }
+  }
+  const open = src.indexOf('{', i);
+  if (open < 0) return '';
+  let depth = 0;
+  mode = '';
+  for (let j = open; j < src.length; j++) {
+    const ch = src[j], nx = src[j + 1];
+    if (mode === 'line') { if (ch === '\n') mode = ''; continue; }
+    if (mode === 'block') { if (ch === '*' && nx === '/') { mode = ''; j++; } continue; }
+    if (mode) { if (ch === '\\') { j++; continue; } if (ch === mode) mode = ''; continue; }
+    if (ch === '/' && nx === '/') { mode = 'line'; j++; continue; }
+    if (ch === '/' && nx === '*') { mode = 'block'; j++; continue; }
+    if (ch === "'" || ch === '"' || ch === '`') { mode = ch; continue; }
+    if (ch === '{') depth++;
+    else if (ch === '}') { depth--; if (!depth) return src.slice(start, j + 1); }
+  }
+  return '';
+}
+const srv = read('server.js');
+const oldSrv = read('dist/pre-local-archive-backup/server.js');
+const bridge = read('android/app/src/main/java/com/liaohuier/app/NativeAudioBridge.java');
+const recentFn = fnBody(app, 'archiveRecent');
+const olderFn = fnBody(app, 'loadOlderMessages');
+const bulkDelFn = fnBody(app, 'onMessagesBulkDeleted');
+const clearFn = fnBody(app, 'clearLocalArchive');
+const manyFn = fnBody(app, 'archiveMany');
+check('本机报告最多 500 条且不整表 getAll', recentFn.includes('openCursor(ownerRange(owner), \'prev\')') && recentFn.includes('out.length >= cap') && !recentFn.includes('.getAll('));
+check('本机归档按账号隔离', app.includes("createObjectStore('user_messages', { keyPath: 'key' })") && app.includes("['ownerId', 'roomId']") && app.includes("['ownerId', 'ts']") && app.includes('msgStoreKey(owner, rec.id)'));
+check('清空本机只清当前账号', clearFn.includes('ownerRange(owner)') && clearFn.includes('IDBKeyRange.only(owner)') && !clearFn.includes('.clear()'));
+check('切账号清空内存归档与媒体 URL', app.includes('resetArchiveSessionView()') && fnBody(app, 'resetArchiveSessionView').includes('clearMediaObjectUrls()'));
+check('云端到期清理标记 cloudOnly', srv.includes('cloudOnly: true') && srv.includes("reason: 'retention'"));
+check('云端批量清理不删本机屏幕记录', bulkDelFn.includes('computeHasMoreOlder()') && !bulkDelFn.includes('.remove()') && !bulkDelFn.includes('state.messages.filter'));
+check('切后台回来不覆盖本机记录且保持阅读位置', !app.includes('state.messages = list;') && app.includes('const prevById = new Map(state.messages.map') && app.includes('keepScroll: !state.nearBottom'));
+check('向上翻优先读本地且不被 300 条截断', olderFn.includes('localMsgsBefore(first)') && olderFn.includes('slice(-80)') && !olderFn.includes('.slice(-300)') && olderFn.includes('preloadMediaUrls'));
+check('本机批量写入合并为单事务', manyFn.includes("db.transaction('user_messages', 'readwrite')") && manyFn.includes('for (const rec of clean) st.put(rec)') && !manyFn.includes('archiveMessage('));
+check('本地记录包含多图字段', fnBody(app, 'archiveCleanRecord').includes('images = m.images.map(cleanMediaItem)') && fnBody(app, 'preloadMediaUrls').includes('m.images'));
+check('导出导入界面与安卓原生分块桥接入', html.includes('id="btnExportLocal"') && html.includes('id="btnImportLocal"') && html.includes('id="inputArchiveFile"') && bridge.includes('beginBackupFile') && bridge.includes('appendBackupChunk') && bridge.includes('MediaStore.Downloads.EXTERNAL_CONTENT_URI') && main.includes('accept.contains("zip")'));
+check('备份文件不含登录令牌', !fnBody(app, 'exportLocalArchive').includes('state.token') && !fnBody(app, 'exportLocalArchive').includes('lh_token'));
+check('按钮绑定有防重复保护', fnBody(app, 'bindV25Inputs').includes('bindV25Inputs.done') && fnBody(app, 'bindDock').includes('bindDock.done'));
+const countRe = (s, re) => (s.match(re) || []).length;
+check('服务端未新增定时任务或 saveDb 次数', countRe(srv, /setInterval\s*\(/g) === countRe(oldSrv, /setInterval\s*\(/g) && countRe(srv, /saveDb\(/g) === countRe(oldSrv, /saveDb\(/g));
+check('安卓返回键先处理活动', ny.includes('window.xyHandleBack = function nyBack'));
+check('页面本地引用均存在', (() => {
+  const refs = [...html.matchAll(/(?:src|href)="([^"?]+)(?:\?[^" ]*)?"/g)].map((m) => m[1]).filter((x) => !/^(?:https?:|data:|#)/.test(x));
+  return refs.every((x) => fs.existsSync(path.join(ROOT, 'public', x)));
+})());
+check('CSS 大括号平衡', (css.match(/\{/g) || []).length === (css.match(/\}/g) || []).length);
+check('更新地址使用 HTTPS', /^https:\/\//.test(update.apkUrl));
+if (releaseMode) {
+  check('正式包不再指向旧 3.5.0 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO');
+  const apk = path.join(ROOT, 'dist/xinyu-v3.6.0-official-1.0.apk');
+  check('正式 APK 已生成', fs.existsSync(apk) && fs.statSync(apk).size > 1000000, fs.existsSync(apk) ? fs.statSync(apk).size + ' bytes' : 'missing');
+  if (fs.existsSync(apk)) {
+    const sha = crypto.createHash('sha256').update(fs.readFileSync(apk)).digest('hex');
+    const manifest = path.join(ROOT, 'dist/xinyu-v3.6.0-official-1.0.sha256');
+    check('APK SHA256 校验文件', fs.existsSync(manifest) && read('dist/xinyu-v3.6.0-official-1.0.sha256').includes(sha), sha);
+  }
+}
+const failed = results.filter((x) => !x.ok);
+console.log('\n' + (results.length - failed.length) + '/' + results.length + ' checks passed');
+if (failed.length) { console.error('Static audit failed: ' + failed.map((x) => x.name).join(', ')); process.exit(1); }

@@ -300,3 +300,136 @@ button, [role="button"], .side-link, .room-btn { -webkit-tap-highlight-color: tr
 }
 .memory-wall-link:active { transform: scale(.95); }
 .memory-wall-link b { color: var(--v34-blue); font-size: 11px; }
+
+/* ================= v3.4.1 · 手机优先 / 全屏我的 / 左滑收起 ================= */
+.pwd-wrap { position: relative; display: block; width: 100%; }
+.pwd-wrap .input { width: 100%; box-sizing: border-box; padding-right: 68px !important; }
+.pwd-toggle {
+  position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+  min-width: 52px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 10px;
+  background: rgba(120, 160, 200, .14); color: var(--ink-2, #35618f); font-size: 12px; font-weight: 700;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.pwd-toggle:active { transform: translateY(-50%) scale(.94); background: rgba(46, 141, 235, .18); color: #2E8DEB; }
+.pwd-toggle[aria-pressed="true"] { background: rgba(46, 141, 235, .18); color: #2E8DEB; }
+
+#mobilePlayer, #lobbyBanner, #pinnedBanner, #v34Strip > *, #siteBanners .banner, .toast {
+  touch-action: pan-y; will-change: transform, opacity;
+  transition: transform .2s cubic-bezier(.2,.85,.25,1), opacity .2s ease;
+}
+.is-swiping-out { pointer-events: none; }
+html[data-dismiss~="player"] #mobilePlayer,
+html[data-dismiss~="lobbyBanner"] #lobbyBanner,
+html[data-dismiss~="pinnedBanner"] #pinnedBanner,
+html[data-dismiss~="mood"] #moodTideCard,
+html[data-dismiss~="dailyCard"] #dailyCard,
+html[data-dismiss~="nightCard"] #nightLighthouseCard,
+html[data-dismiss~="ambientTag"] #ambientTag,
+html[data-dismiss~="memoryWall"] #btnMemoryWall { display: none !important; }
+
+@keyframes profilePageIn { from { opacity: .7; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 860px) {
+  /* “我的”改成整页全屏，不再只占下半屏 */
+  #modalProfile { align-items: stretch; justify-content: stretch; padding: 0; background: var(--panel); z-index: 82; }
+  #modalProfile .modal-scrim { display: none; }
+  #modalProfile .modal-card {
+    width: 100% !important; max-width: none; height: 100dvh; max-height: none;
+    border: 0; border-radius: 0; box-shadow: none; margin: 0;
+    padding: calc(20px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom));
+    animation: profilePageIn .2s cubic-bezier(.2,.85,.25,1) both;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  }
+  #modalProfile .modal-card::before { display: none; }
+  #modalProfile .modal-close { top: calc(12px + env(safe-area-inset-top)); right: 10px; width: 40px !important; height: 40px !important; }
+  #modalProfile .modal-head { padding-right: 44px; margin-bottom: 16px; }
+  #modalProfile .modal-head h2 { font-size: 24px; }
+  #modalProfile .modal-actions { position: static; margin-top: 8px; padding: 0; background: transparent; }
+  #modalProfile .avatar-edit { padding: 12px; gap: 12px; }
+  #modalProfile .update-card, #modalProfile .mode-card, #modalProfile .nav-switch-card { border-radius: 16px; }
+  #modalProfile .modal-foot { padding-bottom: 8px; }
+  #modalProfile .modal-foot .btn { flex: 1 1 calc(50% - 6px); justify-content: center; min-height: 44px; }
+
+  /* 聊天页：顶部所有长条压成一行横滑胶囊，左滑就能收起 */
+  .v34-strip {
+    flex-wrap: wrap !important; overflow: visible;
+    padding: 4px 10px 6px !important; gap: 5px 6px !important;
+  }
+  .v34-strip > .mood-tide, .v34-strip > .daily-card, .v34-strip > .night-card,
+  .v34-strip > .ambient-tag, .v34-strip > .memory-wall-link {
+    flex: 0 0 auto !important; width: auto !important; max-width: none; min-height: 36px;
+    padding: 4px 8px !important; border-radius: 14px !important; box-sizing: border-box;
+  }
+  .mood-tide { padding-bottom: 7px !important; gap: 0; }
+  .mood-options { width: auto; gap: 3px; }
+  .mood-btn { flex: 0 0 auto; min-height: 28px !important; padding: 3px 7px !important; font-size: 11px !important; }
+  .mood-bars { left: 8px; right: 8px; bottom: 2px; height: 3px; }
+  .daily-card { gap: 6px !important; max-width: min(64vw, 240px); }
+  .daily-mark { width: 26px; height: 26px; flex-basis: 26px; font-size: 14px; border-radius: 9px; }
+  .daily-main { min-width: 0; }
+  .daily-main b { font-size: 9.5px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .daily-main p { margin-top: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .daily-answers { display: none !important; }
+  .daily-btn { flex: none; padding: 5px 9px; min-height: 30px; font-size: 11.5px; }
+  .night-card { gap: 6px !important; }
+  .night-card .night-ico { font-size: 16px; }
+  .night-card b { font-size: 11.5px; white-space: nowrap; }
+  .night-card p { display: none; }
+  .night-card button { min-height: 30px; padding: 5px 9px; font-size: 11px; }
+  .ambient-tag { font-size: 11px; gap: 4px; white-space: nowrap; }
+  .ambient-tag b { white-space: nowrap; }
+  .memory-wall-link { min-height: 34px; padding: 4px 10px !important; white-space: nowrap; }
+
+  /* 音乐条更矮，歌名一行就够 */
+  .mobile-player { height: 44px; padding: 0 6px 0 10px; }
+  .mp-cover { width: 30px; height: 30px; border-radius: 8px; padding-bottom: 6px; }
+  .mp-open { gap: 8px; }
+  .mp-info b { font-size: 12px; }
+  .mp-info span { display: none; }
+  .mp-play { width: 36px !important; height: 36px !important; }
+
+  /* 大厅横幅压成一行，不抢聊天区 */
+  .lobby-banner { margin: 6px 10px 0 !important; padding: 5px 8px !important; gap: 6px; min-height: 34px; border-radius: 11px; }
+  .lobby-banner-mark { width: 24px; height: 24px; border-radius: 7px; }
+  .lobby-banner-tag { display: none; }
+  .lobby-banner-body p { display: block !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px !important; line-height: 1.4; -webkit-line-clamp: unset; }
+  .lobby-banner-edit { height: 30px; }
+  .pinned-banner { margin: 6px 10px 0 !important; padding: 5px 8px !important; border-radius: 11px; }
+  .pinned-body p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* 消息：平时只显示气泡，点一下气泡才展开操作，聊天记录能多看几屏 */
+  .chat-view .messages { padding: 8px 10px 4px; }
+  .msg-list { gap: 10px; }
+  .msg { max-width: 90%; }
+  .msg-acts { display: none !important; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+  .msg.is-actions-open .msg-acts { display: flex !important; }
+  .msg-reactions { display: none !important; }
+  .msg.is-actions-open .msg-reactions { display: flex !important; }
+  .msg-acts .msg-act { min-height: 34px; padding: 6px 12px; font-size: 12px; }
+  .bubble { padding: 8px 12px; }
+  .banners { gap: 4px; margin-bottom: 8px; }
+  .banners .banner { padding: 6px 9px; font-size: 11.5px; border-radius: 9px; }
+
+  /* 轻提示移到顶栏下方，不挡输入框和底部消息，也可以左滑划掉 */
+  .toasts { top: calc(60px + env(safe-area-inset-top)); bottom: auto; max-width: calc(100vw - 28px); pointer-events: none; }
+  .toast { pointer-events: auto; font-size: 12px; padding: 7px 11px; max-width: 100%; border-radius: 14px; box-shadow: 0 8px 24px rgba(20,60,110,.18); }
+}
+
+/* 切回前台的第一瞬间：暂停动画/过渡，避免 WebView 恢复时集中重绘卡顿 */
+html.is-resuming *, html.is-resuming *::before, html.is-resuming *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+html.is-resuming .paper-bg { will-change: auto !important; }
+
+
+/* v3.5.0p1 性能优化：只影响不可见的渲染开销，不改液态玻璃外观 */
+@media (max-width: 900px), (pointer: coarse) {
+  /* 长聊天记录只渲染屏幕附近的几条，远处消息不参与绘制，滑动更跟手 */
+  .msg { content-visibility: auto; contain-intrinsic-size: auto 76px; }
+  .msg-list { contain: layout style; }
+  .messages { overscroll-behavior: contain; }
+  .modal-card { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  /* 切回前台缓冲期：避免隐藏的弹窗/长列表一起参与合成 */
+  html.is-resuming .msg { content-visibility: auto; }
+}

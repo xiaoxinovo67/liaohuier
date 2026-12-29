@@ -317,6 +317,14 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 .store-stats b{font-size:16px; color:var(--top-ink); font-weight:700}
 .local-store .hint{color:var(--sub-ink); line-height:1.65}
 .local-store .modal-actions{justify-content:flex-start; margin-top:8px}
+.local-store .local-transfer-tip{margin-top:10px}
+.local-transfer-actions{display:flex; flex-wrap:wrap; gap:8px}
+.local-transfer-actions .btn{min-height:44px; flex:1 1 calc(50% - 8px); white-space:nowrap}
+.local-video-check{display:flex; align-items:center; gap:8px; min-height:44px; margin-top:6px; font-size:13px; line-height:1.45; color:var(--sub-ink); cursor:pointer}
+.local-video-check input{width:18px; height:18px; flex:0 0 auto; accent-color:#2f7de1}
+.local-video-check input:focus{outline:none}
+.local-transfer-status{padding:8px 10px; border-radius:10px; background:rgba(47,125,225,.08); font-size:12px}
+.local-transfer-status.is-err{color:#d94848}
 .search-box{background:rgba(255,255,255,.72); border:1px solid rgba(255,255,255,.9); border-radius:16px}
 .search-item{background:rgba(255,255,255,.56); border:1px solid rgba(255,255,255,.82); border-radius:14px; color:var(--ink)}
 .music-card{color:var(--ink)}

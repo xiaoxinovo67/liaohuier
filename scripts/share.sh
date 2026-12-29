@@ -4,7 +4,7 @@
 #        PORT=3100 bash scripts/share.sh  → 转发别的端口
 # 做的事：如果本机没有 cloudflared 就自动下载一个到 tools/bin/，然后开一条
 #         https://xxxx.trycloudflare.com 的公网链接（不用注册、不用绑卡、不用实名）。
-# 注意：关掉这个窗口 / 电脑休眠，链接就失效；想长期在线用 README 里的 Render 方案。
+# 注意：关掉这个窗口 / 电脑休眠，链接就失效；想长期在线用 README 里的部署方案。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

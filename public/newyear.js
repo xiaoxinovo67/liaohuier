@@ -1,0 +1,1159 @@
+/* 昕屿 · 海风跨年季 / 正式版 1.0
+ * 纯本机活动模块：不读取令牌、不上传聊天、不新增业务请求、不写服务器数据库。
+ * 所有动态文本使用 textContent 或 Canvas.fillText，避免把昵称、愿望当作 HTML。
+ */
+(() => {
+  'use strict';
+
+  const DEFAULTS = {
+    enabled: true,
+    startAt: '2026-12-31T00:00:00+08:00',
+    peakAt: '2026-12-31T23:55:00+08:00',
+    endAt: '2027-01-03T23:59:59+08:00',
+    maxParticles: 48,
+    fxDprCap: 1.25,
+    midnightFetch: false,
+    midnightBroadcast: false,
+    autoShowBannerOnce: true,
+  };
+  const config = window.XY_NEWYEAR = Object.assign({}, DEFAULTS, window.XY_NEWYEAR || {});
+  const START = Date.parse(config.startAt);
+  const PEAK = Date.parse(config.peakAt);
+  const END = Date.parse(config.endAt);
+  const MIDNIGHT = Date.parse('2027-01-01T00:00:00+08:00');
+  const EVENT_ID = 'ny-2027';
+  const PREFIX = 'xy_ny_v1_' + EVENT_ID + '_';
+  const SHARDS = ['visit', 'catch', 'wish', 'poster', 'share'];
+  const SIGN_COLORS = ['#78C8FF', '#8EE6D0', '#C6B8FF', '#FFD98A', '#FFB9CC', '#A7D8FF'];
+  const app = () => window.xyApp || null;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const now = () => Date.now();
+  const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const lowDevice = () => {
+    const c = navigator.connection || {};
+    return !!c.saveData || /(^|-)2g/.test(c.effectiveType || '') || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+  };
+  const motionOK = () => !reducedMotion() && !lowDevice();
+  const activeAt = (t = now()) => t >= START && t <= END;
+  const zeroQuiet = (t = now()) => Math.abs(t - MIDNIGHT) <= 90000;
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+  function btn(text, cls, action, dataset) {
+    const b = el('button', 'ny-btn ' + (cls || ''), text);
+    b.type = 'button';
+    if (action) b.dataset.action = action;
+    if (dataset) Object.assign(b.dataset, dataset);
+    return b;
+  }
+  function hash(text) {
+    let h = 2166136261;
+    for (const ch of String(text || '')) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(36).toUpperCase().padStart(7, '0').slice(-7);
+  }
+  function safeJson(raw, fallback) { try { const v = JSON.parse(raw); return v && typeof v === 'object' ? v : fallback; } catch { return fallback; } }
+  function readLocal(key, fallback) { try { const v = localStorage.getItem(key); return v === null ? fallback : safeJson(v, fallback); } catch { return fallback; } }
+  function writeLocal(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } }
+  function dayKey(t = now()) {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t)); }
+    catch { return new Date(t).toISOString().slice(0, 10); }
+  }
+  function fmtDate(t) {
+    try { return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(t)); }
+    catch { return new Date(t).toLocaleDateString(); }
+  }
+  function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
+  function randomIndex(max) {
+    try { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % max; }
+    catch { return Math.floor(Math.random() * max); }
+  }
+  function idle(fn, timeout = 900) {
+    if ('requestIdleCallback' in window) return requestIdleCallback(fn, { timeout });
+    return setTimeout(fn, Math.min(300, timeout));
+  }
+
+  let dataKey = '';
+  let data = null;
+  let mounted = false;
+  let ready = false;
+  let runtimeEnabled = config.enabled !== false;
+  let root = null;
+  let page = null;
+  let headButton = null;
+  let sideButton = null;
+  let tickTimer = 0;
+  let phaseTimer = 0;
+  let fxRaf = 0;
+  let gameRaf = 0;
+  let quizTimer = 0;
+  let rhythmRaf = 0;
+  let noticeTimer = 0;
+  let resetTimer = 0;
+  let posterUrl = '';
+  let posterBlob = null;
+  let audioCtx = null;
+  let nyMusic = null;
+  let lastActionAt = 0;
+  let particles = [];
+  let fxStartedAt = 0;
+  let fxBursts = 0;
+  let gameSession = null;
+  let quizSession = null;
+  let rhythmSession = null;
+  let matchSession = null;
+  let reportCache = null;
+  let previousBack = null;
+
+  function freshData() {
+    return {
+      version: 1,
+      shards: [], badges: [], invited: false, guideSeen: false, midnightSeen: false,
+      lastSeenAt: 0, lastReturnCardDay: '', draws: {}, games: {}, capsule: null,
+      latestSign: null, commemorativeBubble: false, hiddenPoster: false,
+    };
+  }
+  function normalizeData(raw) {
+    const d = Object.assign(freshData(), raw || {});
+    d.shards = Array.isArray(d.shards) ? d.shards.filter((x) => SHARDS.includes(x)) : [];
+    d.badges = Array.isArray(d.badges) ? d.badges.filter((x) => typeof x === 'string').slice(0, 12) : [];
+    d.draws = d.draws && typeof d.draws === 'object' ? d.draws : {};
+    d.games = d.games && typeof d.games === 'object' ? d.games : {};
+    return d;
+  }
+  function loadForUser() {
+    const me = app() && app().state && app().state.me;
+    if (!me || !me.id) return false;
+    const nextKey = PREFIX + hash(me.id);
+    if (dataKey && dataKey !== nextKey && root && !root.hidden) closeRoot();
+    dataKey = nextKey;
+    reportCache = null;
+    data = normalizeData(readLocal(dataKey, freshData()));
+    ready = true;
+    return true;
+  }
+  function save() { if (ready && dataKey) writeLocal(dataKey, data); }
+  function toast(text, warn = false) {
+    const a = app();
+    if (a && typeof a.toast === 'function') { a.toast(text, warn ? 'warn' : 'ok'); return; }
+    notice(text);
+  }
+  function notice(text) {
+    if (!root) return;
+    const n = $('#nyNotice', root);
+    if (!n) return;
+    n.textContent = String(text || ''); n.hidden = !text;
+    clearTimeout(noticeTimer);
+    if (text) noticeTimer = setTimeout(() => { n.hidden = true; }, 2400);
+  }
+  function safe(fn) {
+    return function guarded(...args) {
+      try { const out = fn.apply(this, args); if (out && typeof out.catch === 'function') out.catch((e) => { console.warn('newyear async', e); notice('这个玩法暂时开小差，聊天不受影响'); }); return out; }
+      catch (e) { console.warn('newyear', e); notice('这个玩法暂时开小差，聊天不受影响'); return undefined; }
+    };
+  }
+  function throttled(fn, wait = 350) {
+    return safe((...args) => {
+      const t = now(); if (t - lastActionAt < wait) return;
+      lastActionAt = t; return fn(...args);
+    });
+  }
+
+  const BADGES = [
+    { id: 'arrive', icon: '⛵', name: '跨年登岛', desc: '打开海风跨年季' },
+    { id: 'midnight', icon: '🎆', name: '倒数见证人', desc: '在零点见证新年' },
+    { id: 'catch', icon: '🌟', name: '拾光高手', desc: '接烟花单局达到 8 分' },
+    { id: 'bubble', icon: '🫧', name: '泡泡收藏家', desc: '点完一整池玻璃球' },
+    { id: 'quiz', icon: '🧭', name: '海岛老司机', desc: '答题至少答对 4 题' },
+    { id: 'rhythm', icon: '💡', name: '灯塔节拍师', desc: '节奏挑战命中 8 次' },
+    { id: 'sync', icon: '🤝', name: '默契同频', desc: '完成一次双人默契题' },
+    { id: 'wish', icon: '💌', name: '未来写信人', desc: '封存一个愿望胶囊' },
+    { id: 'poster', icon: '🖼️', name: '新年设计师', desc: '生成一张本地海报' },
+    { id: 'share', icon: '📮', name: '海风邮差', desc: '保存海报或复制邀请' },
+    { id: 'shards', icon: '💎', name: '五光齐聚', desc: '集齐五片海光碎片' },
+    { id: 'all', icon: '🏝️', name: '昕屿守夜人', desc: '获得其余全部纪念章' },
+  ];
+  function unlock(id) {
+    if (!ready || !BADGES.some((b) => b.id === id) || data.badges.includes(id)) return;
+    data.badges.push(id);
+    if (data.badges.length === BADGES.length - 1 && !data.badges.includes('all')) data.badges.push('all');
+    save();
+    const b = BADGES.find((x) => x.id === id);
+    if (b) notice('获得纪念章：' + b.icon + ' ' + b.name);
+  }
+  function markShard(id) {
+    if (!ready || !SHARDS.includes(id)) return;
+    if (!data.shards.includes(id)) data.shards.push(id);
+    if (data.shards.length === SHARDS.length) { data.hiddenPoster = true; unlock('shards'); }
+    save();
+    updateShardUI();
+  }
+  function updateShardUI() {
+    if (!root || !ready) return;
+    const count = $('#nyShardCount', root); if (count) count.textContent = data.shards.length + ' / 5';
+    $$('[data-shard]', root).forEach((n) => n.classList.toggle('is-on', data.shards.includes(n.dataset.shard)));
+  }
+
+  const STATIC_MARKUP = `
+    <div class="ny-aurora" aria-hidden="true"></div>
+    <canvas id="nyFxCanvas" class="ny-fx-canvas" aria-hidden="true" hidden></canvas>
+    <section class="ny-shell" role="dialog" aria-modal="true" aria-labelledby="nyTitle">
+      <header class="ny-head">
+        <button type="button" class="ny-icon-btn" data-action="home" aria-label="返回跨年首页">‹</button>
+        <div class="ny-head-copy"><span>XIN ISLE · OFFICIAL 1.0</span><h2 id="nyTitle">海风跨年季</h2></div>
+        <button type="button" class="ny-icon-btn" data-action="close" aria-label="关闭跨年活动">×</button>
+      </header>
+      <main class="ny-page" id="nyPage"></main>
+      <div class="ny-notice" id="nyNotice" role="status" hidden></div>
+    </section>
+    <section class="ny-invite" id="nyInvite" role="dialog" aria-modal="true" aria-labelledby="nyInviteTitle" hidden>
+      <div class="ny-invite-card">
+        <span class="ny-invite-spark" aria-hidden="true">🎆</span>
+        <p class="ny-eyebrow">海风跨年季 · 正式版 1.0</p>
+        <h2 id="nyInviteTitle">今晚，一起点亮昕屿</h2>
+        <p id="nyInviteText">12月31日 23:55，来海岛倒数。烟花、许愿和新年海报都在你的手机里完成，断网也能参加。</p>
+        <div class="ny-invite-actions"><button type="button" class="ny-btn ny-primary" data-invite="open">去看看</button><button type="button" class="ny-btn ny-ghost" data-invite="later">稍后再看</button></div>
+        <button type="button" class="ny-calendar-link" data-invite="calendar">加到系统日历，23:55 提醒我</button>
+      </div>
+    </section>`;
+
+  function mount() {
+    if (mounted) return;
+    mounted = true;
+    root = el('div', 'ny-root'); root.id = 'xyNewYearRoot'; root.hidden = true;
+    root.innerHTML = STATIC_MARKUP;
+    document.body.appendChild(root);
+    page = $('#nyPage', root);
+    root.addEventListener('click', (e) => {
+      const invite = e.target.closest('[data-invite]');
+      if (invite) { handleInvite(invite.dataset.invite); return; }
+      const b = e.target.closest('[data-action]');
+      if (!b || b.disabled) return;
+      const fn = ACTIONS[b.dataset.action];
+      if (fn) fn(b);
+    });
+    root.addEventListener('input', (e) => {
+      if (e.target.id === 'nyWishInput') $('#nyWishCount', root).textContent = e.target.value.length + ' / 180';
+    });
+    root.addEventListener('pointerdown', (e) => {
+      if (rhythmSession && e.target.closest('[data-action="rhythm-hit"]')) rhythmHit();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !root || root.hidden) return;
+      const invite = $('#nyInvite', root); if (invite && !invite.hidden) { invite.hidden = true; return; }
+      e.preventDefault(); e.stopImmediatePropagation(); goHome();
+    }, true);
+    previousBack = window.xyHandleBack;
+    window.xyHandleBack = function nyBack() {
+      if (root && !root.hidden) {
+        const invite = $('#nyInvite', root); if (invite && !invite.hidden) { invite.hidden = true; return true; }
+        if (root.dataset.page && root.dataset.page !== 'home') { goHome(); return true; }
+        closeRoot(); return true;
+      }
+      return previousBack ? previousBack.apply(this, arguments) : false;
+    };
+    window.addEventListener('resize', () => { if (fxRaf) resizeFx(); });
+    applyActivityVisibility();
+  }
+
+  function addEntryButtons() {
+    if (!headButton) {
+      headButton = btn('🎆', 'ny-head-entry', 'open');
+      headButton.type = 'button'; headButton.setAttribute('aria-label', '海风跨年季'); headButton.title = '海风跨年季';
+      headButton.addEventListener('click', () => openRoot('home'));
+      const actions = $('.head-actions');
+      if (actions) actions.insertBefore(headButton, actions.firstChild);
+    }
+    if (!sideButton) {
+      sideButton = el('button', 'side-link ny-side-entry'); sideButton.type = 'button';
+      sideButton.append(el('span', 'ny-side-spark', '🎆'), el('span', '', '海风跨年季'), el('b', 'tag-soon', '1.0'));
+      sideButton.addEventListener('click', () => openRoot('home'));
+      const nav = $('.side-nav'); if (nav && nav.firstChild) nav.insertBefore(sideButton, nav.firstChild);
+    }
+    applyActivityVisibility();
+  }
+  function applyActivityVisibility() {
+    const show = runtimeEnabled && activeAt() && ready;
+    document.documentElement.classList.toggle('xy-ny-active', show);
+    document.documentElement.classList.toggle('xy-ny-bubble', !!(show && data && data.commemorativeBubble));
+    if (headButton) headButton.hidden = !show;
+    if (sideButton) sideButton.hidden = !show;
+    if (!show && root && !root.hidden) closeRoot();
+  }
+  function phase() {
+    const t = now();
+    if (t < START) return 'before';
+    if (t > END) return 'after';
+    if (t >= MIDNIGHT) return 'newyear';
+    if (t >= PEAK) return 'peak';
+    return 'festival';
+  }
+  function updateConfig(info) {
+    if (!info || typeof info.newYearEnabled !== 'boolean') return;
+    runtimeEnabled = info.newYearEnabled;
+    config.enabled = runtimeEnabled;
+    applyActivityVisibility();
+  }
+
+  function onReady() {
+    if (!loadForUser()) return;
+    idle(() => {
+      mount(); addEntryButtons(); unlock('arrive'); applyActivityVisibility();
+      if (!runtimeEnabled || !activeAt()) return;
+      schedulePhaseTick();
+      const isReturn = data.lastSeenAt && now() - data.lastSeenAt > 86400000 && data.lastReturnCardDay !== dayKey();
+      if (config.autoShowBannerOnce && (!data.invited || isReturn)) showInvite(isReturn);
+      data.lastSeenAt = now(); save();
+    });
+  }
+  function schedulePhaseTick() {
+    clearTimeout(phaseTimer);
+    if (document.hidden || !runtimeEnabled || !activeAt()) return;
+    phaseTimer = setTimeout(() => {
+      phaseTimer = 0; applyActivityVisibility();
+      if (root && !root.hidden && root.dataset.page === 'home') tickHome();
+      if (activeAt()) schedulePhaseTick();
+    }, phase() === 'peak' ? 1000 : 30000);
+  }
+  function showInvite(isReturn) {
+    if (!root || document.hidden) return;
+    $('#nyInviteTitle', root).textContent = isReturn ? '新年好，回来看看海' : '今晚，一起点亮昕屿';
+    $('#nyInviteText', root).textContent = isReturn
+      ? '跨年纪念章和新年海报还可以补领。所有内容只保存在这台手机，不上传聊天记录。'
+      : '12月31日 23:55，来海岛倒数。烟花、许愿和新年海报都在你的手机里完成，断网也能参加。';
+    $('#nyInvite', root).hidden = false;
+    root.hidden = false; root.dataset.page = 'invite';
+    data.invited = true;
+    if (isReturn) data.lastReturnCardDay = dayKey();
+    save();
+  }
+  function handleInvite(action) {
+    $('#nyInvite', root).hidden = true;
+    if (action === 'open') openRoot('home');
+    else if (action === 'calendar') downloadCalendar();
+    else closeRoot();
+  }
+
+  function openRoot(target = 'home') {
+    if (!ready) { toast('正在准备跨年活动，请稍等一下'); return; }
+    if (!runtimeEnabled || !activeAt()) { toast('海风跨年季将在 12 月 31 日开启'); return; }
+    $('#nyInvite', root).hidden = true;
+    root.hidden = false;
+    setPage(target);
+    unlock('arrive');
+    if (!data.guideSeen && target === 'home') showGuide();
+  }
+  function closeRoot() {
+    stopLoops();
+    if (root) { root.hidden = true; root.dataset.page = ''; }
+    document.documentElement.classList.remove('xy-ny-countdown-open');
+    if (ready) { data.lastSeenAt = now(); save(); }
+    revokePoster();
+  }
+  function goHome() {
+    const invite = $('#nyInvite', root); if (invite) invite.hidden = true;
+    if (root.dataset.page === 'home') { closeRoot(); return; }
+    setPage('home');
+  }
+  function stopLoops() {
+    clearTimeout(phaseTimer); phaseTimer = 0;
+    clearTimeout(tickTimer); tickTimer = 0;
+    clearTimeout(quizTimer); quizTimer = 0;
+    clearTimeout(resetTimer); resetTimer = 0;
+    cancelAnimationFrame(fxRaf); fxRaf = 0;
+    cancelAnimationFrame(gameRaf); gameRaf = 0;
+    cancelAnimationFrame(rhythmRaf); rhythmRaf = 0;
+    particles = []; fxBursts = 0; gameSession = null; quizSession = null; rhythmSession = null;
+    const canvas = root && $('#nyFxCanvas', root); if (canvas) { canvas.hidden = true; clearCanvas(canvas); }
+    document.documentElement.classList.remove('xy-ny-countdown-open');
+    if (nyMusic) { try { nyMusic.pause(); } catch {} }
+  }
+  function setPage(name) {
+    stopLoops();
+    revokePoster();
+    root.dataset.page = name;
+    window.scrollTo(0, 0);
+    const render = PAGES[name] || renderHome;
+    render();
+    page.scrollTop = 0;
+    schedulePhaseTick();
+  }
+  function pageHead(kicker, title, desc) {
+    const h = el('section', 'ny-page-head');
+    h.append(el('p', 'ny-eyebrow', kicker), el('h1', '', title));
+    if (desc) h.append(el('p', 'ny-page-desc', desc));
+    return h;
+  }
+  function actionTile(action, icon, title, desc) {
+    const b = btn('', 'ny-tile', action);
+    b.append(el('span', 'ny-tile-icon', icon), el('b', '', title), el('span', '', desc));
+    return b;
+  }
+  function section(title, subtitle) {
+    const s = el('section', 'ny-section');
+    const h = el('div', 'ny-section-head'); h.append(el('h2', '', title));
+    if (subtitle) h.append(el('span', '', subtitle));
+    s.append(h); return s;
+  }
+
+  function showGuide() {
+    data.guideSeen = true; save();
+    const guide = el('div', 'ny-guide');
+    const text = el('p', '', '第 1 / 2 步：所有玩法都在本机运行，不耗服务器，也不会上传聊天内容。');
+    const next = btn('下一步', 'ny-primary');
+    const skip = btn('跳过', 'ny-text');
+    const actions = el('div', 'ny-inline-actions'); actions.append(skip, next); guide.append(text, actions);
+    page.prepend(guide);
+    let step = 1;
+    const done = () => guide.remove();
+    skip.addEventListener('click', done);
+    next.addEventListener('click', () => {
+      if (step === 1) { step = 2; text.textContent = '第 2 / 2 步：先逛游园会集碎片，23:55 再自愿进入倒数页。'; next.textContent = '知道了'; }
+      else done();
+    });
+  }
+
+  function renderHome() {
+    page.replaceChildren();
+    page.append(pageHead('HAI FENG COUNTDOWN', phase() === 'newyear' ? '2027，新年快乐' : '一起点亮昕屿', '液态玻璃保留，快乐留在本机；活动不增加业务请求和数据库写入。'));
+    const hero = el('section', 'ny-hero glass');
+    const badge = el('span', 'ny-version-badge', '正式版 1.0 纪念版');
+    const time = el('div', 'ny-home-time'); time.id = 'nyHomeTime';
+    const sub = el('p', '', phase() === 'newyear' ? '错过零点也没关系，1 月 1–3 日都能补看烟花、补领纪念章。' : '12 月 31 日 23:55 · 自愿进入全屏倒数');
+    hero.append(badge, time, sub);
+    const heroActions = el('div', 'ny-inline-actions');
+    if (now() >= PEAK) heroActions.append(btn(phase() === 'newyear' ? '补看零点烟花' : '进入海岛倒数', 'ny-primary', 'countdown'));
+    heroActions.append(btn('奏响新年', 'ny-ghost', 'music'), btn('加到日历', 'ny-ghost', 'calendar'));
+    hero.append(heroActions); page.append(hero);
+
+    const shard = section('海光碎片', '集齐 5 片解锁隐藏海报');
+    const row = el('div', 'ny-shard-row');
+    const names = { visit: '登岛', catch: '拾光', wish: '许愿', poster: '海报', share: '分享' };
+    SHARDS.forEach((id) => { const x = el('span', 'ny-shard' + (data.shards.includes(id) ? ' is-on' : ''), '◆ ' + names[id]); x.dataset.shard = id; row.append(x); });
+    const count = el('b', 'ny-shard-count', data.shards.length + ' / 5'); count.id = 'nyShardCount';
+    shard.querySelector('.ny-section-head').append(count); shard.append(row); page.append(shard); markShard('visit');
+
+    const play = section('海岛游园会', '全部离线可玩');
+    const grid = el('div', 'ny-grid');
+    grid.append(
+      actionTile('catch', '🎇', '接烟花', '15 秒触控拾光'),
+      actionTile('bubbles', '🫧', '玻璃解压池', '12 颗回弹玻璃球'),
+      actionTile('blindbox', '🎁', '新年翻牌', '每天 3 次本地盲盒'),
+      actionTile('quiz', '🧭', '昕屿答题', '30 题题库 · 10 秒一题'),
+      actionTile('rhythm', '💡', '节奏点灯塔', '踩准 500ms 节拍'),
+      actionTile('match', '🤝', '双人默契题', '同一手机轮流作答'),
+      actionTile('wish', '💌', '愿望时间胶囊', '写给 30 天后的自己'),
+      actionTile('sign', '🌊', '新年灵感签', '40 条祝福与小行动'),
+      actionTile('poster', '🖼️', '新年海报', '本地生成 · 保存相册'),
+      actionTile('report', '📖', '昕屿年度报告', '只统计本机最近 500 条'),
+      actionTile('badges', '🏝️', '跨年纪念章', data.badges.length + ' / 12 已点亮'),
+      actionTile('invite', '📮', '房间邀请卡', '手动复制 · 不读剪贴板')
+    );
+    play.append(grid); page.append(play);
+
+    const tools = section('跨年小工具');
+    const toolRow = el('div', 'ny-tool-row');
+    toolRow.append(btn('去正常签到', 'ny-ghost', 'points'), btn(data.commemorativeBubble ? '关闭纪念气泡' : '开启纪念气泡', 'ny-ghost', 'skin'), btn('重置本机活动', 'ny-danger-text', 'reset'));
+    tools.append(toolRow, el('p', 'ny-privacy', '隐私说明：愿望、勋章、海报和报告仅存本机。积分不翻倍、不自动签到；活动出错也不会清除登录态。'));
+    page.append(tools);
+    tickHome();
+  }
+  function tickHome() {
+    if (!root || root.hidden || root.dataset.page !== 'home') return;
+    const n = $('#nyHomeTime', root); if (n) n.textContent = countdownText(now() >= MIDNIGHT ? 0 : MIDNIGHT - now());
+  }
+
+  function countdownText(ms) {
+    if (ms <= 0) return '2027 · 新年快乐';
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const d = Math.floor(total / 86400), h = Math.floor(total % 86400 / 3600), m = Math.floor(total % 3600 / 60), s = total % 60;
+    return (d ? d + ' 天 ' : '') + String(h).padStart(2, '0') + ' : ' + String(m).padStart(2, '0') + ' : ' + String(s).padStart(2, '0');
+  }
+  function renderCountdown() {
+    celebratedThisOpen = false; lastCountSecond = -1;
+    page.replaceChildren(pageHead('ZERO O’CLOCK', now() >= MIDNIGHT ? '新年已经靠岸' : '海岛倒数', '这一页没有输入框，不会自动弹键盘；切后台会暂停动画与声音。'));
+    const stage = el('section', 'ny-countdown glass');
+    const ring = el('div', 'ny-count-ring');
+    const num = el('div', 'ny-count-number'); num.id = 'nyCountNumber';
+    const label = el('p', '', now() >= MIDNIGHT ? '愿新的一年，慢慢说，也有人听。' : '最后 10 秒，光环会每秒亮起一次');
+    ring.append(num); stage.append(ring, label);
+    const actions = el('div', 'ny-inline-actions');
+    actions.append(btn('奏响本地新年歌曲', 'ny-ghost', 'music'), btn('生成新年海报', 'ny-primary', 'poster'));
+    stage.append(actions); page.append(stage);
+    document.documentElement.classList.add('xy-ny-countdown-open');
+    unlockAudio();
+    tickCountdown(true);
+  }
+  let lastCountSecond = -1;
+  let celebratedThisOpen = false;
+  function tickCountdown(first = false) {
+    if (!root || root.hidden || root.dataset.page !== 'countdown' || document.hidden) return;
+    const ms = MIDNIGHT - now();
+    const n = $('#nyCountNumber', root); if (!n) return;
+    if (ms > 0) {
+      const sec = Math.ceil(ms / 1000);
+      if (first || sec !== lastCountSecond) {
+        lastCountSecond = sec;
+        n.textContent = sec > 60 ? countdownText(ms) : String(sec);
+        n.classList.remove('ny-beat'); void n.offsetWidth; n.classList.add('ny-beat');
+        if (sec === 3) vibrate([30, 40, 60]);
+      }
+      tickTimer = setTimeout(() => tickCountdown(), 200);
+    } else {
+      n.textContent = '2027';
+      if (!celebratedThisOpen) { celebratedThisOpen = true; celebrate(false); }
+    }
+  }
+  function unlockAudio() {
+    if (audioCtx) { try { audioCtx.resume(); } catch {} return; }
+    try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); } catch {}
+  }
+  function bell() {
+    if (!audioCtx || document.hidden) return;
+    try {
+      const t = audioCtx.currentTime;
+      [523.25, 659.25, 783.99].forEach((freq, i) => {
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = 'sine'; osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0, t + i * 0.12); gain.gain.linearRampToValueAtTime(0.07, t + i * 0.12 + 0.02); gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.12 + 1.4);
+        osc.connect(gain); gain.connect(audioCtx.destination); osc.start(t + i * 0.12); osc.stop(t + i * 0.12 + 1.5);
+      });
+    } catch {}
+  }
+  function vibrate(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch {} }
+  function playLocalMusic() {
+    unlockAudio();
+    try {
+      if (!nyMusic) { nyMusic = new Audio('music/haishishanmeng.mp3'); nyMusic.preload = 'none'; nyMusic.volume = 0.5; }
+      if (nyMusic.paused) { nyMusic.play().then(() => notice('新年歌曲已奏响 · 内置本地音乐')).catch(() => notice('请再点一次播放，手机需要先解锁声音')); }
+      else { nyMusic.pause(); notice('新年歌曲已暂停'); }
+    } catch { notice('当前手机暂时无法播放，倒数和烟花不受影响'); }
+  }
+  function celebrate(replay) {
+    if (!replay && !data.midnightSeen) { data.midnightSeen = true; save(); unlock('midnight'); }
+    bell(); vibrate([40, 50, 80]); startFireworks();
+  }
+  function resizeFx() {
+    const c = $('#nyFxCanvas', root); if (!c) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, Number(config.fxDprCap) || 1.25);
+    c.width = Math.max(1, Math.round(innerWidth * dpr)); c.height = Math.max(1, Math.round(innerHeight * dpr));
+    c.style.width = innerWidth + 'px'; c.style.height = innerHeight + 'px';
+    const ctx = c.getContext('2d'); if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function clearCanvas(c) { try { const ctx = c.getContext('2d'); if (ctx) ctx.clearRect(0, 0, c.width, c.height); } catch {} }
+  function startFireworks() {
+    const c = $('#nyFxCanvas', root); if (!c || document.hidden) return;
+    if (!motionOK()) { notice('已按当前手机设置显示静态新年祝福'); nStaticFirework(); return; }
+    cancelAnimationFrame(fxRaf); particles = []; fxBursts = 0; fxStartedAt = performance.now();
+    c.hidden = false; resizeFx();
+    fxRaf = requestAnimationFrame(drawFireworks);
+  }
+  function nStaticFirework() {
+    const n = $('#nyCountNumber', root); if (n) { n.textContent = '🎆 2027 🎆'; n.classList.add('ny-static-celebration'); }
+  }
+  function drawFireworks(ts) {
+    const c = $('#nyFxCanvas', root); if (!c || document.hidden) { fxRaf = 0; return; }
+    const elapsed = ts - fxStartedAt;
+    const ctx = c.getContext('2d'); if (!ctx) { fxRaf = 0; c.hidden = true; return; }
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    const cap = lowDevice() ? 20 : clamp(Number(config.maxParticles) || 48, 1, 48);
+    const due = Math.min(9, Math.floor(elapsed / 400) + 1);
+    while (fxBursts < due && elapsed < 3600) {
+      const cx = innerWidth * (0.18 + randomIndex(65) / 100), cy = innerHeight * (0.12 + randomIndex(34) / 100);
+      const color = SIGN_COLORS[fxBursts % SIGN_COLORS.length];
+      for (let i = 0; i < 7 && particles.length < cap; i++) {
+        const a = (Math.PI * 2 * i / 7) + randomIndex(20) / 100, speed = 1.2 + randomIndex(18) / 10;
+        particles.push({ x: cx, y: cy, px: cx, py: cy, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 0.5, born: elapsed, color });
+      }
+      fxBursts++;
+    }
+    particles = particles.filter((p) => elapsed - p.born <= 700);
+    for (const p of particles) {
+      p.px = p.x; p.py = p.y; p.x += p.vx; p.y += p.vy; p.vy += 0.035;
+      const alpha = Math.max(0, 1 - (elapsed - p.born) / 700);
+      ctx.globalAlpha = alpha; ctx.strokeStyle = p.color; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(p.px, p.py); ctx.lineTo(p.x, p.y); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    if (elapsed >= 3600) { particles = []; c.hidden = true; clearCanvas(c); fxRaf = 0; return; }
+    fxRaf = requestAnimationFrame(drawFireworks);
+  }
+
+  function renderCatch() {
+    page.replaceChildren(pageHead('15 SECOND GAME', '接住新年的光', '左右拖动小舟接住烟花；15 秒后只在本机记录最好成绩。'));
+    const wrap = section('接烟花', '达到 8 分解锁纪念章');
+    const info = el('p', 'ny-game-info', '点击开始后，拖动底部小舟。'); info.id = 'nyCatchInfo';
+    const c = el('canvas', 'ny-game-canvas'); c.id = 'nyCatchCanvas'; c.width = 360; c.height = 420; c.setAttribute('aria-label', '接烟花游戏画布');
+    const start = btn('开始 15 秒挑战', 'ny-primary', 'catch-start');
+    wrap.append(info, c, start); page.append(wrap);
+  }
+  function startCatch() {
+    if (gameSession) return;
+    const c = $('#nyCatchCanvas', root); if (!c) return;
+    const ctx = c.getContext('2d'); if (!ctx) return;
+    const start = performance.now();
+    gameSession = { start, lastSpawn: 0, drops: [], score: 0, x: 180, ended: false };
+    const move = (e) => { if (!gameSession) return; const r = c.getBoundingClientRect(); gameSession.x = clamp((e.clientX - r.left) * 360 / r.width, 24, 336); };
+    c.onpointerdown = (e) => { c.setPointerCapture(e.pointerId); move(e); }; c.onpointermove = move;
+    const startBtn = $('[data-action="catch-start"]', root); if (startBtn) startBtn.disabled = true;
+    const loop = (ts) => {
+      const g = gameSession; if (!g || document.hidden) { gameRaf = 0; return; }
+      const elapsed = ts - g.start;
+      if (elapsed - g.lastSpawn >= 350) { g.lastSpawn = elapsed; g.drops.push({ x: 18 + randomIndex(324), y: -10, speed: 2.1 + randomIndex(15) / 10 }); }
+      ctx.clearRect(0, 0, 360, 420);
+      const sea = ctx.createLinearGradient(0, 0, 0, 420); sea.addColorStop(0, '#102C56'); sea.addColorStop(1, '#176F91'); ctx.fillStyle = sea; ctx.fillRect(0, 0, 360, 420);
+      ctx.fillStyle = '#D7F4FF'; ctx.beginPath(); ctx.moveTo(g.x - 30, 390); ctx.lineTo(g.x + 30, 390); ctx.lineTo(g.x + 20, 404); ctx.lineTo(g.x - 20, 404); ctx.closePath(); ctx.fill();
+      g.drops.forEach((d) => { d.y += d.speed; ctx.fillStyle = '#FFD98A'; ctx.beginPath(); ctx.arc(d.x, d.y, 6, 0, Math.PI * 2); ctx.fill(); });
+      g.drops = g.drops.filter((d) => {
+        if (d.y > 374 && d.y < 400 && Math.abs(d.x - g.x) < 34) { g.score++; return false; }
+        return d.y < 425;
+      });
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '600 18px sans-serif'; ctx.fillText('得分 ' + g.score + ' · ' + Math.max(0, Math.ceil((15000 - elapsed) / 1000)) + 's', 16, 28);
+      if (elapsed >= 15000) { finishCatch(g.score); gameRaf = 0; return; }
+      gameRaf = requestAnimationFrame(loop);
+    };
+    gameRaf = requestAnimationFrame(loop);
+  }
+  function finishCatch(score) {
+    gameSession = null;
+    data.games.catchBest = Math.max(Number(data.games.catchBest) || 0, score);
+    save(); markShard('catch'); if (score >= 8) unlock('catch');
+    const info = $('#nyCatchInfo', root); if (info) info.textContent = '本局 ' + score + ' 分 · 本机最佳 ' + data.games.catchBest + ' 分';
+    const start = $('[data-action="catch-start"]', root); if (start) { start.disabled = false; start.textContent = '再玩一次'; }
+  }
+
+  function renderBubbles() {
+    page.replaceChildren(pageHead('GLASS POP', '玻璃解压池', '点一颗，回弹一颗。没有积分排名，只有 12 次轻松。'));
+    const wrap = section('点完这一池', '全部点完解锁纪念章');
+    const pool = el('div', 'ny-bubble-pool'); let popped = 0;
+    for (let i = 0; i < 12; i++) {
+      const b = btn('', 'ny-pop-bubble'); b.type = 'button'; b.setAttribute('aria-label', '玻璃球 ' + (i + 1));
+      b.style.setProperty('--i', i);
+      b.addEventListener('click', () => {
+        if (b.classList.contains('is-popped')) return;
+        b.classList.add('is-popped'); popped++; vibrate(12);
+        if (popped === 12) { data.games.bubbleDone = true; save(); unlock('bubble'); notice('一整池都轻松了'); }
+      });
+      pool.append(b);
+    }
+    wrap.append(pool); page.append(wrap);
+  }
+
+  const BOX_REWARDS = [
+    ['🐳', '蓝鲸贴纸', '愿你拥有很大的梦，也有很轻的心情。'],
+    ['🌙', '月色配色', '今晚不必急着回答所有问题。'],
+    ['⛵', '小船贴纸', '慢慢走，也会到达自己的岛。'],
+    ['🍊', '橘子晚霞', '把今天的疲惫留在昨天。'],
+    ['🫧', '泡泡祝福', '愿你说的话，都有人认真听。'],
+    ['🌟', '隐藏海光', '新的一年，允许自己重新开始。'],
+  ];
+  function trimDaily(map) {
+    const keys = Object.keys(map).sort(); while (keys.length > 10) delete map[keys.shift()];
+  }
+  function renderBlindbox() {
+    page.replaceChildren(pageHead('DAILY LITTLE LUCK', '新年翻牌盲盒', '每天三次，奖品是本地贴纸、配色和祝福，不消耗积分。'));
+    const day = dayKey(), used = clamp(Number(data.draws[day]) || 0, 0, 3);
+    const wrap = section('六张玻璃卡', '今天还可抽 ' + (3 - used) + ' 次');
+    const grid = el('div', 'ny-box-grid'); const result = el('div', 'ny-box-result', '选一张翻开');
+    BOX_REWARDS.forEach((r, i) => {
+      const b = btn('?', 'ny-box-card'); b.setAttribute('aria-label', '翻开第 ' + (i + 1) + ' 张卡');
+      b.addEventListener('click', throttled(() => {
+        const d = dayKey(), count = clamp(Number(data.draws[d]) || 0, 0, 3);
+        if (count >= 3) { notice('今天的三次已经用完，明天再来'); return; }
+        data.draws[d] = count + 1; trimDaily(data.draws); save();
+        const reward = BOX_REWARDS[randomIndex(BOX_REWARDS.length)];
+        b.textContent = reward[0]; b.classList.add('is-open'); result.replaceChildren(el('b', '', reward[1]), el('p', '', reward[2]));
+        wrap.querySelector('.ny-section-head span').textContent = '今天还可抽 ' + (3 - count - 1) + ' 次';
+      }));
+      grid.append(b);
+    });
+    wrap.append(grid, result); page.append(wrap);
+  }
+
+  const QUIZ = [
+    ['昕屿的聊天消息云端默认保留多久？', ['24 小时', '48 小时', '7 天', '永久'], 1],
+    ['昕屿底部导航的核心视觉是什么？', ['纯色塑料', '液态玻璃', '黑白线条', '拟物皮革'], 1],
+    ['想听同一首歌，应该去哪里？', ['漂流瓶', '一起听', '积分中心', '通知中心'], 1],
+    ['把心事交给海，对应哪个玩法？', ['漂流瓶', '房间周报', '语音厅', '答题'], 0],
+    ['昕屿跨年的烟花在哪里计算？', ['服务器定时任务', '外部网站', '手机本机', '管理员电脑'], 2],
+    ['跨年愿望胶囊默认保存在哪里？', ['服务器数据库', '手机本机', '公开频道', '剪贴板'], 1],
+    ['想和朋友开麦聊天，应该去？', ['语音厅', '积分商城', '设置', '日记'], 0],
+    ['手机端打开“我的”会自动弹出键盘吗？', ['会', '不会', '只在零点', '只在断网时'], 1],
+    ['正式版 1.0 的内部技术版本号是？', ['1.0.0', '2.0.0', '3.6.0', '10.0'], 2],
+    ['旧版客户端为什么不会把 1.0.0 当升级？', ['数字版本比较', '名字太短', '颜色不同', '服务器拒绝'], 0],
+    ['跨年零点活动会主动上传海报吗？', ['会', '不会', '只上传昵称', '只上传烟花'], 1],
+    ['昕屿消息可以保存到哪里减少云端压力？', ['本机归档', '服务器日志', '管理员邮箱', '公共网页'], 0],
+    ['本地音乐需要占用服务器存储吗？', ['需要', '不需要', '每首都占', '只在元旦占'], 1],
+    ['昕屿的英文名称是什么？', ['SEA CHAT', 'XIN ISLE', 'BLUE ROOM', 'MOON ISLAND'], 1],
+    ['想换主题和气泡，应该打开？', ['主题装扮', '房间公告', '成员列表', '消息搜索'], 0],
+    ['跨年的五片海光碎片包括哪一项？', ['许愿', '充值', '实名', '看广告'], 0],
+    ['年度报告最多读取本机最近多少条消息？', ['50', '100', '500', '5000'], 2],
+    ['海报默认会带上私聊原文吗？', ['会', '不会，需主动勾选', '总是全部', '只带密码'], 1],
+    ['邀请口令如何读取？', ['自动读剪贴板', '手动粘贴', '读取通讯录', '读取定位'], 1],
+    ['切到后台时，跨年动画会怎样？', ['继续满速运行', '暂停', '自动发消息', '自动签到'], 1],
+    ['昕屿可以发送哪类内容？', ['图片和语音', '只能文字', '只能视频', '只能表情'], 0],
+    ['跨年积分是否自动翻倍？', ['是', '否', '翻十倍', '零点清空'], 1],
+    ['想撤回自己的新消息，应该？', ['打开消息操作', '退出登录', '清缓存', '重启服务器'], 0],
+    ['手机端关键触控按钮建议至少多大？', ['12px', '24px', '44px', '100px'], 2],
+    ['液态玻璃为了跨年活动被删除了吗？', ['删除了', '完整保留', '换成纯色', '仅电脑保留'], 1],
+    ['断网时可以参加本地倒数吗？', ['可以', '不可以', '只看广告后可以', '需要管理员批准'], 0],
+    ['跨年活动勋章会影响服务器积分吗？', ['会加分', '会扣分', '不影响', '会清零'], 2],
+    ['如果要远程关闭活动，配置放在哪个现有文件？', ['update.json', 'db.json', '密码文件', '聊天记录'], 0],
+    ['新年海报生成后会上传聊天记录吗？', ['会', '不会', '只上传密码', '只上传令牌'], 1],
+    ['昕屿跨年活动延续到哪一天？', ['1 月 1 日', '1 月 3 日', '1 月 15 日', '2 月 1 日'], 1],
+  ];
+  function renderQuiz() {
+    page.replaceChildren(pageHead('XIN ISLE QUIZ', '你是海岛新朋友，还是老司机？', '每次随机 5 题，每题 10 秒；答对 4 题解锁纪念章。'));
+    const wrap = section('准备出发', '不设公开排行榜');
+    wrap.append(btn('开始答题', 'ny-primary', 'quiz-start')); page.append(wrap);
+  }
+  function startQuiz() {
+    const pool = QUIZ.map((q, i) => i).sort(() => Math.random() - 0.5).slice(0, 5);
+    quizSession = { pool, index: 0, score: 0, answered: false };
+    drawQuizQuestion();
+  }
+  function drawQuizQuestion() {
+    const s = quizSession; if (!s) return;
+    const q = QUIZ[s.pool[s.index]];
+    page.replaceChildren(pageHead('QUESTION ' + (s.index + 1) + ' / 5', q[0], '每题 10 秒 · 当前 ' + s.score + ' 分'));
+    const wrap = section('选择一个答案'); const timer = el('b', 'ny-quiz-timer', '10'); timer.id = 'nyQuizTimer';
+    wrap.querySelector('.ny-section-head').append(timer);
+    const opts = el('div', 'ny-quiz-options');
+    q[1].forEach((text, i) => {
+      const b = btn(text, 'ny-quiz-option'); b.addEventListener('click', () => answerQuiz(i, b)); opts.append(b);
+    });
+    wrap.append(opts); page.append(wrap);
+    s.answered = false; s.deadline = performance.now() + 10000;
+    clearTimeout(quizTimer); tickQuiz();
+  }
+  function tickQuiz() {
+    const s = quizSession; if (!s || s.answered || document.hidden) return;
+    const left = Math.max(0, Math.ceil((s.deadline - performance.now()) / 1000));
+    const t = $('#nyQuizTimer', root); if (!t) return;
+    t.textContent = left + 's';
+    if (left <= 0) { answerQuiz(-1, null); return; }
+    quizTimer = setTimeout(tickQuiz, 250);
+  }
+  function answerQuiz(choice, clicked) {
+    const s = quizSession; if (!s || s.answered) return;
+    s.answered = true; clearTimeout(quizTimer);
+    const q = QUIZ[s.pool[s.index]], right = q[2]; if (choice === right) s.score++;
+    $$('.ny-quiz-option', root).forEach((b, i) => { b.disabled = true; if (i === right) b.classList.add('is-right'); });
+    if (clicked && choice !== right) clicked.classList.add('is-wrong');
+    const next = btn(s.index === 4 ? '查看成绩' : '下一题', 'ny-primary'); next.style.marginTop = '16px';
+    next.addEventListener('click', () => { s.index++; if (s.index >= 5) finishQuiz(); else drawQuizQuestion(); });
+    page.querySelector('.ny-section').append(el('p', 'ny-quiz-answer', (choice === right ? '答对了！' : '正确答案：' + q[1][right])), next);
+  }
+  function finishQuiz() {
+    const score = quizSession ? quizSession.score : 0; quizSession = null;
+    data.games.quizBest = Math.max(Number(data.games.quizBest) || 0, score); save();
+    if (score >= 4) unlock('quiz');
+    page.replaceChildren(pageHead('QUIZ COMPLETE', score >= 4 ? '海岛老司机' : '海岛新朋友', '本次答对 ' + score + ' / 5 · 本机最佳 ' + data.games.quizBest + ' / 5'));
+    page.append(btn('再挑战一次', 'ny-primary', 'quiz-start'));
+  }
+
+  function renderRhythm() {
+    page.replaceChildren(pageHead('LIGHTHOUSE RHYTHM', '把灯塔点亮在节拍上', '每 500ms 一次呼吸，亮到中心时点击大灯塔。'));
+    const stage = section('12 次节拍', '命中 8 次解锁纪念章');
+    const light = btn('💡', 'ny-lighthouse', 'rhythm-hit'); light.id = 'nyLighthouse';
+    const info = el('p', 'ny-game-info', '准备好后开始'); info.id = 'nyRhythmInfo';
+    stage.append(light, info, btn('开始节奏挑战', 'ny-primary', 'rhythm-start')); page.append(stage);
+  }
+  function startRhythm() {
+    if (rhythmSession) return;
+    rhythmSession = { start: performance.now() + 800, hits: 0, taps: 0 };
+    const b = $('[data-action="rhythm-start"]', root); if (b) b.disabled = true;
+    const loop = (ts) => {
+      const s = rhythmSession; if (!s || document.hidden) { rhythmRaf = 0; return; }
+      const elapsed = ts - s.start, beat = Math.max(0, elapsed % 500), strength = Math.max(0, 1 - beat / 250);
+      const light = $('#nyLighthouse', root); if (light) { light.style.transform = 'scale(' + (1 + strength * 0.1) + ')'; light.style.opacity = String(0.65 + strength * 0.35); }
+      const info = $('#nyRhythmInfo', root); if (info) info.textContent = '命中 ' + s.hits + ' · 点击 ' + s.taps + ' / 12';
+      if (elapsed >= 6500 || s.taps >= 12) { finishRhythm(); rhythmRaf = 0; return; }
+      rhythmRaf = requestAnimationFrame(loop);
+    };
+    rhythmRaf = requestAnimationFrame(loop);
+  }
+  function rhythmHit() {
+    const s = rhythmSession; if (!s || s.taps >= 12) return;
+    const elapsed = performance.now() - s.start; if (elapsed < 0) return;
+    const phase = elapsed % 500, delta = Math.min(phase, 500 - phase);
+    s.taps++; if (delta <= 160) { s.hits++; vibrate(15); }
+  }
+  function finishRhythm() {
+    const s = rhythmSession; rhythmSession = null;
+    const light = $('#nyLighthouse', root); if (light) { light.style.transform = ''; light.style.opacity = ''; }
+    if (!s) return;
+    data.games.rhythmBest = Math.max(Number(data.games.rhythmBest) || 0, s.hits); save();
+    if (s.hits >= 8) unlock('rhythm');
+    const info = $('#nyRhythmInfo', root); if (info) info.textContent = '完成：命中 ' + s.hits + ' / 12 · 本机最佳 ' + data.games.rhythmBest;
+    const b = $('[data-action="rhythm-start"]', root); if (b) { b.disabled = false; b.textContent = '再玩一次'; }
+  }
+
+  const MATCH_Q = [
+    ['跨年夜更想做什么？', ['看烟花', '听海风', '和朋友聊天']],
+    ['选一个此刻的颜色', ['海蓝', '暖金', '雾紫']],
+    ['新的一年更想收获？', ['勇气', '松弛', '陪伴']],
+  ];
+  function renderMatch() {
+    matchSession = null;
+    page.replaceChildren(pageHead('TWO PEOPLE · ONE PHONE', '双人同屏默契题', 'A 先答 3 题，再把手机交给 B；答案不会显示给下一位，也不保存。'));
+    page.append(btn('A 开始作答', 'ny-primary', 'match-start'));
+  }
+  function startMatch() { matchSession = { who: 'A', index: 0, a: [], b: [] }; drawMatch(); }
+  function drawMatch() {
+    const s = matchSession; if (!s) return;
+    if (s.index >= 3) {
+      if (s.who === 'A') {
+        page.replaceChildren(pageHead('HAND OVER', '请把手机交给 B', 'A 的答案已经收好，B 看不到；准备好后由 B 继续。'));
+        const b = btn('B 开始作答', 'ny-primary'); b.addEventListener('click', () => { s.who = 'B'; s.index = 0; drawMatch(); }); page.append(b); return;
+      }
+      const same = s.a.filter((v, i) => v === s.b[i]).length, percent = Math.round(same / 3 * 100);
+      matchSession = null; unlock('sync');
+      page.replaceChildren(pageHead('SAME FREQUENCY', '默契度 ' + percent + '%', same === 3 ? '三个答案完全一样，今晚很适合一起倒数。' : '答案不必完全一样，愿意了解彼此就很珍贵。'));
+      page.append(btn('再测一次', 'ny-primary', 'match-start')); return;
+    }
+    const q = MATCH_Q[s.index];
+    page.replaceChildren(pageHead(s.who + ' · QUESTION ' + (s.index + 1) + ' / 3', q[0], '只凭第一感觉选择'));
+    const wrap = el('div', 'ny-quiz-options');
+    q[1].forEach((text, i) => { const b = btn(text, 'ny-quiz-option'); b.addEventListener('click', throttled(() => { (s.who === 'A' ? s.a : s.b).push(i); s.index++; drawMatch(); })); wrap.append(b); });
+    page.append(wrap);
+  }
+
+  function renderWish() {
+    page.replaceChildren(pageHead('A LETTER TO THE FUTURE', '愿望时间胶囊', '只写在这台手机里，默认 30 天后打开；不会公开，也不会上传。'));
+    const wrap = section('给未来的自己');
+    if (data.capsule && data.capsule.text) {
+      const c = data.capsule, canOpen = now() >= Number(c.openAfter || 0);
+      if (c.opened || canOpen) {
+        wrap.append(el('p', 'ny-capsule-date', '写于 ' + fmtDate(c.createdAt)), el('blockquote', 'ny-capsule-text', c.text));
+        if (!c.opened) { c.opened = true; save(); }
+      } else {
+        wrap.append(el('div', 'ny-sealed', '🔒'), el('h3', '', '胶囊还在海风里沉睡'), el('p', '', '计划于 ' + fmtDate(c.openAfter) + ' 后开启。'));
+        const early = btn('我想提前打开', 'ny-ghost');
+        early.addEventListener('click', () => { c.opened = true; save(); renderWish(); });
+        wrap.append(early);
+      }
+    } else {
+      const ta = el('textarea', 'ny-wish-input'); ta.id = 'nyWishInput'; ta.maxLength = 180; ta.rows = 5; ta.readOnly = true; ta.placeholder = '点击“开始写愿望”后再输入，不会自动弹键盘'; ta.setAttribute('aria-label', '写给 30 天后的自己');
+      const count = el('span', 'ny-char-count', '0 / 180'); count.id = 'nyWishCount';
+      const edit = btn('开始写愿望', 'ny-ghost');
+      edit.addEventListener('click', () => { ta.readOnly = false; ta.focus(); edit.remove(); });
+      const saveBtn = btn('封存 30 天', 'ny-primary');
+      saveBtn.addEventListener('click', throttled(() => {
+        const text = ta.value.trim(); if (!text) { notice('先写下一句话吧'); return; }
+        data.capsule = { text, createdAt: now(), openAfter: now() + 30 * 86400000, opened: false };
+        save(); markShard('wish'); unlock('wish'); renderWish();
+      }));
+      const actions = el('div', 'ny-inline-actions'); actions.append(edit, saveBtn); wrap.append(ta, count, actions);
+    }
+    page.append(wrap);
+  }
+
+  const SIGNS = [
+    '适合给老朋友发一句新年快乐。', '今天可以先完成一件很小的事。', '把语速放慢，答案会自己浮上来。', '适合整理一张最喜欢的照片。',
+    '今天的勇气，足够说一句真心话。', '允许自己早点休息，不必一直在线。', '给未来的自己留一个温柔的约定。', '适合听一首很久没听的老歌。',
+    '把房间收拾一角，也收拾一下心情。', '今天不必成为谁，只做自己就好。', '适合出门走走，看看真实的天空。', '可以给家人多发一个表情。',
+    '把“我不行”改成“我先试试”。', '今天适合原谅一次小小的失误。', '别急着比较，你的潮汐有自己的时间。', '适合写下三件值得感谢的小事。',
+    '有些答案可以留给明天。', '今天的好运，是愿意重新开始。', '给一个想念的人留一张小纸条。', '喝杯水，再继续往前走。',
+    '你不需要时时刻刻都很坚强。', '适合把手机放下五分钟，听一听周围。', '把期待变小一点，把行动变具体一点。', '今天适合认真夸奖自己一次。',
+    '不必赶路的时候，就看看海。', '给复杂的事情画一条最简单的第一步。', '可以拒绝让自己不舒服的安排。', '今天的你，也值得被温柔对待。',
+    '把没说完的话，找一个愿意听的人说。', '适合尝试一种新的颜色。', '今天的目标：比昨天多喜欢自己一点。', '让一个重要的人知道“我在”。',
+    '今天不用证明什么，也可以很闪亮。', '适合收藏一段让你安心的声音。', '别担心慢，船也有自己的风向。', '把一个小愿望拆成明天能做的一步。',
+    '今天适合清理一条不再需要的负担。', '可以去看看日落，不一定要拍照。', '你的感受值得被认真听见。', '新年第一天，也可以从普通的一天开始。',
+  ];
+  function renderSign() {
+    page.replaceChildren(pageHead('INSPIRATION, NOT FORTUNE', '新年灵感签', '只是祝福、配色和今日小行动，不做命运预测。'));
+    const wrap = section('抽一缕海风'); const card = el('div', 'ny-sign-card');
+    const draw = () => {
+      const index = randomIndex(SIGNS.length), color = SIGN_COLORS[randomIndex(SIGN_COLORS.length)];
+      data.latestSign = { text: SIGNS[index], color, day: dayKey() }; save();
+      card.style.setProperty('--sign-color', color); card.replaceChildren(el('span', '', '今日幸运色'), el('i', 'ny-color-dot'), el('h2', '', SIGNS[index]));
+    };
+    if (data.latestSign) {
+      card.style.setProperty('--sign-color', data.latestSign.color); card.replaceChildren(el('span', '', '今日幸运色'), el('i', 'ny-color-dot'), el('h2', '', data.latestSign.text));
+    } else draw();
+    wrap.append(card, btn('再抽一缕海风', 'ny-primary')); wrap.querySelector('button').addEventListener('click', throttled(draw)); page.append(wrap);
+  }
+
+  function downloadCalendar() {
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//XIN ISLE//New Year 2027//CN', 'BEGIN:VEVENT', 'UID:ny-2027@xinyu.local', 'DTSTAMP:20261229T000000Z', 'DTSTART:20261231T155500Z', 'DTEND:20261231T160500Z', 'SUMMARY:昕屿海风跨年倒数', 'DESCRIPTION:23:55 打开昕屿，自愿进入本地倒数页。无需联网即可看烟花。', 'BEGIN:VALARM', 'TRIGGER:-PT5M', 'ACTION:DISPLAY', 'DESCRIPTION:昕屿跨年倒数快开始了', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    downloadBlob(new Blob([ics], { type: 'text/calendar;charset=utf-8' }), 'xinyu-countdown-2027.ics');
+    notice('日历文件已生成，用手机日历打开即可');
+  }
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob), a = el('a'); a.href = url; a.download = filename; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(String(fr.result || '').split(',')[1] || ''); fr.onerror = () => reject(new Error('读取海报失败')); fr.readAsDataURL(blob); });
+  }
+  async function savePoster() {
+    if (!posterBlob) { notice('先生成一张海报'); return; }
+    const name = 'xinyu-newyear-' + dayKey() + '.jpg';
+    const bridge = window.XinyuNativeAudio;
+    if (bridge && typeof bridge.saveMediaBase64 === 'function') {
+      try { const b64 = await blobToBase64(posterBlob); if (bridge.saveMediaBase64(b64, 'image/jpeg', name)) { markShard('share'); unlock('share'); notice('海报已保存到系统相册'); return; } } catch {}
+    }
+    downloadBlob(posterBlob, name); markShard('share'); unlock('share'); notice('海报已交给本机下载');
+  }
+  function copyText(text) {
+    const done = () => { markShard('share'); unlock('share'); notice('已复制，去你想分享的地方粘贴吧'); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+    } else fallbackCopy(text, done);
+  }
+  function fallbackCopy(text, done) {
+    const ta = el('textarea'); ta.value = text; ta.readOnly = true; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { if (document.execCommand('copy')) done(); else notice('复制失败，请长按文字手动复制'); } catch { notice('复制失败，请长按文字手动复制'); }
+    ta.remove();
+  }
+
+  async function archiveReport() {
+    if (reportCache) return reportCache;
+    await new Promise((resolve) => idle(resolve, 500));
+    const a = app(); let messages = [];
+    if (a && typeof a.archiveRecent === 'function') { try { messages = await a.archiveRecent(500); } catch {} }
+    const counts = new Map(), stop = new Set(['我们', '你们', '他们', '自己', '一个', '没有', '什么', '就是', '现在', '今天', '明天', '知道', '还是', '可以', '这个', '那个', '真的', '不是', '因为', '所以', '时候', '消息', '图片', '哈哈', '然后', '已经', '觉得']);
+    for (const m of messages) {
+      const t = String(m && m.text || '').replace(/https?:\/\/\S+/g, ' ').trim(); if (!t || t.startsWith('[')) continue;
+      const chunks = t.match(/[\u4e00-\u9fff]{2,8}|[A-Za-z]{3,12}/g) || [];
+      for (const chunk of chunks) {
+        if (/^[A-Za-z]/.test(chunk)) { const w = chunk.toLowerCase(); if (!stop.has(w)) counts.set(w, (counts.get(w) || 0) + 1); continue; }
+        for (let size = 2; size <= Math.min(4, chunk.length - 1); size++) for (let i = 0; i + size <= chunk.length; i++) {
+          const w = chunk.slice(i, i + size); if (stop.has(w)) continue; counts.set(w, (counts.get(w) || 0) + 1);
+        }
+      }
+    }
+    const keywords = [...counts.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length).filter(([w], i, arr) => !arr.slice(0, i).some(([x]) => x.includes(w))).slice(0, 8).map(([word, count]) => ({ word, count }));
+    const memories = messages.filter((m) => m && m.text && String(m.text).trim().length >= 4).slice(-4).reverse().map((m) => ({ text: String(m.text).trim().slice(0, 60), ts: m.ts, name: String(m.name || '岛民').slice(0, 16) }));
+    const days = new Set(messages.map((m) => dayKey(Number(m.ts))));
+    reportCache = { count: messages.length, keywords, memories, activeDays: days.size, firstAt: messages.length ? messages[0].ts : 0, lastAt: messages.length ? messages[messages.length - 1].ts : 0 };
+    return reportCache;
+  }
+  function renderReport() {
+    page.replaceChildren(pageHead('LOCAL YEAR REPORT', '我的昕屿年度报告', '只在这台手机统计最近 500 条归档；不上传聊天，不调用 AI 服务。'));
+    const wrap = section('正在整理本机回忆', '请稍等'); wrap.id = 'nyReportWrap'; page.append(wrap);
+    archiveReport().then((r) => {
+      if (root.dataset.page !== 'report') return;
+      wrap.replaceChildren();
+      const head = el('div', 'ny-section-head'); head.append(el('h2', '', '这一年留下的痕迹'), el('span', '', r.count + ' 条本机消息')); wrap.append(head);
+      const stats = el('div', 'ny-report-stats');
+      stats.append(statBox(r.count, '本机样本'), statBox(r.activeDays, '有发言的日子'), statBox(r.keywords.length, '高频关键词')); wrap.append(stats);
+      const keys = el('div', 'ny-keywords');
+      if (r.keywords.length) r.keywords.forEach((k) => keys.append(el('span', '', k.word + ' · ' + k.count))); else keys.append(el('p', '', '样本还太少，再多留一些本机回忆吧。'));
+      wrap.append(keys);
+      if (r.memories.length) {
+        const list = el('div', 'ny-memory-list');
+        r.memories.forEach((m) => { const item = el('blockquote', ''); item.append(el('p', '', m.text), el('cite', '', fmtDate(m.ts) + ' · ' + m.name)); list.append(item); });
+        wrap.append(list);
+      }
+      const actions = el('div', 'ny-inline-actions'); actions.append(btn('生成报告海报', 'ny-primary', 'poster'), btn('复制年度关键词', 'ny-ghost')); actions.lastChild.addEventListener('click', () => copyText('我的昕屿年度关键词：' + (r.keywords.map((k) => k.word).join('、') || '慢慢生活')));
+      wrap.append(actions, el('p', 'ny-privacy', '上方原文只在活动页展示；生成海报默认不包含聊天原文。'));
+    }).catch(() => { wrap.textContent = '本机报告暂时整理失败，聊天和登录不受影响。'; });
+  }
+  function statBox(value, label) { const n = el('div', ''); n.append(el('b', '', value), el('span', '', label)); return n; }
+
+  function renderBadges() {
+    page.replaceChildren(pageHead('LOCAL KEEPSAKES', '跨年纪念章墙', '只保存在当前账号的本机空间，不加积分、不写服务器。'));
+    const wrap = section('12 枚纪念章', data.badges.length + ' / 12'); const grid = el('div', 'ny-badge-grid');
+    BADGES.forEach((b) => {
+      const on = data.badges.includes(b.id), item = el('div', 'ny-badge' + (on ? ' is-on' : ''));
+      item.append(el('span', '', on ? b.icon : '◇'), el('b', '', b.name), el('small', '', b.desc)); grid.append(item);
+    });
+    wrap.append(grid);
+    if (data.hiddenPoster) wrap.append(btn('生成隐藏版玻璃海报', 'ny-primary', 'hidden-poster'));
+    page.append(wrap);
+  }
+
+  function inviteCode(roomId) { return 'XY-' + hash(EVENT_ID + ':' + roomId).slice(0, 7); }
+  function currentInvite() {
+    const a = app(), s = a && a.state, room = s && (s.rooms || []).find((r) => r.id === s.currentRoomId) || (s && s.rooms && s.rooms[0]);
+    const roomId = room && room.id || 'lobby', name = room && room.name || '大厅';
+    return { roomId, name, code: inviteCode(roomId), text: '昕屿房间邀请｜房间：' + name + '｜口令：' + inviteCode(roomId) + '｜12月31日23:55，一起在海风里倒数。' };
+  }
+  function renderInvite() {
+    page.replaceChildren(pageHead('ROOM INVITATION', '做一张房间邀请卡', '不调用外链服务，不读取剪贴板；复制和粘贴都由你主动完成。'));
+    const invite = currentInvite(), wrap = section('当前房间', invite.name);
+    const card = el('div', 'ny-invite-preview'); card.append(el('span', '', '⛵ 昕屿 · ' + invite.name), el('b', '', invite.code), el('p', '', '今晚 23:55，一起在海风里倒数。'));
+    wrap.append(card);
+    const actions = el('div', 'ny-inline-actions'); actions.append(btn('复制邀请口令', 'ny-primary'), btn('生成邀请海报', 'ny-ghost', 'invite-poster'));
+    actions.firstChild.addEventListener('click', () => copyText(invite.text)); wrap.append(actions);
+    const sticker = btn('发送一张新年贴纸到当前房间', 'ny-ghost');
+    sticker.addEventListener('click', throttled(sendSticker)); wrap.append(sticker, el('p', 'ny-privacy', '只有点击上面的发送按钮，才会走一次原有发消息接口；不会自动群发。'));
+    const parse = section('收到口令？手动粘贴预览'); const input = el('input', 'ny-text-input'); input.type = 'text'; input.maxLength = 180; input.placeholder = '粘贴包含 XY-XXXXXXX 的邀请文字'; input.setAttribute('aria-label', '手动粘贴邀请口令');
+    const preview = el('p', 'ny-parse-result', '不会自动读取你的剪贴板。'); const parseBtn = btn('预览口令', 'ny-ghost');
+    parseBtn.addEventListener('click', () => {
+      const value = input.value.trim(), match = value.match(/XY-[A-Z0-9]{4,10}/i), roomMatch = value.match(/房间[：:]\s*([^｜\n]{1,30})/);
+      if (!match) { preview.textContent = '没有识别到有效口令，请检查后再试'; return; }
+      preview.textContent = '识别到口令 ' + match[0].toUpperCase() + (roomMatch ? ' · 房间「' + roomMatch[1].trim() + '」' : '') + '。仅作本地预览，不跳转外部链接。';
+    });
+    parse.append(input, parseBtn, preview); page.append(wrap, parse);
+  }
+  async function sendSticker() {
+    const a = app(), s = a && a.state;
+    if (!a || typeof a.sendText !== 'function' || !s.currentRoomId) { notice('请先进入一个聊天房间'); return; }
+    const ok = await a.sendText({ roomId: s.currentRoomId, text: '[昕屿跨年贴纸] 🎆 新年快乐！今晚 23:55，一起在海风里倒数。' });
+    if (ok) { closeRoot(); toast('新年贴纸已发送'); }
+  }
+
+  function renderPoster() {
+    page.replaceChildren(pageHead('LOCAL POSTER STUDIO', '新年第一张海报', 'Canvas 在本机绘制，保存到相册；图片和聊天内容都不会上传。'));
+    const wrap = section('选择海报内容');
+    const types = el('div', 'ny-poster-types');
+    [['newyear', '2027 新年'], ['personal', '个人身份卡'], ['report', '年度报告'], ['invite', '房间邀请']].forEach(([id, label], i) => {
+      const b = btn(label, 'ny-chip' + (i === 0 ? ' is-on' : '')); b.dataset.posterType = id;
+      b.addEventListener('click', () => { $$('.ny-chip', types).forEach((x) => x.classList.remove('is-on')); b.classList.add('is-on'); }); types.append(b);
+    });
+    const privacy = el('label', 'ny-check'); const check = el('input'); check.type = 'checkbox'; check.id = 'nyIncludeMemories';
+    privacy.append(check, el('span', '', '年度报告海报包含聊天原文（默认关闭，分享前请检查）'));
+    const generate = btn('生成海报', 'ny-primary'); generate.id = 'nyGeneratePoster';
+    generate.addEventListener('click', throttled(() => generatePoster(), 800));
+    const preview = el('div', 'ny-poster-preview'); preview.id = 'nyPosterPreview';
+    const saveBtn = btn('保存到相册 / 本机', 'ny-ghost'); saveBtn.addEventListener('click', throttled(savePoster, 800));
+    const shareBtn = btn('复制分享文案', 'ny-ghost'); shareBtn.addEventListener('click', () => copyText('2027，我在昕屿给你留了一张新年海报。愿新的一年，慢慢说，也有人听。'));
+    const actions = el('div', 'ny-inline-actions'); actions.append(generate, saveBtn, shareBtn);
+    wrap.append(types, privacy, actions, preview, el('p', 'ny-privacy', 'JPEG 优先 0.86 质量；超过 450KB 自动降到 0.76，必要时缩到 810×1440。')); page.append(wrap);
+  }
+  function selectedPosterType() { const b = $('.ny-chip.is-on', root); return b ? b.dataset.posterType : 'newyear'; }
+  function roundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 4) {
+    const chars = Array.from(String(text || '')), lines = []; let line = '';
+    for (const ch of chars) {
+      if (ch === '\n' || ctx.measureText(line + ch).width > maxWidth) { if (line) lines.push(line); line = ch === '\n' ? '' : ch; if (lines.length >= maxLines) break; }
+      else line += ch;
+    }
+    if (lines.length < maxLines && line) lines.push(line);
+    if (chars.length && lines.length === maxLines && lines.join('').length < chars.join('').length) lines[maxLines - 1] = lines[maxLines - 1].slice(0, -1) + '…';
+    lines.forEach((l, i) => ctx.fillText(l, x, y + i * lineHeight)); return lines.length;
+  }
+  async function generatePoster(forceType) {
+    const type = forceType || selectedPosterType();
+    const generate = $('#nyGeneratePoster', root); if (generate) generate.disabled = true;
+    try {
+      const a = app(), me = a && a.state && a.state.me || {};
+      const report = type === 'report' ? await archiveReport() : null;
+      const includeMemories = !!($('#nyIncludeMemories', root) && $('#nyIncludeMemories', root).checked);
+      const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
+      const ctx = c.getContext('2d'); if (!ctx) throw new Error('当前手机无法创建海报画布');
+      drawPoster(ctx, c, { type, me, report, includeMemories, invite: currentInvite(), number: 'XY-2027-' + hash((me.id || 'guest') + EVENT_ID), sign: data.latestSign || { text: SIGNS[0], color: SIGN_COLORS[0] }, hidden: type === 'hidden' });
+      let blob = await canvasBlob(c, 0.86);
+      if (blob.size > 450 * 1024) {
+        const small = document.createElement('canvas'); small.width = 810; small.height = 1440;
+        const sc = small.getContext('2d'); sc.drawImage(c, 0, 0, 810, 1440); c.width = 1; c.height = 1;
+        blob = await canvasBlob(small, 0.76); small.width = 1; small.height = 1;
+      } else { c.width = 1; c.height = 1; }
+      revokePoster(); posterBlob = blob; posterUrl = URL.createObjectURL(blob);
+      const preview = $('#nyPosterPreview', root); if (preview) { const img = el('img'); img.alt = '本地生成的新年海报预览'; img.src = posterUrl; preview.replaceChildren(img, el('span', '', Math.round(blob.size / 1024) + ' KB · 本机生成')); }
+      markShard('poster'); unlock('poster'); notice('海报已生成，保存前可以检查预览');
+    } catch (e) { console.warn('poster', e); notice(e.message || '海报生成失败，请稍后再试'); }
+    finally { if (generate) generate.disabled = false; }
+  }
+  function canvasBlob(c, quality) { return new Promise((resolve, reject) => c.toBlob((b) => b ? resolve(b) : reject(new Error('海报编码失败')), 'image/jpeg', quality)); }
+  function revokePoster() { if (posterUrl) { try { URL.revokeObjectURL(posterUrl); } catch {} } posterUrl = ''; posterBlob = null; }
+  function drawPoster(ctx, c, o) {
+    const g = ctx.createLinearGradient(0, 0, 1080, 1920); g.addColorStop(0, o.hidden ? '#251B5A' : '#102C56'); g.addColorStop(0.58, '#176F91'); g.addColorStop(1, '#82D5D0'); ctx.fillStyle = g; ctx.fillRect(0, 0, 1080, 1920);
+    const seed = parseInt(hash(o.number).slice(0, 5), 36) || 7;
+    for (let i = 0; i < 90; i++) { const x = (seed * (i + 17) * 31) % 1040 + 20, y = (seed * (i + 7) * 47) % 900 + 20; ctx.globalAlpha = 0.25 + (i % 5) * 0.1; ctx.fillStyle = i % 3 ? '#FFFFFF' : '#FFD98A'; ctx.beginPath(); ctx.arc(x, y, 1.5 + i % 3, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(255,255,255,.13)'; roundedRect(ctx, 70, 100, 940, 1670, 64); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.38)'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.fillStyle = '#EAF8FF'; ctx.font = '500 30px "PingFang SC", "Microsoft YaHei", sans-serif'; ctx.fillText('XIN ISLE · OFFICIAL 1.0', 540, 190);
+    ctx.font = '700 88px "PingFang SC", "Microsoft YaHei", sans-serif';
+    const title = o.type === 'personal' ? '我的海岛身份卡' : o.type === 'report' ? '我的昕屿年度报告' : o.type === 'invite' ? '来这座岛一起倒数' : o.hidden ? '五光齐聚 · 隐藏纪念' : '2027 · 新年快乐';
+    wrapCanvasText(ctx, title, 540, 330, 820, 100, 2);
+    ctx.font = '400 38px "PingFang SC", "Microsoft YaHei", sans-serif'; ctx.fillStyle = '#D7F4FF';
+    wrapCanvasText(ctx, o.sign.text, 540, 530, 780, 62, 3);
+    ctx.fillStyle = '#FFD98A'; ctx.font = '600 38px "PingFang SC", "Microsoft YaHei", sans-serif';
+    if (o.type === 'personal') {
+      ctx.fillText(String(o.me.nickname || o.me.username || '海岛新朋友'), 540, 760);
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '400 30px sans-serif'; ctx.fillText('跨年纪念编号', 540, 850); ctx.font = '600 42px monospace'; ctx.fillText(o.number, 540, 915);
+    } else if (o.type === 'report') {
+      const r = o.report || { count: 0, activeDays: 0, keywords: [], memories: [] };
+      ctx.font = '700 64px sans-serif'; ctx.fillText(r.count + ' 条本机回忆 · ' + r.activeDays + ' 个活跃日', 540, 740);
+      ctx.font = '400 36px "PingFang SC", sans-serif'; ctx.fillStyle = '#FFFFFF';
+      wrapCanvasText(ctx, '年度关键词：' + (r.keywords.map((k) => k.word).slice(0, 6).join(' · ') || '慢慢生活'), 540, 840, 800, 62, 3);
+      if (o.includeMemories) {
+        ctx.font = '400 28px "PingFang SC", sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.84)';
+        r.memories.slice(0, 4).forEach((m, i) => wrapCanvasText(ctx, '「' + m.text + '」', 540, 1040 + i * 120, 780, 42, 2));
+      } else { ctx.font = '400 28px sans-serif'; ctx.fillText('隐私模式：未把聊天原文写入海报', 540, 1110); }
+    } else if (o.type === 'invite') {
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '700 68px "PingFang SC", sans-serif'; ctx.fillText(o.invite.name, 540, 750);
+      ctx.fillStyle = '#FFD98A'; ctx.font = '700 58px monospace'; ctx.fillText(o.invite.code, 540, 875);
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '400 32px sans-serif'; ctx.fillText('12月31日 23:55 · 昕屿海风倒数', 540, 990);
+    } else {
+      ctx.font = '700 180px "PingFang SC", sans-serif'; ctx.fillText('2027', 540, 820);
+      ctx.font = '400 38px "PingFang SC", sans-serif'; ctx.fillStyle = '#FFFFFF'; ctx.fillText('愿新的一年，慢慢说，也有人听。', 540, 960);
+    }
+    ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.font = '400 26px "PingFang SC", sans-serif';
+    ctx.fillText('本机生成 · 不上传聊天内容', 120, 1660); ctx.fillText(fmtDate(now()), 120, 1705);
+  }
+
+  const PAGES = {
+    home: renderHome, countdown: renderCountdown, catch: renderCatch, bubbles: renderBubbles,
+    blindbox: renderBlindbox, quiz: renderQuiz, rhythm: renderRhythm, match: renderMatch,
+    wish: renderWish, sign: renderSign, poster: renderPoster, report: renderReport,
+    badges: renderBadges, invite: renderInvite,
+  };
+  const ACTIONS = {
+    open: () => openRoot('home'), close: closeRoot, home: goHome,
+    countdown: () => setPage('countdown'), music: playLocalMusic, calendar: downloadCalendar,
+    catch: () => setPage('catch'), 'catch-start': startCatch,
+    bubbles: () => setPage('bubbles'), blindbox: () => setPage('blindbox'),
+    quiz: () => setPage('quiz'), 'quiz-start': startQuiz,
+    rhythm: () => setPage('rhythm'), 'rhythm-start': startRhythm, 'rhythm-hit': () => {},
+    match: () => setPage('match'), 'match-start': startMatch,
+    wish: () => setPage('wish'), sign: () => setPage('sign'), poster: () => setPage('poster'),
+    report: () => setPage('report'), badges: () => setPage('badges'), invite: () => setPage('invite'),
+    points: () => { closeRoot(); if (app()) app().setView('points'); },
+    skin: () => { data.commemorativeBubble = !data.commemorativeBubble; save(); applyActivityVisibility(); renderHome(); },
+    reset: (b) => {
+      if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = '再点一次，确认清空本机活动'; resetTimer = setTimeout(() => { b.dataset.confirm = ''; b.textContent = '重置本机活动'; }, 3000); return; }
+      const fresh = freshData(); data = fresh; save(); revokePoster(); notice('当前账号的本机活动进度已重置'); renderHome();
+    },
+    'hidden-poster': () => { setPage('poster'); generatePoster('hidden'); },
+    'invite-poster': () => { setPage('poster'); generatePoster('invite'); },
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearTimeout(phaseTimer); phaseTimer = 0; clearTimeout(tickTimer); tickTimer = 0; clearTimeout(quizTimer); quizTimer = 0;
+      cancelAnimationFrame(fxRaf); fxRaf = 0; cancelAnimationFrame(gameRaf); gameRaf = 0; cancelAnimationFrame(rhythmRaf); rhythmRaf = 0;
+      if (nyMusic) { try { nyMusic.pause(); } catch {} }
+      return;
+    }
+    applyActivityVisibility();
+    if (root && !root.hidden) {
+      if (root.dataset.page === 'countdown') tickCountdown(true);
+      else if (root.dataset.page === 'home') tickHome();
+      else if (root.dataset.page === 'quiz' && quizSession && !quizSession.answered) { quizSession.deadline = performance.now() + 10000; tickQuiz(); }
+      else if (root.dataset.page === 'catch' && gameSession) { const info = $('#nyCatchInfo', root); if (info) info.textContent = '切回来啦，请重新开始这一局'; gameSession = null; const b = $('[data-action="catch-start"]', root); if (b) { b.disabled = false; b.textContent = '重新开始'; } }
+      else if (root.dataset.page === 'rhythm' && rhythmSession) { rhythmSession = null; const b = $('[data-action="rhythm-start"]', root); if (b) { b.disabled = false; b.textContent = '重新开始'; } }
+    }
+    schedulePhaseTick();
+  });
+  window.addEventListener('xy:app-ready', onReady);
+  window.addEventListener('xy:update-info', (e) => updateConfig(e.detail));
+  window.addEventListener('xy:auth-hidden', () => {
+    stopLoops();
+    if (root) { root.hidden = true; root.dataset.page = ''; }
+    ready = false; data = null; dataKey = ''; reportCache = null;
+    document.documentElement.classList.remove('xy-ny-active', 'xy-ny-bubble', 'xy-ny-countdown-open');
+    if (headButton) headButton.hidden = true; if (sideButton) sideButton.hidden = true;
+    revokePoster();
+  });
+  window.addEventListener('pagehide', stopLoops);
+
+  window.xyNewYear = {
+    open: () => openRoot('home'), close: closeRoot,
+    isZeroQuiet: zeroQuiet,
+    getDiagnostics: () => ({ mounted, ready, enabled: runtimeEnabled, active: activeAt(), phase: phase(), rootOpen: !!(root && !root.hidden), particles: particles.length, fxRunning: !!fxRaf, gameRunning: !!gameRaf, quizTimer: !!quizTimer, dataKeyPrefix: PREFIX, localOnly: true }),
+    // 仅供本地自动化验收：通过 Playwright 固定系统时钟，不提供服务器或账号测试后门。
+    replay: () => { if (root && !root.hidden) celebrate(true); },
+  };
+  if (app() && app().state && app().state.booted) onReady();
+})();

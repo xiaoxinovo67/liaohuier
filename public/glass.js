@@ -20,6 +20,14 @@
 (() => {
   'use strict';
 
+  // 手机端跳过逐像素 SVG 折射/高光引擎，避免滚动和打字时掉帧
+  try {
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const narrow = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+    const save = navigator.connection && navigator.connection.saveData;
+    if (coarse || narrow || save) { document.documentElement.classList.add('no-glassfx'); return; }
+  } catch {}
+
   const ROOT = document.documentElement.dataset;
   const IOR = 1.52;
 
