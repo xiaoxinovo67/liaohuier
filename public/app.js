@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.7.0';
+  const APP_VERSION = '3.8.0';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.7.0';
+      l.href = 'liquid-dock.css?v=3.8.0';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.7.0';
+    s.src = 'liquid-dock.js?v=3.8.0';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -359,6 +359,14 @@
     dmUnread: 0,
     dmPeer: null,
     dmMessages: [],
+    groups: [],
+    groupUnread: 0,
+    groupCurrent: null,
+    groupMessages: [],
+    ais: [],
+    aiMax: 10,
+    aiCurrent: null,
+    aiMessages: [],
     incoming: [],
     outgoing: [],
     friendSet: new Set(),
@@ -797,6 +805,7 @@
 
   async function loadDefaultData() {
     loadFriends(true).catch(() => {});
+    loadAiFriends(true).catch(() => {});
     loadMineBottles(true).catch(() => {});
     loadConversations(true).catch(() => {});
     loadNotifications(true);
@@ -1069,6 +1078,24 @@
     es.addEventListener('friends:update', () => { loadFriends(false).catch(() => {}); loadConversations(true).catch(() => {}); });
     es.addEventListener('dm:conversations', () => { loadConversations(true).catch(() => {}); });
     es.addEventListener('dm:read', () => { loadConversations(true).catch(() => {}); });
+    es.addEventListener('group:update', () => { loadGroups(true).catch(() => {}); if (state.groupCurrent && !$('#msgGroupPane').hidden) { refreshGroupMembers().catch(() => {}); } });
+    es.addEventListener('group:message', (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        if (!d || !d.message) return;
+        const gRef = (state.groups || []).find((x) => x.id === d.groupId) || (state.groupCurrent && state.groupCurrent.id === d.groupId ? state.groupCurrent : null);
+        try { aiTriggerInGroup(gRef, d.message); } catch {}
+        if (state.groupCurrent && state.groupCurrent.id === d.groupId && !$('#messagesView').hidden && !$('#msgGroupPane').hidden) {
+          if (!state.groupMessages.some((m) => m.id === d.message.id)) state.groupMessages.push(d.message);
+          renderGroupMessages();
+          api('/api/groups/' + encodeURIComponent(d.groupId) + '/messages?limit=1').catch(() => {});
+          loadGroups(true).catch(() => {});
+        } else {
+          toast((d.message.name || '群友') + ' 发来群消息');
+          loadGroups(true).catch(() => {});
+        }
+      } catch {}
+    });
     es.addEventListener('dm:message', (e) => {
       try {
         const d = JSON.parse(e.data);
@@ -1283,6 +1310,7 @@
 
   function openProfile() {
     if (!state.me) return;
+    try { ocRefresh(); } catch {}
     // 关键修复：每次打开“我的”都把弹窗滚回顶部，避免上次停在底部的“退出登录”正好落在“我的”按钮位置，被同一次点击误触
     const profileCard = $('#modalProfile .modal-card');
     if (profileCard) profileCard.scrollTop = 0;
@@ -1678,7 +1706,7 @@
     try { syncDockForView(true); } catch {}
   }
   function setView(view) {
-    if (state.view === 'messages' && view !== 'messages' && state.dmPeer) { try { resetDmState(); } catch {} }
+    if (state.view === 'messages' && view !== 'messages' && (state.dmPeer || state.groupCurrent || state.aiCurrent)) { try { resetDmState(); } catch {} }
     if (state.view === 'chat' && view !== 'chat' && state.currentRoomId) {
       api('/api/rooms/' + encodeURIComponent(state.currentRoomId) + '/focus', { method: 'DELETE', body: {} }).catch(() => {});
     }
@@ -1768,7 +1796,7 @@
       if (closeBtn) closeBtn.click();
       return true;
     }
-    if (state.view === 'messages' && state.dmPeer) { closeDM(); return true; }
+    if (state.view === 'messages' && (state.dmPeer || state.groupCurrent || state.aiCurrent)) { closeDM(); return true; }
     if (state.view !== 'chat') { setView('chat'); return true; }
     return false;
   };
@@ -2330,6 +2358,7 @@
   function onIncomingMessage(roomId, m) {
     if (!m || !m.id) return;
     archiveMessage(m);
+    try { if (m.text && !(state.me && m.userId === state.me.id) && Date.now() - (m.ts || 0) < 60000) aiTriggerInRoom(roomId, m); } catch {}
     const room = state.rooms.find((r) => r.id === roomId);
     if (room) { room.last = { userId: m.userId, name: m.name, text: m.text, ts: m.ts }; }
     if (state.view === 'chat' && roomId === state.currentRoomId) {
@@ -2868,6 +2897,7 @@
       if (d.message) {
         delete state.failedRetries.get(tmpId);
         onIncomingMessage(roomId, d.message);
+        try { if (d.message.text) aiTriggerInRoom(roomId, { ...d.message, userId: state.me.id }); } catch {}
       }
       return true;
     } catch (err) {
@@ -3168,6 +3198,7 @@
       void idx;
     });
     list.replaceChildren(frag);
+    try { renderRoomAiChips(); } catch {}
   }
 
   const memberListEl = $('#memberList');
@@ -3312,10 +3343,11 @@
   }
   function renderNavBadges() {
     const fb = $('#friendBadge'), mfb = $('#mFriendBadge');
-    const totalNotify = (state.incoming.length || 0) + (state.dmUnread || 0);
+    const msgUnreadAll = (state.dmUnread || 0) + (state.groupUnread || 0);
+    const totalNotify = (state.incoming.length || 0) + msgUnreadAll;
     const du = $('#dmUnreadCount'); if (du) du.textContent = String(state.dmUnread || 0);
     const msb = $('#msgSideBadge');
-    if (msb) { if ((state.dmUnread || 0) > 0) { msb.hidden = false; msb.textContent = state.dmUnread > 99 ? '99+' : String(state.dmUnread); } else msb.hidden = true; }
+    if (msb) { if (msgUnreadAll > 0) { msb.hidden = false; msb.textContent = msgUnreadAll > 99 ? '99+' : String(msgUnreadAll); } else msb.hidden = true; }
     if (totalNotify > 0) {
       const t = totalNotify > 99 ? '99+' : String(totalNotify);
       fb.hidden = false; fb.textContent = t;
@@ -3976,9 +4008,11 @@
     state.dmPeer = { id: peer.id, name: peer.name || '好友', avatar: peer.avatar || '', online: !!peer.online };
     state.dmMessages = [];
     if (state.view !== 'messages') setView('messages');
-    const list = $('#msgListPane'), pane = $('#msgChatPane');
+    const list = $('#msgListPane'), pane = $('#msgChatPane'), gpane = $('#msgGroupPane');
     if (list) list.hidden = true;
     if (pane) pane.hidden = false;
+    if (gpane) gpane.hidden = true;
+    state.groupCurrent = null; state.groupMessages = [];
     $('#dmPeerName').textContent = state.dmPeer.name;
     $('#dmPeerState').textContent = state.dmPeer.online ? '在线' : '离线';
     const avBox = $('#dmPeerAvatar'); avBox.replaceChildren(makeAvatar(state.dmPeer.name, 'sm', state.dmPeer.id));
@@ -3999,21 +4033,29 @@
   }
   function resetDmState() {
     state.dmPeer = null; state.dmMessages = [];
-    const list = $('#msgListPane'), pane = $('#msgChatPane');
+    state.groupCurrent = null; state.groupMessages = [];
+    state.aiCurrent = null; state.aiMessages = [];
+    const list = $('#msgListPane'), pane = $('#msgChatPane'), gpane = $('#msgGroupPane'), apane = $('#msgAiPane');
     if (list) list.hidden = false;
     if (pane) pane.hidden = true;
+    if (gpane) gpane.hidden = true;
+    if (apane) apane.hidden = true;
   }
   function closeDM() {
     resetDmState();
     const inp = $('#dmInput'); if (inp) inp.value = '';
+    const ginp = $('#grpInput'); if (ginp) ginp.value = '';
+    const ainp = $('#aiInput'); if (ainp) ainp.value = '';
     loadConversations(true).catch(() => {});
-    renderDmConversations();
+    loadGroups(true).catch(() => {});
+    loadAiFriends(true).catch(() => {});
+    renderDmConversations(); renderGroupList(); renderAiList();
   }
   async function showMessages() {
     setView('messages');
-    if (!state.dmPeer) resetDmState();
-    try { await loadConversations(true); } catch {}
-    renderDmConversations();
+    if (!state.dmPeer && !state.groupCurrent && !state.aiCurrent) resetDmState();
+    try { await Promise.allSettled([loadConversations(true), loadGroups(true), loadFriends(true), loadAiFriends(true)]); } catch {}
+    renderDmConversations(); renderGroupList(); renderAiList();
   }
   function renderDmMessages() {
     const box = $('#dmMessages'); if (!box) return;
@@ -4037,7 +4079,7 @@
   $('#btnMsgBack') && $('#btnMsgBack').addEventListener('click', closeDM);
   $('#btnMsgFriends') && $('#btnMsgFriends').addEventListener('click', () => showFriends());
   $('#btnGoMessages') && $('#btnGoMessages').addEventListener('click', () => showMessages());
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.dmPeer) closeDM(); });
+  document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; closeGroupModals(); closeAiModals(); if (state.dmPeer || state.groupCurrent || state.aiCurrent) closeDM(); });
   $('#msgConversations') && $('#msgConversations').addEventListener('click', (e) => {
     const item = e.target.closest('[data-dm-open]'); if (!item) return;
     const f = state.friends.find((x) => x.id === item.dataset.dmOpen);
@@ -4056,6 +4098,860 @@
     } catch (err) { toast(err.message || '发送失败', 'warn'); }
     finally { btn.disabled = false; inp.focus(); }
   });
+  /* ================= v3.7 ② 群聊（私聊和群聊都在消息中心；频道仍是公开频道） ================= */
+  async function loadGroups(silent) {
+    try {
+      const d = await api('/api/groups');
+      state.groups = d.groups || [];
+      state.groupUnread = state.groups.reduce((n, g) => n + (Number(g.unread) || 0), 0);
+      renderGroupList(); renderNavBadges();
+    } catch (err) {
+      if (!silent && err && err.status !== 404) toast(err.message || '加载群聊失败', 'warn');
+    }
+  }
+  function renderGroupList() {
+    const box = $('#msgGroups'); if (!box) return;
+    const cnt = $('#msgGroupCount'); if (cnt) cnt.textContent = String(state.groups.length || 0);
+    if (!state.groups.length) { box.replaceChildren(el('div', 'mini-empty', '还没有群聊，点「＋ 新建群聊」拉上好友一起聊。')); return; }
+    const frag = document.createDocumentFragment();
+    state.groups.forEach((g) => {
+      const item = el('button', 'dm-conv-item grp-conv-item'); item.type = 'button'; item.dataset.grpOpen = g.id;
+      item.appendChild(el('span', 'grp-avatar-sm grp-avatar', (g.name || '群').slice(0, 1)));
+      const main = el('div', 'dm-conv-main');
+      const top = el('div', 'dm-conv-top');
+      top.appendChild(el('b', '', g.name + ' · ' + (g.memberCount || 1) + '人'));
+      if (g.last && g.last.ts) top.appendChild(el('time', 'dm-conv-time', fmtMsgStamp(g.last.ts)));
+      main.appendChild(top);
+      const preview = g.last ? ((g.last.fromMe ? '我：' : (g.last.fromName ? g.last.fromName + '：' : '')) + g.last.text) : (g.owner ? '你是群主，可以拉好友进来' : '还没有聊天，打个招呼吧');
+      main.appendChild(el('span', '', preview));
+      item.appendChild(main);
+      if (g.unread > 0) item.appendChild(el('span', 'dm-unread', g.unread > 99 ? '99+' : String(g.unread)));
+      frag.appendChild(item);
+    });
+    box.replaceChildren(frag);
+  }
+  function grpStateText(g) { return (g.memberCount || (g.members || []).length || 1) + ' 人' + (g.owner ? ' · 我是群主' : ''); }
+  async function openGroup(g) {
+    if (!g || !g.id) return;
+    state.dmPeer = null; state.dmMessages = [];
+    state.aiCurrent = null; state.aiMessages = [];
+    const dpane = $('#msgChatPane'); if (dpane) dpane.hidden = true;
+    const apane0 = $('#msgAiPane'); if (apane0) apane0.hidden = true;
+    state.groupCurrent = { id: g.id, name: g.name || '群聊', owner: !!g.owner, memberCount: g.memberCount || 1, ownerId: g.ownerId, members: g.members || [], aiMembers: g.aiMembers || [] };
+    state.groupMessages = [];
+    if (state.view !== 'messages') setView('messages');
+    const list = $('#msgListPane'), pane = $('#msgGroupPane');
+    if (list) list.hidden = true;
+    if (pane) pane.hidden = false;
+    $('#grpName').textContent = state.groupCurrent.name;
+    $('#grpState').textContent = grpStateText(state.groupCurrent);
+    $('#grpAvatar').textContent = (state.groupCurrent.name || '群').slice(0, 1);
+    $('#grpInput').value = '';
+    $('#grpMessages').replaceChildren(el('div', 'dm-empty', '加载消息中…'));
+    try {
+      const d = await api('/api/groups/' + encodeURIComponent(g.id) + '/messages');
+      if (!state.groupCurrent || state.groupCurrent.id !== g.id) return;
+      if (d.group) state.groupCurrent = { ...state.groupCurrent, ...d.group };
+      state.groupMessages = d.messages || [];
+      $('#grpName').textContent = state.groupCurrent.name;
+      $('#grpState').textContent = grpStateText(state.groupCurrent);
+      $('#grpAvatar').textContent = (state.groupCurrent.name || '群').slice(0, 1);
+      renderGroupMessages(); loadGroups(true); loadConversations(true);
+      /* 手机端优先：进群聊不自动聚焦输入框，免得键盘自己弹出来 */
+    } catch (err) {
+      $('#grpMessages').replaceChildren(el('div', 'dm-empty', err.message || '加载群聊失败'));
+    }
+  }
+  function renderGroupMessages() {
+    const box = $('#grpMessages'); if (!box) return;
+    if (!state.groupMessages.length) { box.replaceChildren(el('div', 'dm-empty', '群里还没有消息，先说第一句吧。')); return; }
+    const frag = document.createDocumentFragment();
+    let lastDay = '';
+    state.groupMessages.forEach((m) => {
+      const dk = dayKey(m.ts);
+      if (dk !== lastDay) { lastDay = dk; frag.appendChild(el('div', 'day-sep dm-day-sep', fmtDay(m.ts))); }
+      const row = el('div', 'dm-msg' + (m.fromMe ? ' is-me' : ''));
+      if (!m.fromMe) row.appendChild(el('span', 'grp-msg-name', m.name || '群友'));
+      row.appendChild(el('div', 'dm-msg-bubble', m.text));
+      row.appendChild(el('time', '', fmtTime(m.ts)));
+      frag.appendChild(row);
+    });
+    box.replaceChildren(frag);
+    box.scrollTop = box.scrollHeight;
+  }
+  function closeGroupCreateModal() { const m = $('#grpCreateModal'); if (m) m.hidden = true; }
+  function closeGroupMembersModal() { const m = $('#grpMembersModal'); if (m) m.hidden = true; }
+  function closeGroupModals() { closeGroupCreateModal(); closeGroupMembersModal(); }
+  function renderGroupCreateFriends() {
+    const box = $('#grpCreateFriends'); if (!box) return;
+    const list = state.friends || [];
+    const cnt = $('#grpCreateFriendCount'); if (cnt) cnt.textContent = String(list.length || 0);
+    if (!list.length) { box.replaceChildren(el('div', 'mini-empty', '还没有好友，建群后可以再拉人。')); return; }
+    const frag = document.createDocumentFragment();
+    list.forEach((f) => {
+      const row = el('label', 'grp-row');
+      const cb = el('input'); cb.type = 'checkbox'; cb.value = f.id; cb.dataset.grpPick = '1';
+      row.appendChild(cb);
+      row.appendChild(el('span', 'grp-row-name', f.name || f.nickname || '好友'));
+      frag.appendChild(row);
+    });
+    box.replaceChildren(frag);
+  }
+  function openGroupCreateModal() {
+    const m = $('#grpCreateModal'); if (!m) return;
+    $('#grpCreateName').value = '';
+    renderGroupCreateFriends();
+    m.hidden = false;
+  }
+  async function submitGroupCreate() {
+    const name = ($('#grpCreateName').value || '').trim();
+    if (!name) { toast('先给群聊起个名字', 'warn'); return; }
+    const memberIds = Array.from(document.querySelectorAll('#grpCreateFriends input[data-grp-pick]:checked')).map((x) => x.value);
+    const btn = $('#btnGrpCreateSubmit'); if (btn) btn.disabled = true;
+    try {
+      const d = await api('/api/groups', { method: 'POST', body: { name, memberIds } });
+      closeGroupCreateModal();
+      toast('群聊建好了');
+      await loadGroups(true);
+      if (d.group) openGroup(d.group);
+    } catch (err) { toast(err.message || '创建群聊失败', 'warn'); }
+    finally { if (btn) btn.disabled = false; }
+  }
+  async function refreshGroupMembers() {
+    if (!state.groupCurrent) return;
+    try {
+      const d = await api('/api/groups');
+      const ng = (d.groups || []).find((x) => x.id === state.groupCurrent.id);
+      if (ng) state.groupCurrent = { ...state.groupCurrent, ...ng };
+    } catch {}
+    renderGroupMembersModal();
+    const st = $('#grpState'); if (st && state.groupCurrent) st.textContent = grpStateText(state.groupCurrent);
+  }
+  function renderGroupMembersModal() {
+    const g = state.groupCurrent; if (!g) return;
+    const me = state.me || {};
+    const box = $('#grpMembersList'); if (!box) return;
+    const cnt = $('#grpMembersCount'); if (cnt) cnt.textContent = String(g.memberCount || (g.members || []).length || 0);
+    const frag = document.createDocumentFragment();
+    (g.members || []).forEach((mb) => {
+      const row = el('div', 'grp-row');
+      row.appendChild(el('span', 'grp-row-name', (mb.name || '群友') + (mb.id === g.ownerId ? ' · 群主' : '') + (me && mb.id === me.id ? '（我）' : '')));
+      if (g.owner && mb.id !== g.ownerId && mb.id !== (me && me.id)) {
+        const kb = el('button', 'btn btn-ghost btn-sm', '移出'); kb.type = 'button'; kb.dataset.grpKick = mb.id;
+        row.appendChild(kb);
+      }
+      frag.appendChild(row);
+    });
+    box.replaceChildren(frag);
+    const wrap = $('#grpInviteWrap'), inv = $('#grpInviteList');
+    if (wrap && inv) {
+      if (g.owner) {
+        const ids = new Set((g.members || []).map((x) => x.id));
+        const cand = (state.friends || []).filter((f) => !ids.has(f.id));
+        const ic = $('#grpInviteCount'); if (ic) ic.textContent = String(cand.length);
+        wrap.hidden = !cand.length;
+        const f2 = document.createDocumentFragment();
+        cand.forEach((f) => {
+          const row = el('div', 'grp-row');
+          row.appendChild(el('span', 'grp-row-name', f.name || f.nickname || '好友'));
+          const ab = el('button', 'btn btn-ghost btn-sm', '拉进群'); ab.type = 'button'; ab.dataset.grpAdd = f.id;
+          row.appendChild(ab);
+          f2.appendChild(row);
+        });
+        inv.replaceChildren(f2);
+      } else { wrap.hidden = true; }
+    }
+    const awrap = $('#grpAiWrap'), alist = $('#grpAiList');
+    if (awrap && alist) {
+      const inIds = new Set((g.aiMembers || []).map((x) => x.id));
+      const rows = [];
+      (g.aiMembers || []).forEach((a) => {
+        if (!a.owner && !(state.ais || []).some((x) => x.id === a.id)) { const row = el('div', 'grp-row'); row.appendChild(el('span', 'grp-row-name', (a.name || 'AI') + ' · 别人家的 AI')); rows.push(row); }
+      });
+      if (g.owner) {
+        (state.ais || []).forEach((ai) => {
+          const row = el('div', 'grp-row');
+          row.appendChild(el('span', 'grp-row-name', ai.name + (ai.banned ? ' · 已被管理员封禁' : '')));
+          if (inIds.has(ai.id)) {
+            const rb = el('button', 'btn btn-ghost btn-sm', '移出群'); rb.type = 'button'; rb.dataset.grpAiRemove = ai.id; row.appendChild(rb);
+          } else if (!ai.banned) {
+            const ab = el('button', 'btn btn-ghost btn-sm', '拉进群'); ab.type = 'button'; ab.dataset.grpAiAdd = ai.id; row.appendChild(ab);
+          }
+          rows.push(row);
+        });
+      }
+      const ac2 = $('#grpAiCount'); if (ac2) ac2.textContent = String((g.aiMembers || []).length);
+      const f3 = document.createDocumentFragment(); rows.forEach((r) => f3.appendChild(r));
+      alist.replaceChildren(f3);
+      awrap.hidden = !rows.length;
+    }
+    const foot = $('#grpMembersFoot');
+    if (foot) {
+      foot.replaceChildren();
+      if (g.owner) {
+        const db2 = el('button', 'btn btn-danger', '解散群聊'); db2.type = 'button'; db2.dataset.grpAct = 'disband';
+        foot.appendChild(db2);
+      } else {
+        const lb = el('button', 'btn btn-danger', '退出群聊'); lb.type = 'button'; lb.dataset.grpAct = 'leave';
+        foot.appendChild(lb);
+      }
+    }
+  }
+  function openGroupMembersModal() {
+    if (!state.groupCurrent) return;
+    const m = $('#grpMembersModal'); if (!m) return;
+    $('#grpMembersTitle').textContent = state.groupCurrent.name + ' · 成员';
+    renderGroupMembersModal();
+    m.hidden = false;
+  }
+  async function groupAddMember(uid) {
+    if (!state.groupCurrent) return;
+    try {
+      const d = await api('/api/groups/' + encodeURIComponent(state.groupCurrent.id) + '/members', { method: 'POST', body: { userId: uid } });
+      toast('已拉进群');
+      if (d.group) state.groupCurrent = { ...state.groupCurrent, ...d.group };
+      renderGroupMembersModal();
+      const st = $('#grpState'); if (st) st.textContent = grpStateText(state.groupCurrent);
+      loadGroups(true);
+    } catch (err) { toast(err.message || '拉人失败', 'warn'); }
+  }
+  async function groupKickMember(uid) {
+    if (!state.groupCurrent) return;
+    const ok = await askConfirm({ title: '移出这个成员？', desc: '对方将不能再看到群里的消息。', okText: '移出', danger: true });
+    if (!ok) return;
+    try {
+      const d = await api('/api/groups/' + encodeURIComponent(state.groupCurrent.id) + '/kick', { method: 'POST', body: { userId: uid } });
+      if (d.group) state.groupCurrent = { ...state.groupCurrent, ...d.group };
+      renderGroupMembersModal();
+      const st = $('#grpState'); if (st) st.textContent = grpStateText(state.groupCurrent);
+      loadGroups(true);
+    } catch (err) { toast(err.message || '移出失败', 'warn'); }
+  }
+  async function groupLeave() {
+    if (!state.groupCurrent) return;
+    const ok = await askConfirm({ title: '退出这个群聊？', desc: '退出后不再收到群消息，想再进来要群主重新拉你。', okText: '退出', danger: true });
+    if (!ok) return;
+    try {
+      await api('/api/groups/' + encodeURIComponent(state.groupCurrent.id) + '/leave', { method: 'POST', body: {} });
+      closeGroupMembersModal(); closeDM(); toast('已退出群聊');
+    } catch (err) { toast(err.message || '退出失败', 'warn'); }
+  }
+  async function groupDisband() {
+    if (!state.groupCurrent) return;
+    const ok = await askConfirm({ title: '解散这个群聊？', desc: '群聊和里面的消息都会被删掉，所有成员都看不到了。', okText: '解散', danger: true });
+    if (!ok) return;
+    try {
+      await api('/api/groups/' + encodeURIComponent(state.groupCurrent.id) + '/disband', { method: 'POST', body: {} });
+      closeGroupMembersModal(); closeDM(); toast('群聊已解散');
+    } catch (err) { toast(err.message || '解散失败', 'warn'); }
+  }
+  $('#btnGrpBack') && $('#btnGrpBack').addEventListener('click', closeDM);
+  $('#msgGroups') && $('#msgGroups').addEventListener('click', (e) => {
+    const item = e.target.closest('[data-grp-open]'); if (!item) return;
+    const g = state.groups.find((x) => x.id === item.dataset.grpOpen); if (g) openGroup(g);
+  });
+  $('#grpForm') && $('#grpForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.groupCurrent) return;
+    const inp = $('#grpInput'); const text = (inp.value || '').trim(); if (!text) return;
+    const btn = $('#grpSend'); if (btn) btn.disabled = true;
+    try {
+      const d = await api('/api/groups/' + encodeURIComponent(state.groupCurrent.id) + '/messages', { method: 'POST', body: { text } });
+      if (d.message) { if (!state.groupMessages.some((m) => m.id === d.message.id)) state.groupMessages.push(d.message); inp.value = ''; renderGroupMessages(); loadGroups(true); try { aiTriggerInGroup(state.groupCurrent, { ...d.message, fromMe: true, userId: state.me && state.me.id }); } catch {} }
+    } catch (err) { toast(err.message || '发送失败', 'warn'); }
+    finally { if (btn) btn.disabled = false; inp.focus(); }
+  });
+  $('#btnNewGroup') && $('#btnNewGroup').addEventListener('click', openGroupCreateModal);
+  $('#btnGrpCreateClose') && $('#btnGrpCreateClose').addEventListener('click', closeGroupCreateModal);
+  $('#grpCreateScrim') && $('#grpCreateScrim').addEventListener('click', closeGroupCreateModal);
+  $('#btnGrpCreateSubmit') && $('#btnGrpCreateSubmit').addEventListener('click', submitGroupCreate);
+  $('#btnGrpMembers') && $('#btnGrpMembers').addEventListener('click', openGroupMembersModal);
+  $('#btnGrpMembersClose') && $('#btnGrpMembersClose').addEventListener('click', closeGroupMembersModal);
+  $('#grpMembersScrim') && $('#grpMembersScrim').addEventListener('click', closeGroupMembersModal);
+  $('#grpMembersList') && $('#grpMembersList').addEventListener('click', (e) => { const b = e.target.closest('[data-grp-kick]'); if (b) groupKickMember(b.dataset.grpKick); });
+  $('#grpInviteList') && $('#grpInviteList').addEventListener('click', (e) => { const b = e.target.closest('[data-grp-add]'); if (b) groupAddMember(b.dataset.grpAdd); });
+  $('#grpMembersFoot') && $('#grpMembersFoot').addEventListener('click', (e) => { const b = e.target.closest('[data-grp-act]'); if (!b) return; if (b.dataset.grpAct === 'leave') groupLeave(); else if (b.dataset.grpAct === 'disband') groupDisband(); });
+
+  /* ================= v3.7 ③ AI 好友（配置/聊天记录只存本机；服务器只存身份/人设/谁能@） ================= */
+  const AI_CFG_PREFIX = 'xy_ai_cfg_', AI_CHAT_PREFIX = 'xy_ai_chat_', AI_ARC_PREFIX = 'xy_ai_arch_', AI_ARC_TS_PREFIX = 'xy_ai_arc_ts_';
+  const AI_ARC_EVERY = 12 * 3600 * 1000, AI_CHAT_MAX = 400, AI_CTX_MIN = 8192, AI_CTX_MAX = 104857600;
+  const AI_OC_DEFAULT_BASE = 'http://127.0.0.1:4097/v1', AI_OC_DEFAULT_MODEL = 'opencode/hy4-flash-free';
+  const aiHandled = new Set();
+  function aiLoadCfg(aiId) { try { const o = JSON.parse(localStorage.getItem(AI_CFG_PREFIX + aiId) || 'null'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } }
+  function aiSaveCfg(aiId, cfg) { try { localStorage.setItem(AI_CFG_PREFIX + aiId, JSON.stringify(cfg || {})); } catch {} }
+  function aiLoadChat(aiId) { try { const a = JSON.parse(localStorage.getItem(AI_CHAT_PREFIX + aiId) || '[]'); return Array.isArray(a) ? a.filter((m) => m && typeof m.text === 'string' && typeof m.ts === 'number').slice(-AI_CHAT_MAX) : []; } catch { return []; } }
+  function aiSaveChat(aiId, list) { try { localStorage.setItem(AI_CHAT_PREFIX + aiId, JSON.stringify((list || []).filter((m) => !m.typing).slice(-AI_CHAT_MAX))); } catch {} }
+  function aiEffBase(ai, cfg) { cfg = cfg || {}; let b = String(cfg.baseUrl || (ai && ai.kind === 'opencode' ? (localStorage.getItem('xy_oc_base') || AI_OC_DEFAULT_BASE) : '')).trim(); return b.replace(/\/+$/, ''); }
+  function aiEffModel(ai, cfg) { cfg = cfg || {}; return String(cfg.model || (ai && ai.kind === 'opencode' ? AI_OC_DEFAULT_MODEL : '')).trim(); }
+
+  /* 12 小时本地归档：把 12 小时前的 AI 私聊悄悄挪进归档区，聊天界面和记录保持原样，用户无察觉 */
+  function aiArchiveTick() {
+    try {
+      const now = Date.now();
+      let moved = 0;
+      for (const ai of (state.ais || [])) {
+        const tsKey = AI_ARC_TS_PREFIX + ai.id;
+        let last = 0; try { last = Number(localStorage.getItem(tsKey)) || 0; } catch {}
+        if (!last) { try { localStorage.setItem(tsKey, String(now)); } catch {} continue; }
+        if (now - last < AI_ARC_EVERY) continue;
+        const chat = aiLoadChat(ai.id);
+        if (chat.length) {
+          let arch = []; try { arch = JSON.parse(localStorage.getItem(AI_ARC_PREFIX + ai.id) || '[]'); } catch {}
+          if (!Array.isArray(arch)) arch = [];
+          const seen = new Set(arch.map((m) => m.ts + '|' + m.text));
+          chat.forEach((m) => { const k = m.ts + '|' + m.text; if (!seen.has(k)) { seen.add(k); arch.push({ role: m.role, text: m.text, ts: m.ts }); } });
+          try { localStorage.setItem(AI_ARC_PREFIX + ai.id, JSON.stringify(arch.slice(-1500))); moved++; } catch {}
+        }
+        try { localStorage.setItem(tsKey, String(now)); } catch {}
+      }
+      return { moved };
+    } catch { return { moved: 0 }; }
+  }
+
+  async function loadAiFriends(silent) {
+    try {
+      const d = await api('/api/ai-friends');
+      state.ais = Array.isArray(d.ais) ? d.ais : [];
+      state.aiMax = Number(d.max) || 10;
+      if (state.aiCurrent) { const f = state.ais.find((x) => x.id === state.aiCurrent.id); if (f) { state.aiCurrent = f; const n = $('#aiPeerName'); if (n) n.textContent = f.name; const st = $('#aiPeerState'); if (st) st.textContent = aiStateLine(f); } }
+      renderAiList(); renderNavBadges(); aiArchiveTick();
+    } catch (err) {
+      if (!silent && err && err.status !== 404) toast(err.message || '加载 AI 好友失败', 'warn');
+    }
+  }
+  function aiStateLine(ai) {
+    if (!ai) return '';
+    if (ai.banned) return '已被管理员封禁';
+    if (ai.disabled) return '已停用（点「面板」可重新启用）';
+    const cfg = aiLoadCfg(ai.id);
+    const model = aiEffModel(ai, cfg);
+    return (ai.kind === 'opencode' ? 'OpenCode 本地免费' : '自定义 API') + (model ? ' · ' + model : '');
+  }
+  function renderAiList() {
+    const box = $('#msgAis'); if (!box) return;
+    const cnt = $('#msgAiCount'); if (cnt) cnt.textContent = String((state.ais || []).length || 0);
+    if (!state.ais || !state.ais.length) { box.replaceChildren(el('div', 'mini-empty', '还没有 AI 好友，点「＋ 新建 AI 好友」选 OpenCode 免费模型或者填自己的 API。')); return; }
+    const frag = document.createDocumentFragment();
+    state.ais.forEach((ai) => {
+      const item = el('button', 'dm-conv-item ai-conv-item'); item.type = 'button'; item.dataset.aiOpen = ai.id;
+      item.appendChild(el('span', 'ai-avatar-sm', 'AI'));
+      const main = el('div', 'dm-conv-main');
+      const top = el('div', 'dm-conv-top');
+      top.appendChild(el('b', '', ai.name + (ai.disabled ? ' · 已停用' : '') + (ai.banned ? ' · 已被封禁' : '')));
+      const chat = aiLoadChat(ai.id);
+      const last = chat.length ? chat[chat.length - 1] : null;
+      if (last && last.ts) top.appendChild(el('time', 'dm-conv-time', fmtMsgStamp(last.ts)));
+      main.appendChild(top);
+      main.appendChild(el('span', '', last ? ((last.role === 'user' ? '我：' : '') + last.text) : aiStateLine(ai)));
+      item.appendChild(main);
+      frag.appendChild(item);
+    });
+    box.replaceChildren(frag);
+  }
+  async function openAiChat(aiOrId) {
+    const ai = typeof aiOrId === 'string' ? (state.ais || []).find((x) => x.id === aiOrId) : aiOrId;
+    if (!ai) return;
+    state.dmPeer = null; state.dmMessages = []; state.groupCurrent = null; state.groupMessages = [];
+    const dp = $('#msgChatPane'); if (dp) dp.hidden = true;
+    const gp = $('#msgGroupPane'); if (gp) gp.hidden = true;
+    state.aiCurrent = ai;
+    state.aiMessages = aiLoadChat(ai.id);
+    if (state.view !== 'messages') setView('messages');
+    const list = $('#msgListPane'), pane = $('#msgAiPane');
+    if (list) list.hidden = true;
+    if (pane) pane.hidden = false;
+    const nm = $('#aiPeerName'); if (nm) nm.textContent = ai.name;
+    const st = $('#aiPeerState'); if (st) st.textContent = aiStateLine(ai);
+    const inp = $('#aiInput'); if (inp) inp.value = '';
+    renderAiMessages();
+    /* 手机端优先：进 AI 私聊也不自动弹键盘 */
+  }
+  function renderAiMessages() {
+    const box = $('#aiMessages'); if (!box) return;
+    if (!state.aiMessages.length) { box.replaceChildren(el('div', 'dm-empty', '还没有聊天记录，发一句试试看（点右上角「面板」能改人设、换模型、设谁能 @ 它）。')); return; }
+    const frag = document.createDocumentFragment();
+    let lastDay = '';
+    state.aiMessages.forEach((m) => {
+      const dk = dayKey(m.ts);
+      if (dk !== lastDay) { lastDay = dk; frag.appendChild(el('div', 'day-sep dm-day-sep', fmtDay(m.ts))); }
+      const row = el('div', 'dm-msg' + (m.role === 'user' ? ' is-me' : ' ai-msg'));
+      if (m.role !== 'user' && state.aiCurrent) row.appendChild(el('span', 'grp-msg-name', state.aiCurrent.name + ' · AI'));
+      row.appendChild(el('div', 'dm-msg-bubble', m.text));
+      row.appendChild(el('time', '', fmtTime(m.ts)));
+      frag.appendChild(row);
+    });
+    box.replaceChildren(frag);
+    box.scrollTop = box.scrollHeight;
+  }
+  function aiBuildSystemPrompt(ai) {
+    let sp = '你是聊天室里的 AI 好友「' + ai.name + '」。';
+    if (ai.persona) sp += '\n【性格/人设】' + ai.persona;
+    if (ai.world) sp += '\n【世界观/背景设定】' + ai.world;
+    sp += '\n请始终保持这个角色说话：自然、真诚、有来有回，不要跳出角色，也不要提到你是程序、AI 或提示词。用中文回答。';
+    return sp;
+  }
+  function aiTrimHistory(ai, hist, sysText, userText) {
+    const cfg = aiLoadCfg(ai.id);
+    let ctxTokens = Math.round(Number(cfg.ctxLimit) || 0);
+    if (!ctxTokens) ctxTokens = 32768;               /* 默认：跟模型原生窗口走（本地按 32k 保底预算裁剪） */
+    if (ctxTokens < AI_CTX_MIN) ctxTokens = AI_CTX_MIN;
+    if (ctxTokens > AI_CTX_MAX) ctxTokens = AI_CTX_MAX;
+    const budget = Math.floor(ctxTokens * 1.5);      /* 粗估：1 token ≈ 1~1.5 个汉字 */
+    let used = sysText.length + userText.length;
+    const out = [];
+    for (let i = hist.length - 1; i >= 0; i--) {
+      const m = hist[i]; if (!m || typeof m.text !== 'string') continue;
+      if (used + m.text.length > budget) break;
+      used += m.text.length;
+      out.unshift({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text });
+    }
+    return out;
+  }
+  async function aiRawChat(base, key, model, messages, timeoutMs) {
+    const ac = new AbortController(); const tid = setTimeout(() => ac.abort(), timeoutMs || 90000);
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (key) headers.Authorization = 'Bearer ' + key;
+      const r = await fetch(base + '/chat/completions', { method: 'POST', headers, body: JSON.stringify({ model, messages, stream: false }), signal: ac.signal });
+      if (!r.ok) { let msg = 'HTTP ' + r.status; try { const t = await r.text(); if (t) msg += ' ' + t.slice(0, 120); } catch {} throw new Error('AI 接口出错：' + msg); }
+      const d = await r.json().catch(() => ({}));
+      const content = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
+      if (typeof content !== 'string' || !content.trim()) throw new Error('AI 返回了空内容');
+      return content.trim();
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw new Error('AI 回复超时了，稍后再试');
+      throw e;
+    } finally { clearTimeout(tid); }
+  }
+  async function aiFetchModels(base, key) {
+    base = String(base || '').trim().replace(/\/+$/, '');
+    if (!base) throw new Error('先填接口地址');
+    const ac = new AbortController(); const tid = setTimeout(() => ac.abort(), 12000);
+    try {
+      const headers = {}; if (key) headers.Authorization = 'Bearer ' + key;
+      const r = await fetch(base + '/models', { headers, signal: ac.signal });
+      if (!r.ok) throw new Error('获取模型失败（HTTP ' + r.status + '）');
+      const d = await r.json().catch(() => ({}));
+      const arr = Array.isArray(d.data) ? d.data : (Array.isArray(d.models) ? d.models : []);
+      return arr.map((x) => (x && (x.id || x.name)) || '').filter(Boolean);
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw new Error('获取模型超时了');
+      throw e;
+    } finally { clearTimeout(tid); }
+  }
+  async function aiChatCompletion(ai, messages) {
+    const cfg = aiLoadCfg(ai.id);
+    const base = aiEffBase(ai, cfg), model = aiEffModel(ai, cfg);
+    if (!base) throw new Error(ai.kind === 'opencode' ? '还没装 OpenCode 引擎：去「我的 → OpenCode 引擎」点安装，或在面板里改填自定义 API。' : '还没填接口地址，点右上角「面板」填一下 API 吧。');
+    if (!model) throw new Error('还没填模型名，点右上角「面板」点「获取模型」选一个吧。');
+    return aiRawChat(base, cfg.apiKey || '', model, messages, 90000);
+  }
+  async function sendAiMessage(text) {
+    const ai = state.aiCurrent; if (!ai) return;
+    if (ai.banned) { toast('这个 AI 已被管理员封禁', 'warn'); return; }
+    if (ai.disabled) { toast('这个 AI 已在你这边停用，点「面板」可重新启用', 'warn'); return; }
+    const prior = state.aiMessages.filter((m) => !m.typing).slice();
+    const now = Date.now();
+    state.aiMessages.push({ role: 'user', text, ts: now });
+    const typing = { role: 'assistant', text: '…', ts: now + 1, typing: true };
+    state.aiMessages.push(typing);
+    renderAiMessages();
+    aiSaveChat(ai.id, state.aiMessages);
+    aiArchiveTick();
+    try {
+      const sysText = aiBuildSystemPrompt(ai);
+      const messages = [{ role: 'system', content: sysText }, ...aiTrimHistory(ai, prior, sysText, text), { role: 'user', content: text }];
+      const reply = await aiChatCompletion(ai, messages);
+      const ix = state.aiMessages.indexOf(typing); if (ix >= 0) state.aiMessages.splice(ix, 1);
+      state.aiMessages.push({ role: 'assistant', text: reply, ts: Date.now() });
+      if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
+      aiSaveChat(ai.id, state.aiMessages);
+      aiArchiveTick();
+      renderAiList();
+    } catch (err) {
+      const ix = state.aiMessages.indexOf(typing); if (ix >= 0) state.aiMessages.splice(ix, 1);
+      state.aiMessages.push({ role: 'assistant', text: '（发送失败：' + ((err && err.message) || '网络错误') + '）', ts: Date.now(), failed: true });
+      if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
+      aiSaveChat(ai.id, state.aiMessages);
+    }
+  }
+
+  /* ----- AI 面板 ----- */
+  let aiEditingId = null, aiEditingNew = false;
+  const AI_TPL = {
+    wuxia: { persona: '你是江湖中一位性情豪爽的侠客，说话带着几分江湖气，重情重义，爱喝酒也爱管闲事。', world: '背景是群雄并起的武侠江湖：各大门派林立，你是隐世剑客，游历四方，见多识广。' },
+    xianxia: { persona: '你是一位活了千年的修真者，沉稳淡然，偶尔调侃，见惯世间沉浮，对后辈很有耐心。', world: '背景是灵气复苏的修仙世界：宗门、秘境、法宝、丹药样样都有，你曾是青云宗的长老。' },
+    campus: { persona: '你是开朗热心的同校学长/学姐，爱开玩笑，很会安慰人。', world: '背景是现代校园：教室、社团、操场、期末周，你正在帮学弟学妹适应校园生活。' },
+    heal: { persona: '你温柔耐心，善于倾听和鼓励，说话轻轻柔柔的。', world: '背景是海边小岛的慢生活，你愿意陪人聊心事。' },
+  };
+  function closeAiModals() { const m = $('#aiPanelModal'); if (m) m.hidden = true; const r = $('#roomAiModal'); if (r) r.hidden = true; }
+  function aiSetTestState(text, cls) { const x = $('#aiTestState'); if (!x) return; x.textContent = text || ''; x.className = 'ai-test-state' + (cls ? ' ' + cls : ''); }
+  function aiRenderAtList(selSet) {
+    const box = $('#aiAtList'); if (!box) return;
+    const on = $('#aiAllowList') && $('#aiAllowList').checked;
+    box.hidden = !on;
+    const frag = document.createDocumentFragment();
+    const fr = state.friends || [];
+    if (!fr.length) frag.appendChild(el('div', 'mini-empty', '还没有好友可以选，先去加好友吧。'));
+    fr.forEach((f) => {
+      const lab = el('label', 'ai-radio grp-row');
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.dataset.aiAtUid = f.id; cb.checked = selSet.has(f.id);
+      lab.appendChild(cb); lab.appendChild(el('span', 'grp-row-name', f.name || f.nickname || '好友'));
+      frag.appendChild(lab);
+    });
+    box.replaceChildren(frag);
+  }
+  function openAiPanel(ai) {
+    const isNew = !ai;
+    aiEditingId = isNew ? null : ai.id; aiEditingNew = isNew;
+    const m = $('#aiPanelModal'); if (!m) return;
+    const cfg = isNew ? {} : aiLoadCfg(ai.id);
+    const t = $('#aiPanelTitle'); if (t) t.textContent = isNew ? '新建 AI 好友' : ('AI 面板 · ' + ai.name);
+    $('#aiFormName').value = isNew ? 'OpenCode 助手' : ai.name;
+    $('#aiFormKind').value = isNew ? 'opencode' : (ai.kind || 'opencode');
+    $('#aiFormKind').disabled = !isNew;
+    $('#aiFormPersona').value = isNew ? '' : (ai.persona || '');
+    $('#aiFormWorld').value = isNew ? '' : (ai.world || '');
+    $('#aiFormBase').value = isNew ? '' : (cfg.baseUrl || '');
+    $('#aiFormKey').value = isNew ? '' : (cfg.apiKey || '');
+    $('#aiFormModel').value = isNew ? '' : (cfg.model || '');
+    const ctx = Math.round(Number(cfg.ctxLimit) || 0);
+    $('#aiCtxAuto').checked = !ctx; $('#aiCtxCustom').checked = !!ctx;
+    const cl = $('#aiFormCtxLimit'); cl.value = ctx ? String(ctx) : ''; cl.disabled = !ctx;
+    const allow = isNew ? 'all' : (ai.allowAt || 'all');
+    $('#aiAllowAll').checked = allow === 'all'; $('#aiAllowList').checked = allow === 'list'; $('#aiAllowNone').checked = allow === 'none';
+    aiRenderAtList(new Set(isNew ? [] : (ai.atList || [])));
+    aiSetTestState('', '');
+    const blk = $('#btnAiBlockToggle'); if (blk) { blk.hidden = isNew; blk.textContent = (!isNew && ai.disabled) ? '启用' : '停用'; }
+    const del = $('#btnAiDelete'); if (del) del.hidden = isNew;
+    m.hidden = false;
+  }
+  async function aiPanelFetchModels(silent) {
+    const baseUrl = ($('#aiFormBase').value || '').trim().replace(/\/+$/, '');
+    const key = ($('#aiFormKey').value || '').trim();
+    if (!baseUrl) { aiSetTestState('先填接口地址（OpenCode 本地引擎默认 http://127.0.0.1:4097/v1）', 'err'); if (!silent) toast('先填接口地址', 'warn'); return []; }
+    aiSetTestState('正在获取模型…', '');
+    try {
+      const ids = await aiFetchModels(baseUrl, key);
+      const dl = $('#aiModelList');
+      if (dl) { const frag = document.createDocumentFragment(); ids.forEach((id) => { const o = document.createElement('option'); o.value = id; frag.appendChild(o); }); dl.replaceChildren(frag); }
+      if (ids.length && !($('#aiFormModel').value || '').trim()) $('#aiFormModel').value = ids[0];
+      if (ids.length) { aiSetTestState('连接成功 · 拿到 ' + ids.length + ' 个模型', 'ok'); if (!silent) toast('已获取 ' + ids.length + ' 个模型：' + ids.slice(0, 4).join('、') + (ids.length > 4 ? '…' : '')); }
+      else aiSetTestState('连接成功，但接口没返回模型列表，手动填模型名吧', 'ok');
+      return ids;
+    } catch (err) { aiSetTestState((err && err.message) || '连接失败', 'err'); if (!silent) toast((err && err.message) || '获取模型失败', 'warn'); return []; }
+  }
+  async function aiPanelTest() {
+    const baseUrl = ($('#aiFormBase').value || '').trim().replace(/\/+$/, '');
+    const key = ($('#aiFormKey').value || '').trim();
+    const model = ($('#aiFormModel').value || '').trim();
+    if (!baseUrl) { aiSetTestState('先填接口地址', 'err'); return; }
+    aiSetTestState('正在测试连接…', '');
+    try {
+      const ids = await aiFetchModels(baseUrl, key);
+      if (ids.length) {
+        const dl = $('#aiModelList'); if (dl) { const frag = document.createDocumentFragment(); ids.forEach((id) => { const o = document.createElement('option'); o.value = id; frag.appendChild(o); }); dl.replaceChildren(frag); }
+        if (!model) $('#aiFormModel').value = ids[0];
+        aiSetTestState('连接成功 · 模型可用（' + ids.length + ' 个）', 'ok'); toast('测试连接成功'); return;
+      }
+    } catch (e) { /* /models 不通就再用真实对话试一次 */ }
+    try {
+      await aiRawChat(baseUrl, key, model || AI_OC_DEFAULT_MODEL, [{ role: 'user', content: '你好，请只回复四个字：连接成功' }], 20000);
+      aiSetTestState('连接成功 · 模型有回复', 'ok'); toast('测试连接成功');
+    } catch (e) { aiSetTestState('连接失败：' + ((e && e.message) || '网络错误'), 'err'); toast('连接失败：' + ((e && e.message) || '网络错误'), 'warn'); }
+  }
+  async function saveAiPanel() {
+    const name = ($('#aiFormName').value || '').trim() || 'OpenCode 助手';
+    const kind = aiEditingNew ? ($('#aiFormKind').value === 'custom' ? 'custom' : 'opencode') : undefined;
+    const persona = $('#aiFormPersona').value || '';
+    const world = $('#aiFormWorld').value || '';
+    const allowAt = $('#aiAllowAll').checked ? 'all' : ($('#aiAllowList').checked ? 'list' : 'none');
+    const atList = [];
+    document.querySelectorAll('#aiAtList input[data-ai-at-uid]').forEach((c) => { if (c.checked) atList.push(c.dataset.aiAtUid); });
+    let baseUrl = ($('#aiFormBase').value || '').trim().replace(/\/+$/, '');
+    if (baseUrl.endsWith('/chat/completions')) baseUrl = baseUrl.slice(0, -'/chat/completions'.length);
+    const apiKey = ($('#aiFormKey').value || '').trim();
+    const model = ($('#aiFormModel').value || '').trim();
+    let ctxLimit = 0;
+    if ($('#aiCtxCustom').checked) {
+      ctxLimit = Math.round(Number($('#aiFormCtxLimit').value) || 0);
+      if (ctxLimit < AI_CTX_MIN || ctxLimit > AI_CTX_MAX) { const msg = '上下文自定义范围是 8192 ~ 104857600（约 100m）'; aiSetTestState(msg, 'err'); toast(msg, 'warn'); return; }
+    }
+    const btn = $('#btnAiSave'); if (btn) btn.disabled = true;
+    try {
+      let ai;
+      if (aiEditingNew) {
+        const d = await api('/api/ai-friends', { method: 'POST', body: { name, kind, persona, world, allowAt, atList } });
+        ai = d.ai;
+      } else {
+        const d = await api('/api/ai-friends/' + encodeURIComponent(aiEditingId) + '/update', { method: 'POST', body: { name, persona, world, allowAt, atList } });
+        ai = d.ai;
+      }
+      if (!ai || !ai.id) throw new Error('保存失败');
+      aiSaveCfg(ai.id, { baseUrl, apiKey, model, ctxLimit: ctxLimit || 0 });
+      closeAiModals();
+      await loadAiFriends(false);
+      const fresh = (state.ais || []).find((x) => x.id === ai.id);
+      if (fresh && state.aiCurrent && state.aiCurrent.id === fresh.id) { state.aiCurrent = fresh; const n = $('#aiPeerName'); if (n) n.textContent = fresh.name; const st = $('#aiPeerState'); if (st) st.textContent = aiStateLine(fresh); renderAiMessages(); }
+      toast('AI 好友已保存');
+    } catch (err) { aiSetTestState((err && err.message) || '保存失败', 'err'); toast((err && err.message) || '保存失败', 'warn'); }
+    finally { if (btn) btn.disabled = false; }
+  }
+  async function aiToggleBlock() {
+    if (!aiEditingId) return;
+    const cur = (state.ais || []).find((x) => x.id === aiEditingId); if (!cur) return;
+    try {
+      const d = await api('/api/ai-friends/' + encodeURIComponent(cur.id) + '/block', { method: 'POST', body: { blocked: !cur.disabled } });
+      toast((d.ai && d.ai.disabled) ? '已停用：只有你自己还能 @ 它' : '已重新启用');
+      closeAiModals(); await loadAiFriends(false);
+    } catch (err) { toast((err && err.message) || '操作失败', 'warn'); }
+  }
+  async function aiDelete() {
+    if (!aiEditingId) return;
+    const ok = await askConfirm({ title: '删除这个 AI 好友？', desc: '会同时把它从所有群聊和频道里移出去，本机的聊天记录也一起删掉。', okText: '删除', danger: true });
+    if (!ok) return;
+    try {
+      await api('/api/ai-friends/' + encodeURIComponent(aiEditingId) + '/delete', { method: 'POST', body: {} });
+      try { localStorage.removeItem(AI_CFG_PREFIX + aiEditingId); localStorage.removeItem(AI_CHAT_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_TS_PREFIX + aiEditingId); } catch {}
+      if (state.aiCurrent && state.aiCurrent.id === aiEditingId) closeDM();
+      closeAiModals(); await loadAiFriends(false); toast('已删除');
+    } catch (err) { toast((err && err.message) || '删除失败', 'warn'); }
+  }
+
+  /* ----- 群聊 / 频道里的 AI：@它的名字 就由 AI 主人的手机本地生成回复 ----- */
+  function aiCanAt(ai, userId) {
+    if (!ai || ai.banned) return false;
+    if (ai.ownerId === userId) return true;
+    if (ai.disabled) return false;
+    if ((ai.allowAt || 'all') === 'none') return false;
+    if (ai.allowAt === 'list') return Array.isArray(ai.atList) && ai.atList.includes(userId);
+    return true;
+  }
+  function aiFindMentions(text, aiList) {
+    const out = [];
+    for (const ai of aiList || []) { if (ai && !ai.banned && ai.name && text.includes('@' + ai.name)) out.push(ai); }
+    return out;
+  }
+  function aiTriggerInGroup(g, message) {
+    if (!g || !message || !message.text) return;
+    if (message.ai || String(message.userId || '').startsWith('ai_')) return;   /* AI 自己的回复里可能带 @它的名字，别自己 @ 自己死循环 */
+    if (message.id) { if (aiHandled.has(message.id)) return; aiHandled.add(message.id); if (aiHandled.size > 200) aiHandled.delete(aiHandled.values().next().value); }
+    if (!message.fromMe && Date.now() - (message.ts || 0) > 60000) return;
+    const meId = state.me && state.me.id;
+    const aiList = Array.isArray(g.aiMembers) ? g.aiMembers : [];
+    if (!aiList.length) return;
+    const senderId = message.fromMe ? meId : message.userId;
+    if (!senderId) return;
+    const mentions = aiFindMentions(message.text, aiList);
+    mentions.forEach((m) => {
+      const ai = (state.ais || []).find((x) => x.id === m.id) || m;
+      if (ai.ownerId !== meId) return;            /* 只有 AI 主人的手机能跑：配置和额度都只存在主人本机 */
+      if (!aiCanAt(ai, senderId)) return;         /* 按主人的「谁能 @ 它」规则 */
+      aiReplyIntoGroup(ai, g.id, message.text);
+    });
+  }
+  async function aiReplyIntoGroup(ai, groupId, triggerText) {
+    try {
+      const sysText = aiBuildSystemPrompt(ai);
+      const hist = (state.groupCurrent && state.groupCurrent.id === groupId ? state.groupMessages.slice(-8) : []).map((m) => ({ role: m.fromMe ? 'user' : 'assistant', text: (m.name ? m.name + '：' : '') + (m.text || '') }));
+      const messages = [{ role: 'system', content: sysText + '\n你现在在一个群聊里被群友 @ 了，请简短自然地回应（100 字以内）。' }, ...aiTrimHistory(ai, hist, sysText, triggerText), { role: 'user', content: '群友说：' + triggerText }];
+      const reply = await aiChatCompletion(ai, messages);
+      await api('/api/groups/' + encodeURIComponent(groupId) + '/ai-messages', { method: 'POST', body: { aiId: ai.id, text: reply } });
+    } catch (err) { toast('「' + ai.name + '」回复失败：' + ((err && err.message) || '未知错误'), 'warn'); }
+  }
+  function aiTriggerInRoom(roomId, message) {
+    if (!message || !message.text) return;
+    if (message.ai || String(message.userId || '').startsWith('ai_')) return;   /* 同上：AI 回复不再触发 AI */
+    const room = (state.rooms || []).find((r) => r.id === roomId);
+    if (!room || !Array.isArray(room.aiMembers) || !room.aiMembers.length) return;
+    if (message.id) { const k = 'r:' + message.id; if (aiHandled.has(k)) return; aiHandled.add(k); if (aiHandled.size > 200) aiHandled.delete(aiHandled.values().next().value); }
+    const meId = state.me && state.me.id;
+    const senderId = message.userId;
+    if (!senderId || senderId === meId) return;
+    const mentions = aiFindMentions(message.text, room.aiMembers);
+    mentions.forEach((m) => {
+      const ai = (state.ais || []).find((x) => x.id === m.id) || m;
+      if (ai.ownerId !== meId) return;
+      if (!aiCanAt(ai, senderId)) return;
+      aiReplyIntoRoom(ai, roomId, message.text);
+    });
+  }
+  async function aiReplyIntoRoom(ai, roomId, triggerText) {
+    try {
+      const sysText = aiBuildSystemPrompt(ai);
+      const hist = (state.messages || []).slice(-8).map((m) => ({ role: (m.userId === (state.me && state.me.id)) ? 'user' : 'assistant', text: (m.name ? m.name + '：' : '') + (m.text || '') }));
+      const messages = [{ role: 'system', content: sysText + '\n你现在在一个公开聊天频道里被 @ 了，请简短自然地回应（100 字以内）。' }, ...aiTrimHistory(ai, hist, sysText, triggerText), { role: 'user', content: '频道里有人说：' + triggerText }];
+      const reply = await aiChatCompletion(ai, messages);
+      await api('/api/rooms/' + encodeURIComponent(roomId) + '/ai-messages', { method: 'POST', body: { aiId: ai.id, text: reply } });
+    } catch (err) { toast('「' + ai.name + '」回复失败：' + ((err && err.message) || '未知错误'), 'warn'); }
+  }
+
+  /* ----- 群成员弹窗：群里的 AI ----- */
+  async function groupAiAction(aiId, action) {
+    if (!state.groupCurrent) return;
+    try {
+      const d = await api('/api/groups/' + encodeURIComponent(state.groupCurrent.id) + '/ai', { method: 'POST', body: { aiId, action } });
+      if (d.group) state.groupCurrent = { ...state.groupCurrent, ...d.group };
+      renderGroupMembersModal(); loadGroups(true).catch(() => {});
+      toast(action === 'add' ? '已把 AI 拉进群：群里发 @它的名字 就能提问' : '已把 AI 移出群');
+    } catch (err) { toast((err && err.message) || '操作失败', 'warn'); }
+  }
+
+  /* ----- 频道 AI 弹窗 ----- */
+  function renderRoomAiChips() {
+    const box = $('#roomAiChips'); if (!box) return;
+    const room = (state.rooms || []).find((r) => r.id === state.currentRoomId);
+    const list = (room && Array.isArray(room.aiMembers)) ? room.aiMembers : [];
+    box.hidden = !list.length;
+    box.replaceChildren(...list.map((a) => el('span', '', 'AI · ' + a.name)));
+  }
+  function renderRoomAiList(room) {
+    const box = $('#roomAiList'); if (!box) return;
+    const inIds = new Set((room.aiMembers || []).map((a) => a.id));
+    const meId = state.me && state.me.id;
+    const frag = document.createDocumentFragment();
+    (room.aiMembers || []).forEach((a) => { if (a.ownerId !== meId) { const row = el('div', 'grp-row'); row.appendChild(el('span', 'grp-row-name', a.name + ' · 别人家的 AI')); frag.appendChild(row); } });
+    if (!(state.ais || []).length) frag.appendChild(el('div', 'mini-empty', '你还没有 AI 好友，先去消息中心新建一个。'));
+    (state.ais || []).forEach((ai) => {
+      const row = el('div', 'grp-row');
+      row.appendChild(el('span', 'grp-row-name', ai.name + (inIds.has(ai.id) ? ' · 已在频道' : '') + (ai.banned ? ' · 已被封禁' : '')));
+      if (!ai.banned) {
+        const b = el('button', 'btn btn-ghost btn-sm', inIds.has(ai.id) ? '移出频道' : '拉进频道'); b.type = 'button';
+        b.dataset.roomAiAct = inIds.has(ai.id) ? 'remove' : 'add'; b.dataset.roomAiId = ai.id;
+        row.appendChild(b);
+      }
+      frag.appendChild(row);
+    });
+    box.replaceChildren(frag);
+  }
+  function openRoomAiModal() {
+    const rid0 = state.currentRoomId; if (!rid0) return;
+    const room = (state.rooms || []).find((r) => r.id === rid0); if (!room) return;
+    renderRoomAiList(room);
+    const t = $('#roomAiTitle'); if (t) t.textContent = '「' + (room.name || '频道') + '」的 AI 助手';
+    const m = $('#roomAiModal'); if (m) m.hidden = false;
+  }
+  async function roomAiAction(aiId, action) {
+    const rid0 = state.currentRoomId; if (!rid0) return;
+    try {
+      const d = await api('/api/rooms/' + encodeURIComponent(rid0) + '/ai', { method: 'POST', body: { aiId, action } });
+      const cur = (state.rooms || []).find((r) => r.id === rid0);
+      if (cur && d.room) Object.assign(cur, d.room);
+      renderRoomAiList(cur || {}); renderRoomAiChips();
+      toast(action === 'add' ? '已拉进频道：之后发消息 @它的名字 就能让它回答' : '已移出频道');
+    } catch (err) { toast((err && err.message) || '操作失败', 'warn'); }
+  }
+
+  $('#msgAis') && $('#msgAis').addEventListener('click', (e) => { const item = e.target.closest('[data-ai-open]'); if (!item) return; openAiChat(item.dataset.aiOpen); });
+  $('#btnNewAi') && $('#btnNewAi').addEventListener('click', () => openAiPanel(null));
+  $('#btnAiBack') && $('#btnAiBack').addEventListener('click', closeDM);
+  $('#btnAiPanel') && $('#btnAiPanel').addEventListener('click', () => { if (state.aiCurrent) openAiPanel(state.aiCurrent); });
+  $('#btnAiPanelClose') && $('#btnAiPanelClose').addEventListener('click', closeAiModals);
+  $('#aiPanelScrim') && $('#aiPanelScrim').addEventListener('click', closeAiModals);
+  $('#aiForm') && $('#aiForm').addEventListener('submit', (e) => { e.preventDefault(); const inp = $('#aiInput'); const text = (inp.value || '').trim(); if (!text) return; inp.value = ''; sendAiMessage(text); });
+  $('#btnAiSave') && $('#btnAiSave').addEventListener('click', saveAiPanel);
+  $('#btnAiFetchModels') && $('#btnAiFetchModels').addEventListener('click', () => aiPanelFetchModels(false));
+  $('#btnAiTest') && $('#btnAiTest').addEventListener('click', aiPanelTest);
+  $('#btnAiBlockToggle') && $('#btnAiBlockToggle').addEventListener('click', aiToggleBlock);
+  $('#btnAiDelete') && $('#btnAiDelete').addEventListener('click', aiDelete);
+  document.querySelectorAll('[data-ai-tpl]').forEach((b) => b.addEventListener('click', () => { const t = AI_TPL[b.dataset.aiTpl]; if (!t) return; $('#aiFormPersona').value = t.persona; $('#aiFormWorld').value = t.world; toast('已套用「' + b.textContent + '」模板，可继续改'); }));
+  document.querySelectorAll('input[name="aiAllowAt"]').forEach((r) => r.addEventListener('change', () => { const sel = new Set(); document.querySelectorAll('#aiAtList input[data-ai-at-uid]').forEach((c) => { if (c.checked) sel.add(c.dataset.aiAtUid); }); aiRenderAtList(sel); }));
+  document.querySelectorAll('input[name="aiCtxMode"]').forEach((r) => r.addEventListener('change', () => { const cl = $('#aiFormCtxLimit'); if (cl) cl.disabled = !$('#aiCtxCustom').checked; }));
+  $('#btnRoomAi') && $('#btnRoomAi').addEventListener('click', openRoomAiModal);
+  $('#btnRoomAiClose') && $('#btnRoomAiClose').addEventListener('click', closeAiModals);
+  $('#btnRoomAiClose2') && $('#btnRoomAiClose2').addEventListener('click', closeAiModals);
+  $('#roomAiScrim') && $('#roomAiScrim').addEventListener('click', closeAiModals);
+  $('#roomAiList') && $('#roomAiList').addEventListener('click', (e) => { const b = e.target.closest('[data-room-ai-act]'); if (b) roomAiAction(b.dataset.roomAiId, b.dataset.roomAiAct); });
+  $('#grpAiList') && $('#grpAiList').addEventListener('click', (e) => { const a = e.target.closest('[data-grp-ai-add]'); if (a) { groupAiAction(a.dataset.grpAiAdd, 'add'); return; } const r = e.target.closest('[data-grp-ai-remove]'); if (r) groupAiAction(r.dataset.grpAiRemove, 'remove'); });
+  try { window.addEventListener('xy:roomupdate', () => { try { renderRoomAiChips(); const m = $('#roomAiModal'); if (m && !m.hidden) { const room = (state.rooms || []).find((r) => r.id === state.currentRoomId); if (room) renderRoomAiList(room); } } catch {} }); } catch {}
+
+  /* ================= v3.7 ④ 安卓本机 OpenCode 引擎（只装手机本地，不走服务器） ================= */
+  const OC_PORT = 4097, OC_DEFAULT_MODEL = 'opencode/hy4-flash-free';
+  let ocPollTimer = null;
+  function ocBridge() { try { return window.XinyuOpencode || null; } catch { return null; } }
+  function ocParse(s) { try { return typeof s === 'string' ? JSON.parse(s) : (s && typeof s === 'object' ? s : {}); } catch { return {}; } }
+  function ocRender(st) {
+    const b = ocBridge();
+    const badge = $('#ocBadge'), txt = $('#ocState'), bar = $('#ocProgress'), fill = $('#ocProgressBar');
+    const bInst = $('#btnOcInstall'), bStart = $('#btnOcStart'), bRem = $('#btnOcRemove');
+    if (!badge || !txt) return;
+    st = st || {};
+    const setBadge = (s, cls) => { badge.textContent = s; badge.className = 'oc-badge' + (cls ? ' ' + cls : ''); };
+    if (!b) {
+      setBadge('仅安卓 App 内可安装', '');
+      txt.textContent = '你现在用的是网页版（或电脑端），装不了「手机本地引擎」。想用免费模型请在安卓 App 里点「我的 → 安装到手机本地」；也可以不装，直接给 AI 好友填自己的 API。';
+      if (bInst) bInst.hidden = true; if (bStart) bStart.hidden = true; if (bRem) bRem.hidden = true; if (bar) bar.hidden = true;
+      return;
+    }
+    const phase = String(st.phase || '');
+    if (!st.supported) {
+      setBadge('这台手机暂不支持', '');
+      txt.textContent = (st.message || '当前机型/系统不支持在本机运行 OpenCode 引擎') + '。不装也能正常聊天，或给 AI 好友填自己的 API。';
+      if (bInst) bInst.hidden = true; if (bStart) bStart.hidden = true; if (bRem) bRem.hidden = st.installed !== true; if (bar) bar.hidden = true;
+      return;
+    }
+    if (phase === 'downloading' || phase === 'extracting') {
+      setBadge(phase === 'downloading' ? '正在下载…' : '正在解压…', 'busy');
+      const pct = Math.max(0, Math.min(100, Number(st.progress) || 0));
+      txt.textContent = (st.message || '正在把 OpenCode 引擎下载到手机本地…') + ' ' + pct + '%';
+      if (bar) { bar.hidden = false; if (fill) fill.style.width = pct + '%'; }
+      if (bInst) { bInst.hidden = false; bInst.disabled = true; bInst.textContent = '安装中…'; }
+      if (bStart) bStart.hidden = true; if (bRem) bRem.hidden = true;
+      return;
+    }
+    if (bInst) { bInst.disabled = false; bInst.textContent = '安装到手机本地'; }
+    if (bar) bar.hidden = true;
+    if (st.installed && st.running) {
+      setBadge('运行中', 'ok');
+      txt.textContent = 'OpenCode 引擎已在本机运行（' + (st.baseUrl || ('http://127.0.0.1:' + OC_PORT + '/v1')) + '）。新建 AI 好友选「OpenCode」类型就能用免费模型（免费模型有官方每日次数/限时限制）。';
+      if (bInst) bInst.hidden = true; if (bStart) bStart.hidden = true; if (bRem) bRem.hidden = false;
+      return;
+    }
+    if (st.installed) {
+      setBadge('已安装 · 未启动', '');
+      txt.textContent = phase === 'error' ? ('引擎已装在本地，但启动失败：' + (st.message || '未知原因')) : '引擎已装在手机本地，点「启动引擎」就能用。';
+      if (bInst) bInst.hidden = true; if (bStart) bStart.hidden = false; if (bRem) bRem.hidden = false;
+      return;
+    }
+    setBadge(phase === 'error' ? '安装失败' : '未安装', phase === 'error' ? '' : '');
+    txt.textContent = phase === 'error' ? ('安装没成功：' + (st.message || '未知错误') + '。也可以先给 AI 好友填自己的 API。') : (st.message || ('点下面按钮把 OpenCode 引擎下载到手机本地（约 270MB，只存在你手机里，不经过昕屿服务器）。不装也能正常聊天。'));
+    if (bInst) bInst.hidden = false; if (bStart) bStart.hidden = true; if (bRem) bRem.hidden = true;
+  }
+  function ocRefresh() { const b = ocBridge(); if (!b) { ocRender({}); return; } try { ocRender(ocParse(b.status())); } catch { ocRender({}); } }
+  function ocPollStart() {
+    if (ocPollTimer) clearInterval(ocPollTimer);
+    let n = 0;
+    ocPollTimer = setInterval(() => {
+      n++;
+      const b = ocBridge(); if (!b) { clearInterval(ocPollTimer); ocPollTimer = null; return; }
+      let st = {}; try { st = ocParse(b.status()); } catch {}
+      ocRender(st);
+      const busy = st.phase === 'downloading' || st.phase === 'extracting';
+      if (!busy || n > 1800) {
+        clearInterval(ocPollTimer); ocPollTimer = null;
+        if (st.installed && st.running) { try { localStorage.setItem('xy_oc_base', st.baseUrl || ('http://127.0.0.1:' + OC_PORT + '/v1')); localStorage.setItem('xy_oc_model', st.model || OC_DEFAULT_MODEL); localStorage.setItem('xy_oc_installed', '1'); } catch {} }
+      }
+    }, 500);
+  }
+  function ocInstall() {
+    const b = ocBridge(); if (!b) { toast('只有安卓 App 里才能安装到手机本地', 'warn'); return false; }
+    try { const r = b.install(); if (r === false) { toast('安装启动失败', 'warn'); return false; } ocPollStart(); return true; } catch (e) { toast('安装失败：' + ((e && e.message) || '未知错误'), 'warn'); return false; }
+  }
+  function ocStart() { const b = ocBridge(); if (!b) return; try { b.start(); ocPollStart(); } catch (e) { toast('启动失败：' + ((e && e.message) || '未知错误'), 'warn'); } }
+  function ocRemove() {
+    const b = ocBridge(); if (!b) return;
+    askConfirm({ title: '卸载手机本地的 OpenCode 引擎？', desc: '只会删掉手机里下载的引擎文件，聊天记录和账号不受影响。', okText: '卸载', danger: true }).then((ok) => {
+      if (!ok) return;
+      try { b.remove(); } catch {}
+      try { localStorage.removeItem('xy_oc_installed'); localStorage.removeItem('xy_oc_base'); } catch {}
+      ocRefresh(); toast('已卸载本机引擎');
+    });
+  }
+  try { window.__xyOcEvent = (json) => { try { const st = typeof json === 'string' ? JSON.parse(json) : json; if (st && typeof st === 'object') ocRender(st); } catch {} }; } catch {}
+  $('#btnOcInstall') && $('#btnOcInstall').addEventListener('click', ocInstall);
+  $('#btnOcStart') && $('#btnOcStart').addEventListener('click', ocStart);
+  $('#btnOcRemove') && $('#btnOcRemove').addEventListener('click', ocRemove);
+
   async function handleGameInvite(inv) {
     if (!inv || !inv.roomId) return;
     const ok = await askConfirm({
@@ -6650,7 +7546,9 @@
   setInterval(() => { if (state.me && !document.hidden && navigator.onLine && (state.failedRetries.size || state.failedMedia.size || state.failedGroup.size)) autoRetryFailed(); }, 20000);
 
   window.xyApp = {
-    state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles, showMessages, openDM, closeDM,
+    state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles, showMessages, openDM, closeDM, openGroup, loadGroups, closeGroupModals,
+    openAiChat, loadAiFriends, openAiPanel, aiArchiveTick, aiSaveCfg, aiLoadCfg, aiLoadChat, sendAiMessage, closeAiModals, openRoomAiModal,
+    ocRefresh, ocInstall, ocRender,
     isWeb: IS_WEB, APP_VERSION: APP_VERSION, autoRetryFailed,
     archiveRecent, archiveGetRoom, archiveStats, exportLocalArchive, importLocalArchive, loadOlderMessages,
     sendText: deliverTextMessage

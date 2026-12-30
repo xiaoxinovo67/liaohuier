@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 昕屿 3.7.0 / 正式版 1.0 发布前静态审计（零第三方依赖） */
+/* 昕屿 3.8.0 / 正式版 1.0 发布前静态审计（零第三方依赖） */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -31,14 +31,14 @@ const update = JSON.parse(read('public/update.json'));
 const pkg = JSON.parse(read('package.json'));
 const releaseMode = process.argv.includes('--release');
 
-check('技术版本递增', app.includes("APP_VERSION = '3.7.0'") && pkg.version === '3.7.0' && update.version === '3.7.0');
-check('服务端版本号同步', read('server.js').includes("const VERSION = '3.7.0'"));
-check('安卓 versionCode/versionName', /versionCode\s+41/.test(gradle) && /versionName\s+"3\.7\.0"/.test(gradle));
-check('WebView UA 同步', main.includes('XinyuApp/3.7.0'));
-check('旧版能识别升级', compareVer('3.7.0', '3.6.7') > 0 && compareVer('3.6.7', '3.7.0') < 0);
+check('技术版本递增', app.includes("APP_VERSION = '3.8.0'") && pkg.version === '3.8.0' && update.version === '3.8.0');
+check('服务端版本号同步', read('server.js').includes("const VERSION = '3.8.0'"));
+check('安卓 versionCode/versionName', /versionCode\s+42/.test(gradle) && /versionName\s+"3\.8\.0"/.test(gradle));
+check('WebView UA 同步', main.includes('XinyuApp/3.8.0'));
+check('旧版能识别升级', compareVer('3.8.0', '3.7.0') > 0 && compareVer('3.7.0', '3.8.0') < 0);
 check('不会错误改成 1.0.0 技术版本', compareVer('1.0.0', '3.5.0') < 0);
 check('正式版 1.0 对外标识', html.includes('正式版 1.0 纪念版') && update.officialName.includes('正式版 1.0'));
-check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.7.0') && html.includes('newyear.js?v=3.7.0'));
+check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.8.0') && html.includes('newyear.js?v=3.8.0'));
 check('活动资源进入 APK', sync.includes('v36-newyear.css') && sync.includes('newyear.js'));
 check('活动远程开关复用 update.json', update.newYearEnabled === true && app.includes("xy:update-info") && ny.includes('newYearEnabled'));
 check('登录成功才初始化活动', app.includes("xy:app-ready") && ny.includes("xy:app-ready"));
@@ -114,7 +114,7 @@ check('导出导入界面与安卓原生分块桥接入', html.includes('id="btn
 check('备份文件不含登录令牌', !fnBody(app, 'exportLocalArchive').includes('state.token') && !fnBody(app, 'exportLocalArchive').includes('lh_token'));
 check('按钮绑定有防重复保护', fnBody(app, 'bindV25Inputs').includes('bindV25Inputs.done') && fnBody(app, 'bindDock').includes('bindDock.done'));
 const countRe = (s, re) => (s.match(re) || []).length;
-check('服务端未新增定时任务或 saveDb 次数', countRe(srv, /setInterval\s*\(/g) === countRe(oldSrv, /setInterval\s*\(/g) && countRe(srv, /saveDb\(/g) === countRe(oldSrv, /saveDb\(/g));
+check('服务端未新增定时任务（saveDb 次数只允许 v3.7 群聊/成员管理/AI 好友新增的 ≤30 处）', countRe(srv, /setInterval\s*\(/g) === countRe(oldSrv, /setInterval\s*\(/g) && countRe(srv, /saveDb\(/g) <= countRe(oldSrv, /saveDb\(/g) + 30, 'saveDb ' + countRe(srv, /saveDb\(/g) + ' vs old ' + countRe(oldSrv, /saveDb\(/g));
 check('安卓返回键先处理活动', ny.includes('window.xyHandleBack = function nyBack'));
 check('页面本地引用均存在', (() => {
   const refs = [...html.matchAll(/(?:src|href)="([^"?]+)(?:\?[^" ]*)?"/g)].map((m) => m[1]).filter((x) => !/^(?:https?:|data:|#)/.test(x));
@@ -161,14 +161,18 @@ check('草稿按房间（切后台保存 + 进房即恢复 + 草稿小标）', a
 check('手机长按消息菜单（复制 / 引用 / 收藏 / 撤回）', app.includes('const MSG_LP_MS = 500;') && app.includes('function openMsgSheet(row, m)') && app.includes("addItem('复制文字', 'copy')") && app.includes("addItem('引用这条消息', 'reply')") && app.includes('async function copyMessageText(text)') && app.includes("msgList.addEventListener('touchstart', (e) => {") && app.includes('function copyTextFallback(text)') && read('public/glass.css').includes('.msg-sheet-mask{') && read('public/glass.css').includes('.msg-sheet-item{') && read('public/glass.css').includes('html.xy-dark .msg-sheet{'));
 // v3.7.0 ① 消息中心：私聊改整窗（不再弹半窗口）+ 会话/消息时间显示，侧栏与手机底栏「消息」入口
 check('消息中心私聊整窗（不再弹半窗口 + 时间显示）', html.includes('id="messagesView"') && html.includes('id="msgChatPane"') && html.includes('id="btnMsgBack"') && !html.includes('id="dmPanel"') && html.includes('data-mtab="messages"') && app.includes('async function showMessages()') && app.includes('function resetDmState()') && app.includes('function fmtMsgStamp(ts)') && app.includes("frag.appendChild(el('div', 'day-sep dm-day-sep', fmtDay(m.ts)));") && app.includes("const top = el('div', 'dm-conv-top');") && read('public/glass.css').includes('.messages-view{') && read('public/glass.css').includes('.msg-chat-head{'));
+// v3.7 ② 群聊：消息中心里的群聊（建群/拉人/移出/退群/解散 + 群消息落库走 SSE + 每人最多 5 个群聊/3 个频道）
+check('群聊（建群/成员/解散 + 配额 5 群 3 频道）', read('server.js').includes("const MAX_GROUPS_PER_USER = 5;") && read('server.js').includes("const MAX_ROOMS_PER_USER = 3;") && read('server.js').includes("if (m === 'GET' && p === '/api/groups')") && read('server.js').includes("if (m === 'POST' && p === '/api/groups')") && read('server.js').includes("/^\\/api\\/groups\\/([A-Za-z0-9_\\-]+)\\/messages$/") && read('server.js').includes("/^\\/api\\/groups\\/([A-Za-z0-9_\\-]+)\\/(members|kick|leave|disband)$/") && read('server.js').includes("sendToUser(uid, 'group:message'") && read('server.js').includes("db.rooms.filter((r) => r.createdBy === a.user.id).length >= MAX_ROOMS_PER_USER") && html.includes('id="msgGroups"') && html.includes('id="msgGroupPane"') && html.includes('id="grpCreateModal"') && html.includes('id="grpMembersModal"') && app.includes('async function loadGroups(silent)') && app.includes('async function openGroup(g)') && app.includes('function renderGroupList()') && app.includes('async function submitGroupCreate()') && app.includes('async function groupKickMember(uid)') && app.includes('async function groupLeave()') && app.includes('async function groupDisband()') && app.includes("es.addEventListener('group:message'") && read('public/glass.css').includes('.grp-modal{') && read('public/glass.css').includes('.grp-row{'));
+// v3.7 ③ AI 好友：服务器只存身份/人设/谁能@（配置与聊天记录只存本机），群聊/频道可拉 AI，@它由主人手机本地跑
+check('AI 好友（服务器身份 + 本地配置/聊天 + 12h 归档 + 谁能@ + 群聊/频道@AI）', read('server.js').includes("const MAX_AI_FRIENDS = 10;") && read('server.js').includes("if (m === 'GET' && p === '/api/ai-friends')") && read('server.js').includes("/^\\/api\\/ai-friends\\/([A-Za-z0-9_\\-]+)\\/(update|delete|block)$/") && read('server.js').includes("/^\\/api\\/admin\\/ai-friends\\/([A-Za-z0-9_\\-]+)\\/ban$/") && read('server.js').includes("/^\\/api\\/groups\\/([A-Za-z0-9_\\-]+)\\/ai$/") && read('server.js').includes("/^\\/api\\/groups\\/([A-Za-z0-9_\\-]+)\\/ai-messages$/") && read('server.js').includes("/^\\/api\\/rooms\\/([A-Za-z0-9_\\-]+)\\/ai$/") && read('server.js').includes("/^\\/api\\/rooms\\/([A-Za-z0-9_\\-]+)\\/ai-messages$/") && read('server.js').includes('function aiAtAllowed(ai, userId)') && read('server.js').includes('ai: !!m.ai,') && read('server.js').includes('aiMembers: (Array.isArray(room.aiMembers)') && html.includes('id="msgAis"') && html.includes('id="msgAiPane"') && html.includes('id="aiPanelModal"') && html.includes('id="roomAiModal"') && html.includes('id="btnRoomAi"') && html.includes('id="roomAiChips"') && app.includes("const AI_ARC_EVERY = 12 * 3600 * 1000") && app.includes('function aiArchiveTick()') && app.includes('async function sendAiMessage(text)') && app.includes('async function aiFetchModels(base, key)') && app.includes('async function aiPanelTest()') && app.includes('function aiCanAt(ai, userId)') && app.includes('function aiTriggerInGroup(g, message)') && app.includes('function aiTriggerInRoom(roomId, message)') && app.includes("const AI_OC_DEFAULT_BASE = 'http://127.0.0.1:4097/v1'") && app.includes('AI_CTX_MIN = 8192, AI_CTX_MAX = 104857600') && read('public/glass.css').includes('.ai-avatar-sm {') && !read('server.js').includes('ai.baseUrl') && !read('server.js').includes('ai.apiKey') && !read('server.js').includes('aiChat'));
 if (releaseMode) {
-  check('正式包不再指向旧 3.5.0 / 3.6.2 / 3.6.3 / 3.6.4 / 3.6.5 / 3.6.6 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO' && update.apkUrl !== 'https://aka.doubaocdn.com/s/cVHktldxBU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/8ZRkE2yrUl' && update.apkUrl !== 'https://aka.doubaocdn.com/s/D6ky26klBN' && update.apkUrl !== 'https://aka.doubaocdn.com/s/MfkkQ9of6t' && update.apkUrl !== 'https://aka.doubaocdn.com/s/jXX9G2PVjL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/6Hk3gso6KC');
-  const apk = path.join(ROOT, 'dist/xinyu-v3.7.0-official-1.0.apk');
+  check('正式包不再指向旧 3.5.0 / 3.6.2 / 3.6.3 / 3.6.4 / 3.6.5 / 3.6.6 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO' && update.apkUrl !== 'https://aka.doubaocdn.com/s/cVHktldxBU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/8ZRkE2yrUl' && update.apkUrl !== 'https://aka.doubaocdn.com/s/D6ky26klBN' && update.apkUrl !== 'https://aka.doubaocdn.com/s/MfkkQ9of6t' && update.apkUrl !== 'https://aka.doubaocdn.com/s/jXX9G2PVjL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/6Hk3gso6KC' && update.apkUrl !== 'https://aka.doubaocdn.com/s/rRcYEEJont');
+  const apk = path.join(ROOT, 'dist/xinyu-v3.8.0-official-1.0.apk');
   check('正式 APK 已生成', fs.existsSync(apk) && fs.statSync(apk).size > 1000000, fs.existsSync(apk) ? fs.statSync(apk).size + ' bytes' : 'missing');
   if (fs.existsSync(apk)) {
     const sha = crypto.createHash('sha256').update(fs.readFileSync(apk)).digest('hex');
-    const manifest = path.join(ROOT, 'dist/xinyu-v3.7.0-official-1.0.sha256');
-    check('APK SHA256 校验文件', fs.existsSync(manifest) && read('dist/xinyu-v3.7.0-official-1.0.sha256').includes(sha), sha);
+    const manifest = path.join(ROOT, 'dist/xinyu-v3.8.0-official-1.0.sha256');
+    check('APK SHA256 校验文件', fs.existsSync(manifest) && read('dist/xinyu-v3.8.0-official-1.0.sha256').includes(sha), sha);
   }
 }
 const failed = results.filter((x) => !x.ok);

@@ -7,22 +7,22 @@
 <meta name="theme-color" content="#EAF0EA">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https://xiaoxinovo.cc.cd https://xinyu.pc.ci; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https: http:; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.7.0" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.7.0">
-<link rel="stylesheet" href="glass.css?v=3.7.0">
-<link rel="stylesheet" href="wallpapers.css?v=3.7.0">
-<link rel="stylesheet" href="games-online.css?v=3.7.0">
-<link rel="stylesheet" href="voice-hall.css?v=3.7.0">
-<link rel="stylesheet" href="listen-room.css?v=3.7.0">
-<link rel="stylesheet" href="points.css?v=3.7.0">
-<link rel="stylesheet" href="dress.css?v=3.7.0">
-<link rel="stylesheet" href="v32.css?v=3.7.0">
-<link rel="stylesheet" href="v33.css?v=3.7.0">
-<link rel="stylesheet" href="v34.css?v=3.7.0">
-<link rel="stylesheet" href="v35.css?v=3.7.0">
-<link rel="stylesheet" href="v36-newyear.css?v=3.7.0">
+<link rel="icon" href="favicon.svg?v=3.8.0" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.8.0">
+<link rel="stylesheet" href="glass.css?v=3.8.0">
+<link rel="stylesheet" href="wallpapers.css?v=3.8.0">
+<link rel="stylesheet" href="games-online.css?v=3.8.0">
+<link rel="stylesheet" href="voice-hall.css?v=3.8.0">
+<link rel="stylesheet" href="listen-room.css?v=3.8.0">
+<link rel="stylesheet" href="points.css?v=3.8.0">
+<link rel="stylesheet" href="dress.css?v=3.8.0">
+<link rel="stylesheet" href="v32.css?v=3.8.0">
+<link rel="stylesheet" href="v33.css?v=3.8.0">
+<link rel="stylesheet" href="v34.css?v=3.8.0">
+<link rel="stylesheet" href="v35.css?v=3.8.0">
+<link rel="stylesheet" href="v36-newyear.css?v=3.8.0">
 </head>
 <body>
 
@@ -490,6 +490,16 @@
           <div><p class="eyebrow">MESSAGES</p><h2>消息</h2><p>私聊和群聊都在这里，点开就是一整扇窗口。</p></div>
           <button class="btn btn-ghost" type="button" id="btnMsgFriends">好友管理</button>
         </div>
+        <div class="msg-sec-row">
+          <div class="msg-sec-title"><b>群聊</b><span id="msgGroupCount">0</span></div>
+          <button class="btn btn-primary btn-sm" type="button" id="btnNewGroup">＋ 新建群聊</button>
+        </div>
+        <div class="dm-conv-list msg-conv-list" id="msgGroups"><div class="mini-empty">正在加载群聊…</div></div>
+        <div class="msg-sec-row">
+          <div class="msg-sec-title"><b>AI 好友</b><span id="msgAiCount">0</span></div>
+          <button class="btn btn-ghost btn-sm" type="button" id="btnNewAi">＋ 新建 AI 好友</button>
+        </div>
+        <div class="dm-conv-list msg-conv-list" id="msgAis"><div class="mini-empty">正在加载 AI 好友…</div></div>
         <div class="msg-sec-title"><b>私聊</b><span id="msgDmCount">0</span></div>
         <div class="dm-conv-list msg-conv-list" id="msgConversations"><div class="mini-empty">正在加载消息…</div></div>
       </div>
@@ -505,7 +515,117 @@
           <button type="submit" id="dmSend">发送</button>
         </form>
       </div>
+      <div class="msg-chat-pane" id="msgGroupPane" hidden>
+        <div class="msg-chat-head">
+          <button class="icon-btn msg-back" type="button" id="btnGrpBack" aria-label="返回消息列表">‹</button>
+          <span class="dm-peer-avatar grp-avatar-sm" id="grpAvatar" aria-hidden="true">群</span>
+          <div class="dm-peer"><b id="grpName">群聊</b><span id="grpState">1 人</span></div>
+          <button class="btn btn-ghost btn-sm" type="button" id="btnGrpMembers">成员</button>
+        </div>
+        <div class="dm-messages" id="grpMessages"></div>
+        <form class="dm-form" id="grpForm">
+          <input id="grpInput" type="text" maxlength="1000" placeholder="发群消息…" autocomplete="off" aria-label="群聊消息">
+          <button type="submit" id="grpSend">发送</button>
+        </form>
+      </div>
+      <div class="msg-chat-pane" id="msgAiPane" hidden>
+        <div class="msg-chat-head">
+          <button class="icon-btn msg-back" type="button" id="btnAiBack" aria-label="返回消息列表">‹</button>
+          <span class="dm-peer-avatar ai-avatar-sm" id="aiPeerAvatar" aria-hidden="true">AI</span>
+          <div class="dm-peer"><b id="aiPeerName">AI 好友</b><span id="aiPeerState">AI</span></div>
+          <button class="btn btn-ghost btn-sm" type="button" id="btnAiPanel">面板</button>
+        </div>
+        <div class="dm-messages" id="aiMessages"></div>
+        <form class="dm-form" id="aiForm">
+          <input id="aiInput" type="text" maxlength="2000" placeholder="和 AI 说点什么…" autocomplete="off" aria-label="AI 私聊消息">
+          <button type="submit" id="aiSend">发送</button>
+        </form>
+      </div>
     </section>
+
+    <!-- 群聊：成员管理 -->
+    <div class="modal grp-modal" id="grpMembersModal" hidden role="dialog" aria-modal="true" aria-label="群成员">
+      <div class="modal-scrim" id="grpMembersScrim"></div>
+      <div class="modal-card grp-modal-card">
+        <div class="grp-modal-head"><b id="grpMembersTitle">群成员</b><button class="icon-btn grp-modal-close" type="button" id="btnGrpMembersClose" aria-label="关闭">×</button></div>
+        <div class="msg-sec-title"><b>成员</b><span id="grpMembersCount">0</span></div>
+        <div class="grp-list" id="grpMembersList"></div>
+        <div id="grpInviteWrap" hidden>
+          <div class="msg-sec-title"><b>拉好友进群</b><span id="grpInviteCount">0</span></div>
+          <div class="grp-list" id="grpInviteList"></div>
+        </div>
+        <div id="grpAiWrap" hidden>
+          <div class="msg-sec-title"><b>群里的 AI 好友</b><span id="grpAiCount">0</span></div>
+          <div class="grp-list" id="grpAiList"></div>
+        </div>
+        <div class="grp-modal-foot" id="grpMembersFoot"></div>
+      </div>
+    </div>
+
+    <!-- AI 好友：面板（人设 / API / 上下文 / 谁能@ / 停用删除） -->
+    <div class="modal grp-modal" id="aiPanelModal" hidden role="dialog" aria-modal="true" aria-label="AI 好友面板">
+      <div class="modal-scrim" id="aiPanelScrim"></div>
+      <div class="modal-card grp-modal-card ai-panel-card">
+        <div class="grp-modal-head"><b id="aiPanelTitle">AI 好友面板</b><button class="icon-btn grp-modal-close" type="button" id="btnAiPanelClose" aria-label="关闭">×</button></div>
+        <label class="grp-field"><span>名字（群里/私聊里显示）</span><input id="aiFormName" type="text" maxlength="24" placeholder="OpenCode 助手" autocomplete="off"></label>
+        <label class="grp-field"><span>类型</span>
+          <select id="aiFormKind">
+            <option value="opencode">OpenCode（手机本地装引擎，用里面免费模型）</option>
+            <option value="custom">自定义 API（OpenAI 兼容：地址 + Key + 模型名）</option>
+          </select>
+        </label>
+        <div class="ai-tpl-row"><span>文游模板：</span><button type="button" class="btn btn-ghost btn-sm" data-ai-tpl="wuxia">武侠</button><button type="button" class="btn btn-ghost btn-sm" data-ai-tpl="xianxia">修仙</button><button type="button" class="btn btn-ghost btn-sm" data-ai-tpl="campus">校园</button><button type="button" class="btn btn-ghost btn-sm" data-ai-tpl="heal">温柔陪伴</button></div>
+        <label class="grp-field"><span>性格 / 人设（它是谁、怎么说话）</span><textarea id="aiFormPersona" rows="2" maxlength="4000" placeholder="比如：豪爽的江湖侠客，重情重义，说话带点江湖气"></textarea></label>
+        <label class="grp-field"><span>世界观 / 背景设定（文游世界、身份、规则等）</span><textarea id="aiFormWorld" rows="2" maxlength="4000" placeholder="比如：群雄并起的武侠江湖，你是隐世剑客，游历四方"></textarea></label>
+        <div class="ai-panel-sub"><b>AI 接口</b><span id="aiTestState" class="ai-test-state"></span></div>
+        <label class="grp-field"><span>接口地址（OpenCode 本地引擎默认 http://127.0.0.1:4097/v1）</span><input id="aiFormBase" type="url" inputmode="url" placeholder="https://api.example.com/v1" autocomplete="off"></label>
+        <label class="grp-field"><span>API Key（只存在本机，不上传服务器）</span><input id="aiFormKey" type="password" placeholder="sk-…（OpenCode 本地引擎不用填）" autocomplete="off"></label>
+        <label class="grp-field"><span>模型名</span><input id="aiFormModel" type="text" list="aiModelList" placeholder="opencode/hy4-flash-free" autocomplete="off"><datalist id="aiModelList"></datalist></label>
+        <div class="ai-btn-row"><button class="btn btn-ghost btn-sm" type="button" id="btnAiFetchModels">获取模型</button><button class="btn btn-ghost btn-sm" type="button" id="btnAiTest">测试连接</button></div>
+        <div class="ai-panel-sub"><b>上下文累计</b></div>
+        <div class="ai-ctx-row">
+          <label class="ai-radio"><input type="radio" name="aiCtxMode" value="auto" id="aiCtxAuto"> 默认（跟模型窗口走）</label>
+          <label class="ai-radio"><input type="radio" name="aiCtxMode" value="custom" id="aiCtxCustom"> 自定义</label>
+          <input id="aiFormCtxLimit" type="number" min="8192" max="104857600" step="1024" placeholder="8192 ~ 104857600（≈100m）">
+        </div>
+        <div class="ai-panel-sub"><b>谁能 @ 它回答</b><span class="ai-panel-hint">防别人滥用你的额度</span></div>
+        <div class="ai-allow-row">
+          <label class="ai-radio"><input type="radio" name="aiAllowAt" value="all" id="aiAllowAll"> 所有人</label>
+          <label class="ai-radio"><input type="radio" name="aiAllowAt" value="list" id="aiAllowList"> 仅指定好友</label>
+          <label class="ai-radio"><input type="radio" name="aiAllowAt" value="none" id="aiAllowNone"> 谁都不能</label>
+        </div>
+        <div class="grp-list" id="aiAtList" hidden></div>
+        <div class="grp-modal-foot ai-panel-foot">
+          <button class="btn btn-ghost" type="button" id="btnAiBlockToggle">停用</button>
+          <button class="btn btn-danger" type="button" id="btnAiDelete">删除</button>
+          <button class="btn btn-primary" type="button" id="btnAiSave">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 频道：AI 助手 -->
+    <div class="modal grp-modal" id="roomAiModal" hidden role="dialog" aria-modal="true" aria-label="频道 AI 助手">
+      <div class="modal-scrim" id="roomAiScrim"></div>
+      <div class="modal-card grp-modal-card">
+        <div class="grp-modal-head"><b id="roomAiTitle">频道里的 AI 助手</b><button class="icon-btn grp-modal-close" type="button" id="btnRoomAiClose" aria-label="关闭">×</button></div>
+        <p class="grp-hint">把自己的 AI 好友拉进这个频道；在频道里发消息时 @它 的名字，就会由你的手机本地生成回复（按 AI 主人设的「谁能 @ 它」规则）。</p>
+        <div class="grp-list" id="roomAiList"></div>
+        <div class="grp-modal-foot"><button class="btn btn-ghost" type="button" id="btnRoomAiClose2">关闭</button></div>
+      </div>
+    </div>
+
+    <!-- 群聊：新建 -->
+    <div class="modal grp-modal" id="grpCreateModal" hidden role="dialog" aria-modal="true" aria-label="新建群聊">
+      <div class="modal-scrim" id="grpCreateScrim"></div>
+      <div class="modal-card grp-modal-card">
+        <div class="grp-modal-head"><b>新建群聊</b><button class="icon-btn grp-modal-close" type="button" id="btnGrpCreateClose" aria-label="关闭">×</button></div>
+        <label class="grp-field"><span>群聊名称</span><input id="grpCreateName" type="text" maxlength="20" placeholder="比如：周末开黑小队" autocomplete="off"></label>
+        <div class="msg-sec-title"><b>拉好友（可不选）</b><span id="grpCreateFriendCount">0</span></div>
+        <div class="grp-list" id="grpCreateFriends"></div>
+        <p class="grp-hint">每人最多创建 5 个群聊；建好后在群右上角点「成员」可继续拉人、移出成员或解散。</p>
+        <div class="grp-modal-foot"><button class="btn btn-primary" type="button" id="btnGrpCreateSubmit">创建群聊</button></div>
+      </div>
+    </div>
 
     <!-- 游戏厅（多人联机） -->
     <section class="view game-view games-hub-view" id="gameView" hidden>
@@ -548,6 +668,8 @@
     <section class="side-section members-sec">
       <div class="side-title"><h2>谁在线</h2><span id="memberCount">0 人</span></div>
       <ul class="member-list" id="memberList"></ul>
+      <button class="btn btn-ghost btn-sm room-ai-entry" type="button" id="btnRoomAi">＋ 频道 AI 助手</button>
+      <div class="room-ai-chips" id="roomAiChips" hidden></div>
     </section>
     <section class="side-section theme-sec">
       <div class="side-title"><h2>皮肤</h2><span>随时换</span></div>
@@ -633,7 +755,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.7.0 · 进入软件时优先提醒新版本</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.8.0 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -674,6 +796,17 @@
       <input type="file" id="inputArchiveFile" accept=".zip,application/zip" hidden>
       <p class="hint local-transfer-status" id="localTransferStatus" hidden></p>
       <div class="modal-actions"><button class="btn btn-ghost" type="button" id="btnClearLocal"><svg class="ico"><use href="#i-trash"/></svg>清空当前账号本机记录</button></div>
+    </div>
+    <div class="oc-card" id="ocCard">
+      <div class="oc-head"><b>OpenCode 引擎（只装在手机本地）</b><span class="oc-badge" id="ocBadge">检查中…</span></div>
+      <p class="hint" id="ocState">正在检查本机引擎…</p>
+      <div class="oc-progress" id="ocProgress" hidden><i id="ocProgressBar"></i></div>
+      <div class="modal-actions oc-actions">
+        <button class="btn btn-ghost btn-sm" type="button" id="btnOcInstall" hidden>安装到手机本地</button>
+        <button class="btn btn-ghost btn-sm" type="button" id="btnOcStart" hidden>启动引擎</button>
+        <button class="btn btn-ghost btn-sm" type="button" id="btnOcRemove" hidden>卸载</button>
+      </div>
+      <p class="hint">装好后，类型选「OpenCode」的 AI 好友会用里面的免费模型（免费模型有官方每日次数/限时限制）。不装也能正常聊天，或给 AI 好友填自己的 API。</p>
     </div>
     <div class="divider"></div>
     <div class="modal-foot">
@@ -890,15 +1023,15 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.7.0"></script>
-<script src="app.js?v=3.7.0" defer></script>
-<script src="games-online.js?v=3.7.0" defer></script>
-<script src="voice-hall.js?v=3.7.0" defer></script>
-<script src="listen-room.js?v=3.7.0" defer></script>
-<script src="points.js?v=3.7.0" defer></script>
-<script src="dress.js?v=3.7.0" defer></script>
-<script src="v34.js?v=3.7.0" defer></script>
-<script src="v35.js?v=3.7.0" defer></script>
-<script src="newyear.js?v=3.7.0" defer></script>
+<script src="config.js?v=3.8.0"></script>
+<script src="app.js?v=3.8.0" defer></script>
+<script src="games-online.js?v=3.8.0" defer></script>
+<script src="voice-hall.js?v=3.8.0" defer></script>
+<script src="listen-room.js?v=3.8.0" defer></script>
+<script src="points.js?v=3.8.0" defer></script>
+<script src="dress.js?v=3.8.0" defer></script>
+<script src="v34.js?v=3.8.0" defer></script>
+<script src="v35.js?v=3.8.0" defer></script>
+<script src="newyear.js?v=3.8.0" defer></script>
 </body>
 </html>

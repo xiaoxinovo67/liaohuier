@@ -970,3 +970,75 @@ html.xy-dark .dm-day-sep::before,html.xy-dark .dm-day-sep::after{background:rgba
   .msg-chat-pane .dm-messages{padding:12px}
   .msg-chat-pane .dm-form{padding-bottom:10px}
 }
+
+/* ================= v3.7 ② 群聊（消息中心里：群聊 + 私聊；频道仍是公开频道） ================= */
+.msg-sec-row{display:flex; align-items:center; justify-content:space-between; gap:10px}
+.msg-sec-row .msg-sec-title{margin-top:0}
+.btn-sm{padding:5px 12px!important; font-size:12px!important; border-radius:14px!important; min-height:0!important; line-height:1.5!important}
+.grp-avatar{display:inline-flex; align-items:center; justify-content:center; flex:none; width:38px; height:38px; border-radius:14px; background:linear-gradient(180deg,#8ec5ff,#4a90e2); color:#fff; font-weight:700; font-size:16px}
+.grp-avatar-sm{width:36px; height:36px; border-radius:13px; font-size:15px}
+.dm-peer-avatar.grp-avatar-sm{background:linear-gradient(180deg,#8ec5ff,#4a90e2); color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700}
+.grp-msg-name{align-self:flex-start; font-size:10.5px; color:var(--ink-3); margin:0 0 2px 4px}
+.dm-msg.is-me .grp-msg-name{display:none}
+.grp-modal{z-index:96!important}
+.grp-modal-card{width:min(430px,100%)}
+.grp-modal-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px}
+.grp-modal-head b{font-size:16px}
+.grp-modal-close{width:32px; height:32px; border-radius:12px; font-size:20px; line-height:1}
+.grp-field{display:flex; flex-direction:column; gap:6px; margin-bottom:12px; font-size:12px; color:var(--ink-2)}
+.grp-field input{width:100%; box-sizing:border-box; border:1px solid var(--line); border-radius:14px; padding:10px 12px; font-size:14px; background:var(--panel-2); color:var(--ink); outline:none}
+.grp-field input:focus{border-color:var(--accent); box-shadow:none}
+.grp-list{display:flex; flex-direction:column; gap:6px; max-height:34dvh; overflow-y:auto; margin:6px 0 10px; scrollbar-width:thin}
+.grp-row{display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:14px; background:var(--panel-2); border:1px solid var(--line)}
+.grp-row input[type="checkbox"]{width:18px; height:18px; flex:none; accent-color:var(--accent)}
+.grp-row-name{flex:1; min-width:0; font-size:13px; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.grp-hint{margin:4px 0 10px; font-size:11.5px; line-height:1.6; color:var(--ink-3)}
+.grp-modal-foot{display:flex; justify-content:flex-end; gap:10px; margin-top:4px}
+.grp-modal-foot .btn{flex:none}
+html.xy-dark .grp-row{background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.12)}
+html.xy-dark .grp-field input{background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.14); color:#eaf2fb}
+html.xy-dark .grp-msg-name{color:rgba(210,228,245,.68)}
+@media(max-width:720px){
+  .dm-peer-avatar.grp-avatar-sm{width:34px; height:34px; border-radius:12px; font-size:14px}
+  .grp-modal-card{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+}
+
+/* ===== v3.7 ③ AI 好友 ===== */
+.ai-avatar-sm { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:50%; font-size:11px; font-weight:800; letter-spacing:.5px; color:#fff; background:linear-gradient(135deg,#6d5cff,#22b8ff); flex:none; }
+.ai-conv-item { width:100%; }
+.ai-panel-card { max-height:86vh; overflow-y:auto; }
+.ai-panel-sub { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:10px 0 4px; font-size:13px; }
+.ai-panel-hint, .ai-test-state { font-size:11px; opacity:.72; font-weight:500; }
+.ai-test-state.ok { color:#17a05a; opacity:1; }
+.ai-test-state.err { color:#d94a4a; opacity:1; }
+.ai-btn-row { display:flex; gap:8px; margin-top:4px; }
+.ai-tpl-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; opacity:.9; margin:2px 0 6px; }
+.ai-ctx-row, .ai-allow-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:13px; }
+.ai-ctx-row input[type=number] { width:190px; padding:6px 9px; border-radius:10px; border:1px solid rgba(127,127,127,.3); background:transparent; color:inherit; font-size:13px; }
+.ai-radio { display:inline-flex; align-items:center; gap:4px; cursor:pointer; }
+/* 全局 input{-webkit-appearance:none} 会把单选框压成 0 尺寸，这里只给 AI 面板/好友勾选/群成员勾选恢复原生样式 */
+.ai-radio input[type="radio"], #aiAtList input[type="checkbox"], .grp-row input[type="checkbox"] { -webkit-appearance: auto; appearance: auto; width:16px; height:16px; margin:0; flex:none; accent-color:#6d5cff; }
+.ai-panel-foot { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
+.ai-panel-foot .btn-danger { margin-right:auto; }
+.dm-msg.ai-msg .dm-msg-bubble { border:1px solid rgba(109,92,255,.35); }
+#aiAtList { max-height:160px; overflow-y:auto; margin-top:6px; }
+.dm-conv-main span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
+.room-ai-entry { margin:6px 0 4px; width:100%; }
+.room-ai-chips { display:flex; flex-wrap:wrap; gap:4px; padding:0 4px 6px; font-size:11px; opacity:.85; }
+.room-ai-chips span { padding:2px 7px; border-radius:999px; background:rgba(109,92,255,.16); }
+.dark .ai-avatar-sm, [data-theme="dark"] .ai-avatar-sm { filter:brightness(1.05); }
+@media (max-width:720px) {
+  .ai-ctx-row, .ai-allow-row { gap:8px; }
+  .ai-ctx-row input[type=number] { width:150px; }
+  .ai-panel-card { max-height:82vh; padding-bottom:14px; }
+}
+
+/* ===== v3.7 ④ 我的 → OpenCode 引擎（手机本地安装） ===== */
+.oc-card { margin:12px 0 4px; padding:12px 14px; border-radius:18px; border:1px solid var(--line); background:rgba(109,92,255,.06); }
+.oc-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; font-size:14px; }
+.oc-badge { font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(127,127,127,.16); white-space:nowrap; flex:none; }
+.oc-badge.ok { background:rgba(23,160,90,.16); color:#17a05a; }
+.oc-badge.busy { background:rgba(109,92,255,.18); }
+.oc-progress { height:6px; border-radius:6px; background:rgba(127,127,127,.18); overflow:hidden; margin:6px 0; }
+.oc-progress i { display:block; height:100%; width:0; background:linear-gradient(90deg,#6d5cff,#22b8ff); transition:width .25s; }
+.oc-actions { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 4px; }

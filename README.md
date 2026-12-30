@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.7.0 · 正式版 1.0 纪念版）
+# 昕屿 XIN ISLE · 聊天室（v3.8.0 · 正式版 1.0 · 消息中心完整版）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,26 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.8.0（正式版 1.0 · 消息中心完整版：群聊 + AI 好友 + 本机 OpenCode 引擎）
+
+- **群聊（消息中心里，和私聊放一起）**：`＋ 新建群聊`（只能拉好友，每人最多 **5 个群聊**、创建 **3 个频道**）；群内可发消息（SSE 实时到、未读角标、会话时间）、群主可拉人 / 移出成员 / 解散，普通成员可退出；服务端 `db.groups` / `db.groupMsgs`，接口 `GET/POST /api/groups`、`/api/groups/:id/{messages,members,kick,leave,disband}`。
+- **AI 好友（消息中心 → AI 好友区）**：`＋ 新建 AI 好友`（每人最多 **10 个**）；类型①`OpenCode`（用手机本地引擎跑免费模型，默认 `opencode/hy4-flash-free`，地址 `http://127.0.0.1:4097/v1`）②`custom` 自定义 OpenAI 兼容 API（地址 + Key + 模型名，面板里有「获取模型」「测试连接」）。
+- **人设 / 世界观**：每个 AI 好友可写性格人设与世界观（内置武侠 / 修仙 / 校园 / 温柔陪伴 4 个文游模板），聊天时自动拼进 system 提示；上下文默认跟模型窗口走，也可自定义 **8192 ~ 104857600**（≈100m）。
+- **AI 私聊**：消息中心整窗打开（和好友私聊、群聊统一整窗，不弹半窗、不自动弹键盘），有日期分隔线与每条时间；聊天记录与 API Key **只存本机 localStorage**（`xy_ai_cfg_*` / `xy_ai_chat_*`），服务器只存身份 / 人设 / 谁能@ 权限，**一个字都不存 AI 私聊内容**；每 12 小时一次把记录悄悄归档到本机 `xy_ai_arch_*`（用户无察觉，当前记录照常保留）。
+- **谁能 @ 它**：主人可设 所有人 / 仅指定好友（勾选清单）/ 谁都不能；主人还可「停用」（拉黑，只有自己能用）；管理员可在全站封禁 AI（`POST /api/admin/ai-friends/:id/ban`，走 `requireAdmin` 两步验证会话）。
+- **群聊 / 频道里的 AI**：群主可把自己的 AI 拉进群（每群最多 3 个），频道里任何人都能把自己的 AI 拉进频道（每频道最多 3 个）；发消息时 `@它的名字` 就由 **AI 主人的手机本地** 生成回复并回帖（`POST /api/groups/:id/ai-messages`、`POST /api/rooms/:id/ai-messages`，AI 消息带 `ai:true` 标记，所有成员实时看到）。AI 回复不会再触发 AI，避免自问自答死循环。
+- **我的 → OpenCode 引擎（只装手机本地）**：安卓端新增 `OpenCodeEngineBridge.java`（JS 桥 `XinyuOpencode`），点「安装到手机本地」会从 npmmirror 下载 `@opencode/cli-linux-arm64-musl`（约 270MB）解压到 App 私有目录并尝试 `serve --port 4097`；**诚实说明**：Android 10+ 默认禁止 App 执行下载到私有目录的可执行文件，能否启动取决于机型/系统，启动失败会在卡片上原样显示原因，此时可改用「自定义 API」；网页版只显示「仅安卓 App 内可安装」。本轮仅用模拟桥在 Playwright 里验证了界面状态机，**未在真机验证启动**。
+- **安全 / 不加重服务器**：AI 私聊计算与存储全在用户手机；服务端零新增定时任务，saveDb 新增 18 处（群聊 7 + AI 好友/群聊频道 AI 11）；CSP `connect-src` 放开 `https: http:` 以允许用户自填 OpenAI 兼容接口（仅用户本机浏览器发请求，不经过昕屿服务器）。
+- 审计共 70 条（release 模式 71 条）；探针 `.testdata/probe-v372-ai.cjs`（本地 mock OpenAI 接口）53/53、`.testdata/probe-v372-oc.cjs` 8/8、`.testdata/probe-v371-groups.cjs` 25/25、`.testdata/probe-v37a.cjs` 19/19；e2e-local-archive 19/19、e2e-newyear 18/18、e2e-login-restore 5/5；perf-mobile：fps 59 / p95 16.8ms / 卡顿帧 2.1% / 0 pageErrors。
+
+## v3.7.0（正式版 1.0 纪念版 · 消息中心版）
+
+- **消息中心**：侧栏新增「消息 MESSAGES」入口（`#btnMessagesSide`，带未读角标 `#msgSideBadge`）；手机底栏原来第 3 个「好友」tab 换成「消息」（液态玻璃导航 `liquid-dock.js` 的 tab 列表同步从 `friends` 改成 `messages`，纸飞机图标）；新增整窗视图 `#messagesView`：左边会话列表 `#msgListPane`（好友私聊会话，标题「消息 / 私聊」+「好友管理」按钮），点某个会话后在主区域整窗打开 `#msgChatPane`（顶部「‹ 返回 + 好友头像/名字/在线状态」，中间消息区，底部输入框），**不再弹半截的 `#dmPanel` 浮层窗口**。
+- **时间显示**：会话列表每行右侧显示最后一条消息的时间（当天 `HH:MM`，更早 `M/D`，`fmtMsgStamp`）；私聊消息区按天插入日期分隔线（`.day-sep.dm-day-sep`），每条消息下方带 `HH:MM` 时间；频道/群聊原本就有时间+日期分隔线保持不变。
+- **交互细节**：进消息中心默认显示会话列表；安卓返回键（`xyHandleBack`）在私聊对话中先回到列表；离开消息视图会自动重置私聊状态，回到底部「消息」tab 总是干净的列表；进私聊**不自动聚焦输入框**（手机不弹键盘）；好友页保留申请/管理卡片并加「去消息中心 →」按钮（`#btnGoMessages`）；SSE 新私聊消息只在消息视图对话打开时实时追加，否则只更新未读角标。
+- 审计脚本新增 1 条检查（共 68 条）；探针 `.testdata/probe-v37a.cjs`（390×844 手机触摸视口 + 桌面 1280 视口）19 项全过、0 pageErrors；audit 68/68、audit:release 71/71、e2e 19/19 + 5/5 + 18/18 全绿。
+- 纯前端改动，未新增任何服务器接口或定时任务；液态玻璃导航原样保留（只把它的「好友」tab 换成「消息」）。
 
 ## v3.6.7（正式版 1.0 纪念版 · 长按菜单版）
 

@@ -46,7 +46,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '3.7.0';
+const VERSION = '3.8.0';
 const MAX_BODY = 64 * 1024;
 const MAX_FAVORITES = 100;
 const RECALL_WINDOW_MS = 2 * 60 * 1000;
@@ -69,6 +69,17 @@ const MAX_BOTTLES_PER_USER = 20;
 const MAX_BOTTLE_REPLIES = 60;
 const MAX_DM_TEXT = 1000;
 const MAX_DMS = 6000;
+const MAX_GROUPS_PER_USER = 5;
+const MAX_GROUPS = 150;
+const MAX_GROUP_MEMBERS = 100;
+const MAX_GROUP_MSGS = 6000;
+const MAX_GROUP_TEXT = 1000;
+const MAX_ROOMS_PER_USER = 3;
+const MAX_AI_FRIENDS = 10;
+const MAX_AI_IN_GROUP = 3;
+const MAX_AI_IN_ROOM = 3;
+const MAX_AI_TEXT = 2000;
+const MAX_AI_PERSONA = 4000;
 const BOTTLE_MOODS = ['日常', '开心', '难过', '失眠', '想聊天', '求祝福'];
 const BOTTLE_TTL_DAYS = [1, 3, 7, 0];
 const MAX_FRIEND_REQUESTS = 20;
@@ -128,6 +139,9 @@ function makeFreshDb() {
     audit: [],
     bottles: [],
     dms: [],
+    groups: [],
+    groupMsgs: [],
+    aiFriends: [],
     friendRequests: [],
     friendships: [],
     settings: { ...DEFAULT_SETTINGS },
@@ -159,6 +173,21 @@ function loadDb() {
     d.dms = d.dms.filter((m) => m && typeof m === 'object' && m.id && m.fromId && m.toId);
     if (!Array.isArray(d.friendRequests)) d.friendRequests = [];
     if (!Array.isArray(d.friendships)) d.friendships = [];
+    if (!Array.isArray(d.groups)) d.groups = [];
+    d.groups = d.groups.filter((g) => g && typeof g === 'object' && g.id && Array.isArray(g.members));
+    for (const g of d.groups) { if (!Array.isArray(g.members)) g.members = []; if (!g.readAt || typeof g.readAt !== 'object' || Array.isArray(g.readAt)) g.readAt = {}; if (typeof g.name !== 'string') g.name = '群聊'; }
+    if (!Array.isArray(d.groupMsgs)) d.groupMsgs = [];
+    d.groupMsgs = d.groupMsgs.filter((x) => x && typeof x === 'object' && x.id && x.groupId);
+    for (const g of d.groups) { if (!Array.isArray(g.aiMembers)) g.aiMembers = []; }
+    if (!Array.isArray(d.aiFriends)) d.aiFriends = [];
+    d.aiFriends = d.aiFriends.filter((a) => a && typeof a === 'object' && a.id && a.ownerId);
+    for (const a of d.aiFriends) {
+      if (!Array.isArray(a.atList)) a.atList = [];
+      if (!['all', 'list', 'none'].includes(a.allowAt)) a.allowAt = 'all';
+      if (!['opencode', 'custom'].includes(a.kind)) a.kind = 'opencode';
+      if (typeof a.name !== 'string' || !a.name) a.name = 'OpenCode 助手';
+      a.disabled = !!a.disabled; a.banned = !!a.banned;
+    }
     if (!Array.isArray(d.reports)) d.reports = [];
     if (!d.dailyCards || typeof d.dailyCards !== 'object' || Array.isArray(d.dailyCards)) d.dailyCards = {};
     if (!d.moods || typeof d.moods !== 'object' || Array.isArray(d.moods)) d.moods = {};
@@ -170,7 +199,7 @@ function loadDb() {
     if (!Array.isArray(d.reminders)) d.reminders = [];
     if (!d.diaries || typeof d.diaries !== 'object' || Array.isArray(d.diaries)) d.diaries = {};
     if (!d.songGuess || typeof d.songGuess !== 'object' || Array.isArray(d.songGuess)) d.songGuess = {};
-    for (const r of d.rooms) { if (r && typeof r === 'object') { if (!Array.isArray(r.memories)) r.memories = []; if (!Array.isArray(r.admins)) r.admins = []; if (typeof r.announcement !== 'string') r.announcement = ''; if (!r.muted || typeof r.muted !== 'object' || Array.isArray(r.muted)) r.muted = {}; } }
+    for (const r of d.rooms) { if (r && typeof r === 'object') { if (!Array.isArray(r.aiMembers)) r.aiMembers = []; if (!Array.isArray(r.memories)) r.memories = []; if (!Array.isArray(r.admins)) r.admins = []; if (typeof r.announcement !== 'string') r.announcement = ''; if (!r.muted || typeof r.muted !== 'object' || Array.isArray(r.muted)) r.muted = {}; } }
     if (!d.aiReview || typeof d.aiReview !== 'object' || Array.isArray(d.aiReview)) d.aiReview = {};
     if (typeof d.aiWatchToken !== 'string') d.aiWatchToken = '';
     d.bottles = d.bottles.filter((b) => b && typeof b === 'object' && b.id && b.userId);
@@ -359,7 +388,7 @@ const COMMON_SEC_HEADERS = {
   'X-XSS-Protection': '0',
 };
 const API_CSP = "default-src 'none'; frame-ancestors 'none'";
-const HTML_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; manifest-src 'self'";
+const HTML_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; manifest-src 'self'";
 const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:";
 
 const ALLOWED_ORIGINS = new Set();
@@ -620,7 +649,40 @@ function roomPublic(room) {
     admins: (Array.isArray(room.admins) ? room.admins : []).map((id) => { const u = findUserById(id); return { id, name: u ? (u.nickname || u.username) : '房管' }; }),
     mutedUsers: Object.keys(room.muted || {}).filter((id) => { const m = room.muted[id]; return m && (!m.until || m.until > Date.now()); }).map((id) => { const u = findUserById(id); return { id, name: u ? (u.nickname || u.username) : '岛民', until: (room.muted[id] || {}).until || 0, reason: (room.muted[id] || {}).reason || '' }; }),
     online: countRoomFocus(room.id), ambient: ambientOf(room.id), memoryCount: Array.isArray(room.memories) ? room.memories.length : 0,
+    aiMembers: (Array.isArray(room.aiMembers) ? room.aiMembers : []).map((id) => aiById(id)).filter(Boolean).map((a) => ({ id: a.id, name: a.name, ownerId: a.ownerId, disabled: !!a.disabled, banned: !!a.banned })),
     last: last ? { userId: last.userId || '', name: last.name, text: String(last.text || '[消息]').slice(0, 80), ts: last.ts } : null,
+  };
+}
+
+/* ================= v3.7 群聊辅助 ================= */
+function groupById(id) { return db.groups.find((g) => g.id === id) || null; }
+function isGroupMember(g, userId) { return !!(g && Array.isArray(g.members) && g.members.includes(userId)); }
+function aiById(id) { return db.aiFriends.find((a) => a.id === id) || null; }
+function publicAi(a, meId) {
+  return { id: a.id, ownerId: a.ownerId, owner: a.ownerId === meId, name: a.name, kind: a.kind, persona: a.persona || '', world: a.world || '', allowAt: a.allowAt || 'all', atList: Array.isArray(a.atList) ? a.atList.slice(0, 100) : [], disabled: !!a.disabled, banned: !!a.banned, createdAt: a.createdAt || 0 };
+}
+function aiAtAllowed(ai, userId) {
+  if (!ai || ai.banned) return false;
+  if (ai.ownerId === userId) return true;
+  if (ai.disabled) return false;
+  if ((ai.allowAt || 'all') === 'none') return false;
+  if (ai.allowAt === 'list') return Array.isArray(ai.atList) && ai.atList.includes(userId);
+  return true;
+}
+function publicGroupMsg(x) { return { id: x.id, groupId: x.groupId, seq: x.seq, userId: x.userId, name: x.name || '群友', text: x.text, ts: x.ts, ai: !!x.ai, aiOwnerId: x.aiOwnerId || '' }; }
+function groupLastMsg(g) { for (let i = db.groupMsgs.length - 1; i >= 0; i--) { const m = db.groupMsgs[i]; if (m.groupId === g.id) return m; } return null; }
+function groupPublicFor(g, meId) {
+  const last = groupLastMsg(g);
+  const readAt = Number(g.readAt && g.readAt[meId]) || 0;
+  let unread = 0;
+  for (let i = db.groupMsgs.length - 1; i >= 0; i--) { const m = db.groupMsgs[i]; if (m.groupId !== g.id) continue; if (m.ts <= readAt) break; if (m.userId !== meId) unread++; }
+  const members = (g.members || []).slice(0, 30).map((uid) => { const u = findUserById(uid); return { id: uid, name: u ? (u.nickname || u.username) : '已注销用户' }; });
+  const aiMembers = (g.aiMembers || []).map((id) => aiById(id)).filter(Boolean).map((a) => ({ id: a.id, name: a.name, ownerId: a.ownerId, owner: a.ownerId === meId, disabled: !!a.disabled, banned: !!a.banned }));
+  return {
+    id: g.id, name: g.name || '群聊', ownerId: g.ownerId, owner: g.ownerId === meId,
+    memberCount: (g.members || []).length, members, aiMembers, createdAt: g.createdAt || 0,
+    last: last ? { text: last.text, ts: last.ts, fromName: last.userId === meId ? '我' : (last.name || '群友'), fromMe: last.userId === meId } : null,
+    lastTs: last ? last.ts : (g.createdAt || 0), unread,
   };
 }
 
@@ -646,6 +708,7 @@ function publicMessage(m) {
       ? m.mentions.filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string').slice(0, 10).map((x) => ({ id: x.id, name: x.name }))
       : [],
     recalled, recalledAt: recalled ? (Number(m.recalledAt) || 0) : 0,
+    ai: !!m.ai,
   };
 }
 function userFavoritesOf(u) {
@@ -2451,6 +2514,7 @@ async function handleApi(req, res, url) {
     const topic = clean(b.topic, MAX_TOPIC);
     if (!name) return sendJson(res, 400, { ok: false, msg: '请输入房间名称' });
     if (db.rooms.some((r) => r.name === name)) return sendJson(res, 409, { ok: false, msg: '已经有同名房间了，换一个吧' });
+    if ((a.user.role || 'user') !== 'admin' && db.rooms.filter((r) => r.createdBy === a.user.id).length >= MAX_ROOMS_PER_USER) return sendJson(res, 429, { ok: false, msg: '每人最多创建 ' + MAX_ROOMS_PER_USER + ' 个频道（防刷），先找管理员删掉不用的吧' });
     if (db.rooms.length >= 60) return sendJson(res, 400, { ok: false, msg: '房间太多了，先删几个吧' });
     const room = { id: rid('r'), name, topic, createdAt: Date.now(), createdBy: a.user.id, announcement: '', admins: [], muted: {}, memories: [] };
     db.rooms.push(room);
@@ -3021,6 +3085,332 @@ async function handleApi(req, res, url) {
       try { pointsApi.recordTask(meId, 'dm', 1); } catch {}
       return sendJson(res, 200, { ok: true, message: publicDm(msg, meId) });
     }
+  }
+
+  /* ================= v3.7 群聊（私聊 + 群聊都在消息中心；频道仍是公开频道） ================= */
+  if (m === 'GET' && p === '/api/groups') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const meId = a.user.id;
+    const list = db.groups.filter((g) => isGroupMember(g, meId)).map((g) => groupPublicFor(g, meId)).sort((x, y) => (y.lastTs || 0) - (x.lastTs || 0));
+    return sendJson(res, 200, { ok: true, groups: list });
+  }
+
+  if (m === 'POST' && p === '/api/groups') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    if (db.settings.readOnly && !hasAdminPower(a)) return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能建群' });
+    if (a.user.mute) return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能建群', mute: a.user.mute });
+    if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '操作太快啦，稍等两秒' });
+    const b = await readBody(req);
+    const name = clean(b.name || b.groupName, MAX_ROOM_NAME);
+    if (!name) return sendJson(res, 400, { ok: false, msg: '请输入群聊名称' });
+    const owned = db.groups.filter((g) => g.ownerId === a.user.id).length;
+    if (owned >= MAX_GROUPS_PER_USER) return sendJson(res, 429, { ok: false, msg: '你最多只能创建 ' + MAX_GROUPS_PER_USER + ' 个群聊，先解散不用的吧' });
+    if (db.groups.length >= MAX_GROUPS) return sendJson(res, 400, { ok: false, msg: '群聊太多了，先歇一歇' });
+    const ids = Array.isArray(b.memberIds) ? b.memberIds.slice(0, MAX_GROUP_MEMBERS - 1) : [];
+    const members = [a.user.id];
+    for (const mid of ids) {
+      const uid = clean(mid, 64);
+      if (!uid || members.includes(uid)) continue;
+      const u = findUserById(uid);
+      if (!u || u.ban) continue;
+      if (!areFriends(a.user.id, uid)) continue;
+      members.push(uid);
+    }
+    const aiIds = [];
+    if (Array.isArray(b.aiIds)) {
+      for (const x of b.aiIds.slice(0, MAX_AI_IN_GROUP)) {
+        const ai = aiById(clean(x, 64));
+        if (ai && ai.ownerId === a.user.id && !ai.banned && !aiIds.includes(ai.id)) aiIds.push(ai.id);
+      }
+    }
+    const g = { id: rid('g'), name, ownerId: a.user.id, members, aiMembers: aiIds, readAt: {}, createdAt: Date.now() };
+    db.groups.push(g);
+    saveDb();
+    for (const uid of members) sendToUser(uid, 'group:update', { groupId: g.id });
+    return sendJson(res, 200, { ok: true, group: groupPublicFor(g, a.user.id) });
+  }
+
+  let gmm = p.match(/^\/api\/groups\/([A-Za-z0-9_\-]+)\/messages$/);
+  if (gmm) {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const g = groupById(gmm[1]);
+    if (!g) return sendJson(res, 404, { ok: false, msg: '群聊不存在或已解散' });
+    const meId = a.user.id;
+    if (!isGroupMember(g, meId)) return sendJson(res, 403, { ok: false, msg: '你不在这个群聊里' });
+    if (m === 'GET') {
+      const limit = Math.min(300, Math.max(1, parseInt(url.searchParams.get('limit') || '200', 10) || 200));
+      const before = Math.max(0, parseInt(url.searchParams.get('before') || '0', 10) || 0);
+      const all = db.groupMsgs.filter((x) => x.groupId === g.id);
+      const pool = before > 0 ? all.filter((x) => (Number(x.seq) || 0) < before) : all;
+      const slice = pool.slice(-limit);
+      const list = slice.map((x) => ({ ...publicGroupMsg(x), fromMe: x.userId === meId }));
+      const hasMore = pool.length > slice.length;
+      const nextBefore = list.length ? (Number(list[0].seq) || 0) : 0;
+      const now = Date.now();
+      if (!g.readAt || typeof g.readAt !== 'object') g.readAt = {};
+      if ((Number(g.readAt[meId]) || 0) < now) { g.readAt[meId] = now; saveDb(); }
+      return sendJson(res, 200, { ok: true, group: groupPublicFor(g, meId), messages: list, hasMore, nextBefore });
+    }
+    if (m === 'POST') {
+      if (db.settings.readOnly && !hasAdminPower(a)) return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能发群消息' });
+      if (a.user.mute) return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能发群消息', mute: a.user.mute });
+      if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '发得太快啦，歇两秒再发' });
+      const b = await readBody(req);
+      let text = clean(b.text, MAX_GROUP_TEXT + 1);
+      if (text) text = filterSensitive(text);
+      if (!text) return sendJson(res, 400, { ok: false, msg: '消息不能为空' });
+      if (text.length > MAX_GROUP_TEXT) return sendJson(res, 400, { ok: false, msg: '单条群消息最多 ' + MAX_GROUP_TEXT + ' 字' });
+      const msg = { id: rid('gm'), groupId: g.id, seq: db.nextSeq++, userId: meId, username: a.user.username, name: a.user.nickname || a.user.username, text, ts: Date.now() };
+      db.groupMsgs.push(msg);
+      if (db.groupMsgs.length > MAX_GROUP_MSGS) db.groupMsgs = db.groupMsgs.slice(-MAX_GROUP_MSGS);
+      saveDb();
+      const out = publicGroupMsg(msg);
+      for (const uid of g.members) sendToUser(uid, 'group:message', { groupId: g.id, message: { ...out, fromMe: uid === meId } });
+      return sendJson(res, 200, { ok: true, message: { ...out, fromMe: true } });
+    }
+  }
+
+  let gma = p.match(/^\/api\/groups\/([A-Za-z0-9_\-]+)\/(members|kick|leave|disband)$/);
+  if (gma && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const g = groupById(gma[1]);
+    if (!g) return sendJson(res, 404, { ok: false, msg: '群聊不存在或已解散' });
+    const meId = a.user.id;
+    const act = gma[2];
+    if (act === 'leave') {
+      if (!isGroupMember(g, meId)) return sendJson(res, 403, { ok: false, msg: '你不在这个群聊里' });
+      if (g.ownerId === meId) return sendJson(res, 400, { ok: false, msg: '群主不能退出，只能解散群聊' });
+      g.members = g.members.filter((id) => id !== meId);
+      saveDb();
+      sendToUser(meId, 'group:update', { groupId: g.id, left: true });
+      for (const uid of g.members) sendToUser(uid, 'group:update', { groupId: g.id });
+      return sendJson(res, 200, { ok: true });
+    }
+    if (g.ownerId !== meId) return sendJson(res, 403, { ok: false, msg: '只有群主可以管理成员' });
+    if (act === 'disband') {
+      db.groups = db.groups.filter((x) => x.id !== g.id);
+      db.groupMsgs = db.groupMsgs.filter((x) => x.groupId !== g.id);
+      saveDb();
+      for (const uid of g.members) sendToUser(uid, 'group:update', { groupId: g.id, disbanded: true });
+      return sendJson(res, 200, { ok: true });
+    }
+    const b = await readBody(req);
+    const targetId = clean(b.userId, 64);
+    const target = findUserById(targetId);
+    if (!target) return sendJson(res, 404, { ok: false, msg: '这个用户不存在' });
+    if (act === 'members') {
+      if (isGroupMember(g, target.id)) return sendJson(res, 200, { ok: true, group: groupPublicFor(g, meId) });
+      if (target.ban) return sendJson(res, 404, { ok: false, msg: '对方账号不可用' });
+      if (g.members.length >= MAX_GROUP_MEMBERS) return sendJson(res, 400, { ok: false, msg: '群里人满了（最多 ' + MAX_GROUP_MEMBERS + ' 人）' });
+      if (!areFriends(meId, target.id)) return sendJson(res, 403, { ok: false, msg: '只能拉自己的好友进群' });
+      g.members.push(target.id);
+      saveDb();
+      sendToUser(target.id, 'group:update', { groupId: g.id, added: true });
+      for (const uid of g.members) sendToUser(uid, 'group:update', { groupId: g.id });
+      return sendJson(res, 200, { ok: true, group: groupPublicFor(g, meId) });
+    }
+    if (act === 'kick') {
+      if (targetId === meId) return sendJson(res, 400, { ok: false, msg: '群主不能移出自己，可以解散群聊' });
+      if (!isGroupMember(g, targetId)) return sendJson(res, 404, { ok: false, msg: '对方不在群里' });
+      g.members = g.members.filter((id) => id !== targetId);
+      saveDb();
+      sendToUser(targetId, 'group:update', { groupId: g.id, kicked: true });
+      for (const uid of g.members) sendToUser(uid, 'group:update', { groupId: g.id });
+      return sendJson(res, 200, { ok: true, group: groupPublicFor(g, meId) });
+    }
+  }
+
+  /* ================= v3.7 ③ AI 好友（AI 配置与计算都在用户本机；服务器只存身份/人设/权限） ================= */
+  if (m === 'GET' && p === '/api/ai-friends') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const meId = a.user.id;
+    const mine = db.aiFriends.filter((x) => x.ownerId === meId).sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)).map((x) => publicAi(x, meId));
+    return sendJson(res, 200, { ok: true, ais: mine, max: MAX_AI_FRIENDS });
+  }
+
+  if (m === 'POST' && p === '/api/ai-friends') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '操作太快啦，稍等两秒' });
+    const owned = db.aiFriends.filter((x) => x.ownerId === a.user.id).length;
+    if (owned >= MAX_AI_FRIENDS) return sendJson(res, 429, { ok: false, msg: '你最多只能创建 ' + MAX_AI_FRIENDS + ' 个 AI 好友' });
+    const b = await readBody(req);
+    const name = clean(b.name, 24) || 'OpenCode 助手';
+    const kind = b.kind === 'custom' ? 'custom' : 'opencode';
+    const persona = typeof b.persona === 'string' ? b.persona.slice(0, MAX_AI_PERSONA) : '';
+    const world = typeof b.world === 'string' ? b.world.slice(0, MAX_AI_PERSONA) : '';
+    const allowAt = ['all', 'list', 'none'].includes(b.allowAt) ? b.allowAt : 'all';
+    const atList = Array.isArray(b.atList) ? b.atList.map((x) => clean(x, 64)).filter(Boolean).slice(0, 100) : [];
+    const ai = { id: rid('ai'), ownerId: a.user.id, name, kind, persona, world, allowAt, atList, disabled: false, banned: false, createdAt: Date.now() };
+    db.aiFriends.push(ai);
+    saveDb();
+    return sendJson(res, 200, { ok: true, ai: publicAi(ai, a.user.id) });
+  }
+
+  let aif = p.match(/^\/api\/ai-friends\/([A-Za-z0-9_\-]+)\/(update|delete|block)$/);
+  if (aif && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const ai = aiById(aif[1]);
+    if (!ai) return sendJson(res, 404, { ok: false, msg: '这个 AI 好友不存在' });
+    if (ai.ownerId !== a.user.id) return sendJson(res, 403, { ok: false, msg: '只有主人可以修改这个 AI 好友' });
+    const act = aif[2];
+    if (act === 'delete') {
+      db.aiFriends = db.aiFriends.filter((x) => x.id !== ai.id);
+      for (const g of db.groups) g.aiMembers = (g.aiMembers || []).filter((id) => id !== ai.id);
+      for (const r of db.rooms) r.aiMembers = (r.aiMembers || []).filter((id) => id !== ai.id);
+      saveDb();
+      return sendJson(res, 200, { ok: true });
+    }
+    const b = await readBody(req);
+    if (act === 'block') {
+      ai.disabled = !!b.blocked;
+      saveDb();
+      return sendJson(res, 200, { ok: true, ai: publicAi(ai, a.user.id) });
+    }
+    if (b.name !== undefined) { const nm = clean(b.name, 24); if (nm) ai.name = nm; }
+    if (b.persona !== undefined) ai.persona = String(b.persona || '').slice(0, MAX_AI_PERSONA);
+    if (b.world !== undefined) ai.world = String(b.world || '').slice(0, MAX_AI_PERSONA);
+    if (b.allowAt !== undefined && ['all', 'list', 'none'].includes(b.allowAt)) ai.allowAt = b.allowAt;
+    if (Array.isArray(b.atList)) ai.atList = b.atList.map((x) => clean(x, 64)).filter(Boolean).slice(0, 100);
+    saveDb();
+    return sendJson(res, 200, { ok: true, ai: publicAi(ai, a.user.id) });
+  }
+
+  // 管理员全站封 / 解封 AI
+  let aib = p.match(/^\/api\/admin\/ai-friends\/([A-Za-z0-9_\-]+)\/ban$/);
+  if (aib && m === 'POST') {
+    const a = requireAdmin(req, res, url);
+    if (!a) return;
+    const ai = aiById(aib[1]);
+    if (!ai) return sendJson(res, 404, { ok: false, msg: '这个 AI 好友不存在' });
+    const b = await readBody(req);
+    ai.banned = b.ban !== false;
+    saveDb();
+    try { addAudit(a.user, ai.banned ? 'ai.ban' : 'ai.unban', 'ai', ai.id, ai.name, ai.banned ? '管理员封禁 AI 好友' : '管理员解封 AI 好友'); } catch {}
+    return sendJson(res, 200, { ok: true, ai: publicAi(ai, a.user.id) });
+  }
+
+  // 群聊：拉 AI 进群 / 移出（群主只能拉自己的 AI）
+  let gai = p.match(/^\/api\/groups\/([A-Za-z0-9_\-]+)\/ai$/);
+  if (gai && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const g = groupById(gai[1]);
+    if (!g) return sendJson(res, 404, { ok: false, msg: '群聊不存在或已解散' });
+    if (g.ownerId !== a.user.id) return sendJson(res, 403, { ok: false, msg: '只有群主可以管理群里的 AI' });
+    const b = await readBody(req);
+    const ai = aiById(clean(b.aiId, 64));
+    if (!ai) return sendJson(res, 404, { ok: false, msg: '这个 AI 好友不存在' });
+    if (!Array.isArray(g.aiMembers)) g.aiMembers = [];
+    if (b.action === 'remove') {
+      g.aiMembers = g.aiMembers.filter((id) => id !== ai.id);
+      saveDb();
+      for (const uid of g.members) sendToUser(uid, 'group:update', { groupId: g.id });
+      return sendJson(res, 200, { ok: true, group: groupPublicFor(g, a.user.id) });
+    }
+    if (ai.ownerId !== a.user.id) return sendJson(res, 403, { ok: false, msg: '只能拉自己的 AI 好友进群' });
+    if (ai.banned) return sendJson(res, 403, { ok: false, msg: '这个 AI 已被管理员封禁' });
+    if (g.aiMembers.includes(ai.id)) return sendJson(res, 200, { ok: true, group: groupPublicFor(g, a.user.id) });
+    if (g.aiMembers.length >= MAX_AI_IN_GROUP) return sendJson(res, 400, { ok: false, msg: '一个群最多拉 ' + MAX_AI_IN_GROUP + ' 个 AI 好友' });
+    g.aiMembers.push(ai.id);
+    saveDb();
+    for (const uid of g.members) sendToUser(uid, 'group:update', { groupId: g.id });
+    return sendJson(res, 200, { ok: true, group: groupPublicFor(g, a.user.id) });
+  }
+
+  // 群聊：@AI 后由「@它的那台手机」本地跑完，把回复以 AI 身份发回群里
+  let gaim = p.match(/^\/api\/groups\/([A-Za-z0-9_\-]+)\/ai-messages$/);
+  if (gaim && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const g = groupById(gaim[1]);
+    if (!g) return sendJson(res, 404, { ok: false, msg: '群聊不存在或已解散' });
+    const meId = a.user.id;
+    if (!isGroupMember(g, meId)) return sendJson(res, 403, { ok: false, msg: '你不在这个群聊里' });
+    if (a.user.mute) return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能召唤 AI' });
+    const b = await readBody(req);
+    const ai = aiById(clean(b.aiId, 64));
+    if (!ai) return sendJson(res, 404, { ok: false, msg: '这个 AI 好友不存在' });
+    if (!Array.isArray(g.aiMembers) || !g.aiMembers.includes(ai.id)) return sendJson(res, 403, { ok: false, msg: '这个 AI 不在群里' });
+    if (ai.banned) return sendJson(res, 403, { ok: false, msg: '这个 AI 已被管理员封禁' });
+    if (!aiAtAllowed(ai, meId)) return sendJson(res, 403, { ok: false, msg: '主人设置了这个 AI 不允许你 @ 它' });
+    let text = String(b.text == null ? '' : b.text).slice(0, MAX_AI_TEXT + 1);
+    if (!text.trim()) return sendJson(res, 400, { ok: false, msg: 'AI 回复是空的' });
+    if (text.length > MAX_AI_TEXT) text = text.slice(0, MAX_AI_TEXT);
+    const msg = { id: rid('gm'), groupId: g.id, seq: db.nextSeq++, userId: 'ai_' + ai.id, username: 'ai', name: ai.name, text, ts: Date.now(), ai: true, aiOwnerId: ai.ownerId };
+    db.groupMsgs.push(msg);
+    if (db.groupMsgs.length > MAX_GROUP_MSGS) db.groupMsgs = db.groupMsgs.slice(-MAX_GROUP_MSGS);
+    saveDb();
+    const out = { ...publicGroupMsg(msg), ai: true };
+    for (const uid of g.members) sendToUser(uid, 'group:message', { groupId: g.id, message: { ...out, fromMe: false } });
+    return sendJson(res, 200, { ok: true, message: { ...out, fromMe: false } });
+  }
+
+  // 频道：把 AI 拉进频道 / 移出（自己的 AI 可以拉进任意频道，房主/房管/自己可移出）
+  let rai = p.match(/^\/api\/rooms\/([A-Za-z0-9_\-]+)\/ai$/);
+  if (rai && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const room = roomById(rai[1]);
+    if (!room) return sendJson(res, 404, { ok: false, msg: '房间不存在' });
+    const b = await readBody(req);
+    const ai = aiById(clean(b.aiId, 64));
+    if (!ai) return sendJson(res, 404, { ok: false, msg: '这个 AI 好友不存在' });
+    if (!Array.isArray(room.aiMembers)) room.aiMembers = [];
+    if (b.action === 'remove') {
+      const can = hasAdminPower(a) || room.createdBy === a.user.id || ai.ownerId === a.user.id;
+      if (!can) return sendJson(res, 403, { ok: false, msg: '只有房主、房管或 AI 主人可以把它移出频道' });
+      room.aiMembers = room.aiMembers.filter((id) => id !== ai.id);
+      saveDb();
+      broadcast('room', { room: roomPublic(room) });
+      return sendJson(res, 200, { ok: true, room: roomPublic(room) });
+    }
+    if (ai.ownerId !== a.user.id) return sendJson(res, 403, { ok: false, msg: '只能把自己的 AI 好友拉进频道' });
+    if (ai.banned) return sendJson(res, 403, { ok: false, msg: '这个 AI 已被管理员封禁' });
+    if (room.aiMembers.includes(ai.id)) return sendJson(res, 200, { ok: true, room: roomPublic(room) });
+    if (room.aiMembers.length >= MAX_AI_IN_ROOM) return sendJson(res, 400, { ok: false, msg: '一个频道最多拉 ' + MAX_AI_IN_ROOM + ' 个 AI 好友' });
+    room.aiMembers.push(ai.id);
+    saveDb();
+    broadcast('room', { room: roomPublic(room) });
+    return sendJson(res, 200, { ok: true, room: roomPublic(room) });
+  }
+
+  // 频道：@AI 之后由发起者手机本地跑，把回复以 AI 身份发到频道
+  let raim = p.match(/^\/api\/rooms\/([A-Za-z0-9_\-]+)\/ai-messages$/);
+  if (raim && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const room = roomById(raim[1]);
+    if (!room) return sendJson(res, 404, { ok: false, msg: '房间不存在' });
+    if (db.settings.readOnly && !hasAdminPower(a)) return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能发言' });
+    if (a.user.mute) return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能召唤 AI' });
+    const b = await readBody(req);
+    const ai = aiById(clean(b.aiId, 64));
+    if (!ai) return sendJson(res, 404, { ok: false, msg: '这个 AI 好友不存在' });
+    if (!Array.isArray(room.aiMembers) || !room.aiMembers.includes(ai.id)) return sendJson(res, 403, { ok: false, msg: '这个 AI 不在频道里' });
+    if (ai.banned) return sendJson(res, 403, { ok: false, msg: '这个 AI 已被管理员封禁' });
+    if (!aiAtAllowed(ai, a.user.id)) return sendJson(res, 403, { ok: false, msg: '主人设置了这个 AI 不允许你 @ 它' });
+    let text = String(b.text == null ? '' : b.text).slice(0, MAX_AI_TEXT + 1);
+    if (!text.trim()) return sendJson(res, 400, { ok: false, msg: 'AI 回复是空的' });
+    if (text.length > MAX_AI_TEXT) text = text.slice(0, MAX_AI_TEXT);
+    const msg = { id: rid('m'), roomId: room.id, seq: db.nextSeq++, userId: 'ai_' + ai.id, username: 'ai', name: ai.name, text, ts: Date.now(), replyTo: null, kind: 'text', media: null, images: [], mentions: [], ai: true, aiOwnerId: ai.ownerId };
+    db.messages.push(msg);
+    const roomMsgs = db.messages.filter((x) => x.roomId === room.id);
+    if (roomMsgs.length > MAX_MSGS_PER_ROOM) {
+      const dropped = roomMsgs.slice(0, roomMsgs.length - MAX_MSGS_PER_ROOM);
+      const drop = new Set(dropped.map((x) => x.id));
+      db.messages = db.messages.filter((x) => !drop.has(x.id));
+      cleanupMediaFromMessages(dropped);
+    }
+    saveDb();
+    broadcast('message', { roomId: room.id, message: publicMessage(msg) });
+    return sendJson(res, 200, { ok: true, message: publicMessage(msg) });
   }
 
   /* ================= 公开资料 / 好友 ================= */
