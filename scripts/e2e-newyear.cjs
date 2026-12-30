@@ -11,7 +11,7 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const EVD = path.join(ROOT, 'dist/v3.9.3-test-evidence');
+const EVD = path.join(ROOT, 'dist/v3.9.4-test-evidence');
 const DATA_DIR = path.join(ROOT, '.testdata/e2e-newyear');
 const CHROME = process.env.XY_CHROME || '/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome';
 const PASS = 'Test123456';
@@ -364,7 +364,7 @@ function fakeTimeScript({ offset }) {
     await registerFresh(p3, 'nyd' + suffix, '跨年D');
     await waitNyReady(p3);
     const zeroAuto3 = await closeZeroIfAuto(p3);
-    check('23:59:45 打开软件自动弹出全屏倒数（v3.9.3），可点「去聊天」收起', zeroAuto3 === true, String(zeroAuto3));
+    check('23:59:45 打开软件自动弹出全屏倒数（v3.9.4），可点「去聊天」收起', zeroAuto3 === true, String(zeroAuto3));
     await openFromInvite(p3);
     await p3.waitForFunction(() => !!document.querySelector('#nyPage [data-action="countdown"]'), { timeout: 8000 });
     await p3.click('#nyPage [data-action="countdown"]');

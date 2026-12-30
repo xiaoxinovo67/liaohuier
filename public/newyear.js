@@ -529,7 +529,7 @@
       actionTile('wish', '💌', '愿望时间胶囊', '写给 30 天后的自己'),
       actionTile('sign', '🌊', '新年灵感签', '40 条祝福与小行动'),
       actionTile('poster', '🖼️', '新年海报', '本地生成 · 保存相册'),
-      actionTile('report', '📖', '昕屿年度报告', '只统计本机最近 500 条'),
+      actionTile('report', '📖', '2026 年度回忆册', '左右翻页 · 本机统计 · 存回忆卡'),
       actionTile('badges', '🏝️', '跨年纪念章', data.badges.length + ' / ' + BADGES.length + ' 已点亮'),
       actionTile('invite', '📮', '房间邀请卡', '手动复制 · 不读剪贴板')
     );
@@ -1570,31 +1570,136 @@
     const keywords = [...counts.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length).filter(([w], i, arr) => !arr.slice(0, i).some(([x]) => x.includes(w))).slice(0, 8).map(([word, count]) => ({ word, count }));
     const memories = messages.filter((m) => m && m.text && String(m.text).trim().length >= 4).slice(-4).reverse().map((m) => ({ text: String(m.text).trim().slice(0, 60), ts: m.ts, name: String(m.name || '岛民').slice(0, 16) }));
     const days = new Set(messages.map((m) => dayKey(Number(m.ts))));
-    reportCache = { count: messages.length, keywords, memories, activeDays: days.size, firstAt: messages.length ? messages[0].ts : 0, lastAt: messages.length ? messages[messages.length - 1].ts : 0 };
+    // v3.9.4 年度回忆册：只在这台手机统计，不联网、不写服务器
+    const st = (a && a.state) || {}, me = st.me || {};
+    const myNames = new Set([me.nickname, me.username].filter(Boolean).map(String));
+    const roomCount = new Map(), nameCount = new Map(); let mine = 0;
+    for (const m of messages) {
+      const nm = String(m && m.name || '').trim();
+      if (nm && myNames.has(nm)) mine++;
+      if (m && m.roomId) roomCount.set(m.roomId, (roomCount.get(m.roomId) || 0) + 1);
+      if (nm && !myNames.has(nm)) nameCount.set(nm, (nameCount.get(nm) || 0) + 1);
+    }
+    const rooms = Array.isArray(st.rooms) ? st.rooms : [];
+    const topRooms = [...roomCount.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([id, n]) => ({ name: String((rooms.find((r) => r && r.id === id) || {}).name || (id === 'lobby' ? '大厅' : '岛上的房间')).slice(0, 14), n }));
+    const topPeople = [...nameCount.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([name, n]) => ({ name: name.slice(0, 14), n }));
+    reportCache = {
+      count: messages.length, keywords, memories, activeDays: days.size, firstAt: messages.length ? messages[0].ts : 0, lastAt: messages.length ? messages[messages.length - 1].ts : 0,
+      mine, topRooms, roomsTouched: roomCount.size, topPeople,
+      friends: Array.isArray(st.friends) ? st.friends.length : 0, ais: Array.isArray(st.ais) ? st.ais.length : 0,
+      badges: data && data.badges ? data.badges.length : 0, wallN: data && data.wall ? data.wall.length : 0, shardsN: data && data.shards ? data.shards.length : 0,
+      partyDone: !!(data && data.party), midnightSeen: !!(data && data.midnightSeen), nick: String(me.nickname || me.username || '岛民').slice(0, 16),
+    };
     return reportCache;
   }
+  let bookIdx = 0, bookData = null;
+  const BOOK_PAGES = 7;
   function renderReport() {
-    page.replaceChildren(pageHead('LOCAL YEAR REPORT', '我的昕屿年度报告', '只在这台手机统计最近 500 条归档；不上传聊天，不调用 AI 服务。'));
-    const wrap = section('正在整理本机回忆', '请稍等'); wrap.id = 'nyReportWrap'; page.append(wrap);
+    page.replaceChildren(pageHead('LOCAL MEMORY BOOK', '2026 年度回忆册', '根据这台手机里已归档的聊天、好友和房间记录生成；不上传、不调用 AI，左右滑动翻页。'));
+    const wrap = section('正在翻开回忆册', '请稍等'); wrap.id = 'nyReportWrap'; page.append(wrap);
     archiveReport().then((r) => {
       if (root.dataset.page !== 'report') return;
-      wrap.replaceChildren();
-      const head = el('div', 'ny-section-head'); head.append(el('h2', '', '这一年留下的痕迹'), el('span', '', r.count + ' 条本机消息')); wrap.append(head);
-      const stats = el('div', 'ny-report-stats');
-      stats.append(statBox(r.count, '本机样本'), statBox(r.activeDays, '有发言的日子'), statBox(r.keywords.length, '高频关键词')); wrap.append(stats);
-      const keys = el('div', 'ny-keywords');
-      if (r.keywords.length) r.keywords.forEach((k) => keys.append(el('span', '', k.word + ' · ' + k.count))); else keys.append(el('p', '', '样本还太少，再多留一些本机回忆吧。'));
-      wrap.append(keys);
-      if (r.memories.length) {
-        const list = el('div', 'ny-memory-list');
-        r.memories.forEach((m) => { const item = el('blockquote', ''); item.append(el('p', '', m.text), el('cite', '', fmtDate(m.ts) + ' · ' + m.name)); list.append(item); });
-        wrap.append(list);
-      }
-      const actions = el('div', 'ny-inline-actions'); actions.append(btn('生成报告海报', 'ny-primary', 'poster'), btn('复制年度关键词', 'ny-ghost')); actions.lastChild.addEventListener('click', () => copyText('我的昕屿年度关键词：' + (r.keywords.map((k) => k.word).join('、') || '慢慢生活')));
-      wrap.append(actions, el('p', 'ny-privacy', '上方原文只在活动页展示；生成海报默认不包含聊天原文。'));
-    }).catch(() => { wrap.textContent = '本机报告暂时整理失败，聊天和登录不受影响。'; });
+      bookData = r; bookIdx = 0; renderBook();
+    }).catch(() => { wrap.textContent = '本机回忆册暂时整理失败，聊天和登录不受影响。'; });
   }
-  function statBox(value, label) { const n = el('div', ''); n.append(el('b', '', value), el('span', '', label)); return n; }
+  function bookTitle(kick, title) { return [el('p', 'ny-book-kick', kick), el('h2', 'ny-book-title', title)]; }
+  function bookStat(v, label) { const n = el('div', ''); n.append(el('b', '', v), el('span', '', label)); return n; }
+  function bookGo(step, abs) {
+    if (step === 'restart') bookIdx = 0;
+    else if (abs) bookIdx = clamp(Number(step) || 0, 0, BOOK_PAGES - 1);
+    else bookIdx = clamp(bookIdx + Number(step || 0), 0, BOOK_PAGES - 1);
+    renderBook();
+  }
+  function onBookClick(e) {
+    const nav = e.target.closest('[data-book-nav]');
+    if (nav) { bookGo(nav.dataset.bookNav === 'next' ? (bookIdx >= BOOK_PAGES - 1 ? 'restart' : 1) : -1); return; }
+    const dot = e.target.closest('[data-book-dot]');
+    if (dot) bookGo(Number(dot.dataset.bookDot) || 0, true);
+  }
+  function renderBook() {
+    const wrap = root && $('#nyReportWrap', root), r = bookData; if (!wrap || !r) return;
+    bookIdx = clamp(bookIdx, 0, BOOK_PAGES - 1);
+    wrap.replaceChildren();
+    const book = el('div', 'ny-book'); book.id = 'nyBook';
+    const stage = el('div', 'ny-book-stage');
+    const card = el('article', 'ny-book-card ny-book-p' + bookIdx); card.dataset.bookPage = String(bookIdx);
+    if (bookIdx === 0) {
+      card.classList.add('is-cover');
+      card.append(el('p', 'ny-book-kick', 'XIN ISLE · 2026 MEMORY BOOK'), el('div', 'ny-book-year', '2026'), el('h2', 'ny-book-title', '昕屿年度回忆册'));
+      card.append(el('p', 'ny-book-lead', r.nick + '，这一年你在这座岛上留下了 ' + r.count + ' 条本机样本。'), el('p', 'ny-book-hint', '← 左右滑动翻页 →'));
+    } else if (bookIdx === 1) {
+      card.append(...bookTitle('01 · 说了多少话', '你是岛上的话痨吗？'));
+      card.append(el('div', 'ny-book-bignum', String(r.mine)), el('p', 'ny-book-lead', '条消息是你说的'), el('p', 'ny-book-note', '本机归档最近 ' + r.count + ' 条消息里，按你现在的昵称对上 ' + r.mine + ' 条。'));
+      const g = el('div', 'ny-book-mini'); g.append(bookStat(r.count, '本机消息'), bookStat(r.activeDays, '有说话的日子'), bookStat(r.roomsTouched, '去过的房间')); card.append(g);
+      if (r.firstAt) card.append(el('p', 'ny-book-foot', '最早一条：' + fmtDate(r.firstAt) + ' · 最近一条：' + fmtDate(r.lastAt)));
+    } else if (bookIdx === 2) {
+      card.append(...bookTitle('02 · 最常去哪', '你的常驻小岛'));
+      if (r.topRooms.length) {
+        const list = el('div', 'ny-book-bars'), max = r.topRooms[0].n || 1;
+        r.topRooms.forEach((x, i) => {
+          const row = el('div', 'ny-book-bar');
+          const top = el('div', 'ny-book-bar-top'); top.append(el('b', '', (i === 0 ? '🥇 ' : i === 1 ? '🥈 ' : '🥉 ') + x.name), el('span', '', x.n + ' 条'));
+          const track = el('div', 'ny-book-track'), fill = el('i'); fill.style.width = Math.max(12, Math.round(x.n / max * 100)) + '%'; track.append(fill);
+          row.append(top, track); list.append(row);
+        });
+        card.append(list);
+      } else card.append(el('p', 'ny-book-note', '还没有房间聊天记录，去大厅说句话，明年就有啦。'));
+    } else if (bookIdx === 3) {
+      card.append(...bookTitle('03 · 认识的人', '岛上的朋友'));
+      const g = el('div', 'ny-book-mini'); g.append(bookStat(r.friends, '好友'), bookStat(r.ais, 'AI 朋友'), bookStat(r.topPeople.length, '常聊的人')); card.append(g);
+      if (r.topPeople.length) {
+        const list = el('div', 'ny-book-people');
+        r.topPeople.forEach((p) => { const row = el('div', 'ny-book-person'); row.append(el('span', 'ny-book-avatar', p.name.slice(0, 1)), el('b', '', p.name), el('i', '', p.n + ' 条')); list.append(row); });
+        card.append(el('p', 'ny-book-note', '本机归档里和你说话最多的人：'), list);
+      } else card.append(el('p', 'ny-book-note', '还没遇到常聊天的人，2027 去漂流瓶或交友广场认识一位吧。'));
+    } else if (bookIdx === 4) {
+      card.append(...bookTitle('04 · 年度关键词', '这一年你常说的话'));
+      const keys = el('div', 'ny-keywords ny-book-keys');
+      if (r.keywords.length) r.keywords.forEach((k, i) => { const s = el('span', 'ny-book-key' + (i < 3 ? ' is-top' : ''), k.word); s.append(el('i', '', '×' + k.count)); keys.append(s); });
+      else keys.append(el('p', '', '样本还太少，再多留一些本机回忆吧。'));
+      card.append(keys);
+      if (r.memories.length) card.append(el('blockquote', 'ny-book-quote', '「' + r.memories[0].text + '」'));
+    } else if (bookIdx === 5) {
+      card.append(...bookTitle('05 · 跨年纪念', '2026 → 2027 的仪式感'));
+      const g = el('div', 'ny-book-mini ny-book-mini2'); g.append(bookStat(r.badges + '/' + BADGES.length, '纪念章'), bookStat(r.wallN, '许愿墙愿望'), bookStat(r.shardsN + '/5', '海光碎片')); card.append(g);
+      const g2 = el('div', 'ny-book-mini ny-book-mini2'); g2.append(bookStat(r.midnightSeen ? '✓' : '—', '零点见证'), bookStat(r.partyDone ? '✓' : '—', '跨年一起玩')); card.append(g2);
+      card.append(el('p', 'ny-book-note', '没点亮的纪念章，1 月 3 日前都还来得及。'));
+    } else {
+      card.append(...bookTitle('06 · 写在最后', '2027，继续慢慢说'));
+      card.append(el('p', 'ny-book-lead', '2026 的昕屿，有 ' + r.count + ' 条本机回忆、' + r.activeDays + ' 个有声的日子。2027，愿你还是愿意慢慢说，也一直有人听。'));
+      const row = el('div', 'ny-inline-actions');
+      const saveCard = btn('🖼️ 生成回忆卡', 'ny-primary'); saveCard.id = 'nyBookCard'; saveCard.addEventListener('click', throttled(() => generatePoster('memory'), 800));
+      const copyBtn = btn('📋 复制文案', 'ny-ghost'); copyBtn.id = 'nyBookCopy';
+      copyBtn.addEventListener('click', () => copyText('我的 2026 昕屿年度回忆册：' + r.count + ' 条本机回忆 · ' + r.activeDays + ' 个有说话的日子 · 好友 ' + r.friends + ' 位 · 年度关键词「' + (r.keywords.map((k) => k.word).slice(0, 5).join('、') || '慢慢生活') + '」。2027 继续慢慢说，也有人听。'));
+      row.append(saveCard, copyBtn); card.append(row);
+      const pv = el('div', 'ny-poster-preview'); pv.id = 'nyBookPreview';
+      const sb = btn('⬇ 保存回忆卡到相册', 'ny-ghost'); sb.id = 'nyBookSave'; sb.addEventListener('click', throttled(savePoster, 800));
+      card.append(pv, sb);
+    }
+    stage.append(card); book.append(stage);
+    const dots = el('div', 'ny-book-dots');
+    for (let i = 0; i < BOOK_PAGES; i++) {
+      const d = el('button', 'ny-book-dot' + (i === bookIdx ? ' is-on' : '')); d.type = 'button'; d.dataset.bookDot = String(i);
+      d.setAttribute('aria-label', '翻到第 ' + (i + 1) + ' 页'); d.setAttribute('aria-current', i === bookIdx ? 'true' : 'false'); dots.append(d);
+    }
+    book.append(dots);
+    const nav = el('div', 'ny-book-nav');
+    const prev = btn('‹ 上一页', 'ny-ghost'); prev.dataset.bookNav = 'prev'; prev.disabled = bookIdx === 0;
+    const cnt = el('span', 'ny-book-count', (bookIdx + 1) + ' / ' + BOOK_PAGES);
+    const next = btn(bookIdx === BOOK_PAGES - 1 ? '↻ 再翻一遍' : '下一页 ›', 'ny-primary'); next.dataset.bookNav = 'next';
+    prev.setAttribute('aria-label', '上一页'); next.setAttribute('aria-label', bookIdx === BOOK_PAGES - 1 ? '回到第一页' : '下一页');
+    nav.append(prev, cnt, next); book.append(nav);
+    book.addEventListener('click', onBookClick);
+    let sx = 0, sy = 0, st0 = 0;
+    book.addEventListener('touchstart', (e) => { const t = e.touches[0]; if (!t) return; sx = t.clientX; sy = t.clientY; st0 = now(); }, { passive: true });
+    book.addEventListener('touchend', (e) => {
+      const t = e.changedTouches[0]; if (!t || !st0) return;
+      const dx = t.clientX - sx, dy = t.clientY - sy, ok = now() - st0 < 800 && Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.3;
+      st0 = 0; if (!ok) return;
+      if (dx < 0 && bookIdx < BOOK_PAGES - 1) bookGo(1); else if (dx > 0 && bookIdx > 0) bookGo(-1);
+    }, { passive: true });
+    wrap.append(book, el('p', 'ny-privacy', '隐私说明：本册只读取这台手机已归档的消息、好友与房间信息，不联网、不写服务器；聊天原文不会写进回忆卡。'));
+  }
 
   function renderBadges() {
     page.replaceChildren(pageHead('LOCAL KEEPSAKES', '跨年纪念章墙', '只保存在当前账号的本机空间，不加积分、不写服务器。'));
@@ -1643,7 +1748,7 @@
     page.replaceChildren(pageHead('LOCAL POSTER STUDIO', '新年第一张海报', 'Canvas 在本机绘制，保存到相册；图片和聊天内容都不会上传。'));
     const wrap = section('选择海报内容');
     const types = el('div', 'ny-poster-types');
-    [['newyear', '2027 新年'], ['personal', '个人身份卡'], ['report', '年度报告'], ['invite', '房间邀请']].forEach(([id, label], i) => {
+    [['newyear', '2027 新年'], ['memory', '年度回忆册'], ['personal', '个人身份卡'], ['report', '年度报告'], ['invite', '房间邀请']].forEach(([id, label], i) => {
       const b = btn(label, 'ny-chip' + (i === 0 ? ' is-on' : '')); b.dataset.posterType = id;
       b.addEventListener('click', () => { $$('.ny-chip', types).forEach((x) => x.classList.remove('is-on')); b.classList.add('is-on'); }); types.append(b);
     });
@@ -1676,7 +1781,7 @@
     const generate = $('#nyGeneratePoster', root); if (generate) generate.disabled = true;
     try {
       const a = app(), me = a && a.state && a.state.me || {};
-      const report = type === 'report' ? await archiveReport() : null;
+      const report = (type === 'report' || type === 'memory') ? await archiveReport() : null;
       const includeMemories = !!($('#nyIncludeMemories', root) && $('#nyIncludeMemories', root).checked);
       const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
       const ctx = c.getContext('2d'); if (!ctx) throw new Error('当前手机无法创建海报画布');
@@ -1689,6 +1794,7 @@
       } else { c.width = 1; c.height = 1; }
       revokePoster(); posterBlob = blob; posterUrl = URL.createObjectURL(blob);
       const preview = $('#nyPosterPreview', root); if (preview) { const img = el('img'); img.alt = '本地生成的新年海报预览'; img.src = posterUrl; preview.replaceChildren(img, el('span', '', Math.round(blob.size / 1024) + ' KB · 本机生成')); }
+      const bookPrev = $('#nyBookPreview', root); if (bookPrev && type === 'memory') { const bimg = el('img'); bimg.alt = '本地生成的年度回忆卡预览'; bimg.src = posterUrl; bookPrev.replaceChildren(bimg, el('span', '', Math.round(blob.size / 1024) + ' KB · 本机生成')); }
       markShard('poster'); unlock('poster'); notice('海报已生成，保存前可以检查预览');
     } catch (e) { console.warn('poster', e); notice(e.message || '海报生成失败，请稍后再试'); }
     finally { if (generate) generate.disabled = false; }
@@ -1702,7 +1808,7 @@
     ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(255,255,255,.13)'; roundedRect(ctx, 70, 100, 940, 1670, 64); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.38)'; ctx.lineWidth = 3; ctx.stroke();
     ctx.textAlign = 'center'; ctx.fillStyle = '#EAF8FF'; ctx.font = '500 30px "PingFang SC", "Microsoft YaHei", sans-serif'; ctx.fillText('XIN ISLE · OFFICIAL 1.0', 540, 190);
     ctx.font = '700 88px "PingFang SC", "Microsoft YaHei", sans-serif';
-    const title = o.type === 'personal' ? '我的海岛身份卡' : o.type === 'report' ? '我的昕屿年度报告' : o.type === 'invite' ? '来这座岛一起倒数' : o.hidden ? '五光齐聚 · 隐藏纪念' : '2027 · 新年快乐';
+    const title = o.type === 'personal' ? '我的海岛身份卡' : o.type === 'report' ? '我的昕屿年度报告' : o.type === 'memory' ? '我的年度回忆册' : o.type === 'invite' ? '来这座岛一起倒数' : o.hidden ? '五光齐聚 · 隐藏纪念' : '2027 · 新年快乐';
     wrapCanvasText(ctx, title, 540, 330, 820, 100, 2);
     ctx.font = '400 38px "PingFang SC", "Microsoft YaHei", sans-serif'; ctx.fillStyle = '#D7F4FF';
     wrapCanvasText(ctx, o.sign.text, 540, 530, 780, 62, 3);
@@ -1719,6 +1825,15 @@
         ctx.font = '400 28px "PingFang SC", sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.84)';
         r.memories.slice(0, 4).forEach((m, i) => wrapCanvasText(ctx, '「' + m.text + '」', 540, 1040 + i * 120, 780, 42, 2));
       } else { ctx.font = '400 28px sans-serif'; ctx.fillText('隐私模式：未把聊天原文写入海报', 540, 1110); }
+    } else if (o.type === 'memory') {
+      const m = o.report || {};
+      ctx.fillStyle = '#FFD98A'; ctx.font = '700 104px "PingFang SC", "Microsoft YaHei", sans-serif'; ctx.fillText(String(m.count || 0), 540, 800);
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '400 34px "PingFang SC", "Microsoft YaHei", sans-serif'; ctx.fillText('条本机回忆 · ' + (m.activeDays || 0) + ' 个有说话的日子', 540, 860);
+      ctx.font = '600 40px "PingFang SC", "Microsoft YaHei", sans-serif';
+      wrapCanvasText(ctx, '好友 ' + (m.friends || 0) + ' 位 · 最常去：' + (((m.topRooms || [])[0] || {}).name || '还没出门'), 540, 960, 800, 56, 2);
+      ctx.fillStyle = '#D7F4FF'; ctx.font = '400 36px "PingFang SC", "Microsoft YaHei", sans-serif';
+      wrapCanvasText(ctx, '年度关键词：' + ((m.keywords || []).map((k) => k.word).slice(0, 6).join(' · ') || '慢慢生活'), 540, 1080, 800, 60, 3);
+      ctx.fillStyle = 'rgba(255,255,255,.84)'; ctx.font = '400 28px sans-serif'; ctx.fillText('2026 → 2027 · 继续慢慢说，也有人听', 540, 1290);
     } else if (o.type === 'invite') {
       ctx.fillStyle = '#FFFFFF'; ctx.font = '700 68px "PingFang SC", sans-serif'; ctx.fillText(o.invite.name, 540, 750);
       ctx.fillStyle = '#FFD98A'; ctx.font = '700 58px monospace'; ctx.fillText(o.invite.code, 540, 875);
@@ -2129,7 +2244,7 @@
     skin: () => { data.commemorativeBubble = !data.commemorativeBubble; save(); applyActivityVisibility(); renderHome(); },
     reset: (b) => {
       if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = '再点一次，确认清空本机活动'; resetTimer = setTimeout(() => { b.dataset.confirm = ''; b.textContent = '重置本机活动'; }, 3000); return; }
-      const fresh = freshData(); data = fresh; save(); revokePoster(); partySession = null; notice('当前账号的本机活动进度已重置'); renderHome();
+      const fresh = freshData(); data = fresh; save(); revokePoster(); partySession = null; reportCache = null; bookData = null; bookIdx = 0; notice('当前账号的本机活动进度已重置'); renderHome();
     },
     'hidden-poster': () => { setPage('poster'); generatePoster('hidden'); },
     'invite-poster': () => { setPage('poster'); generatePoster('invite'); },
@@ -2173,7 +2288,7 @@
     stopLoops();
     closeZero();
     if (root) { root.hidden = true; root.dataset.page = ''; }
-    ready = false; data = null; dataKey = ''; reportCache = null; partySession = null;
+    ready = false; data = null; dataKey = ''; reportCache = null; bookData = null; bookIdx = 0; partySession = null;
     de.removeAttribute('data-ny-active'); de.removeAttribute('data-ny-bubble'); de.removeAttribute('data-ny-countdown-open');
     if (headButton) headButton.hidden = true; if (sideButton) sideButton.hidden = true;
     revokePoster();
@@ -2192,6 +2307,7 @@
       reduced: reducedMotion(), static: zero.classList.contains('is-static'),
       autoShown: !!(data && data.zeroAutoShown), midnightSeen: !!(data && data.midnightSeen),
     } : { exists: false, open: false }),
+    bookInfo: () => (bookData ? { show: !!(root && root.dataset.page === 'report'), page: bookIdx, total: BOOK_PAGES, count: bookData.count, mine: bookData.mine, activeDays: bookData.activeDays, friends: bookData.friends, ais: bookData.ais, topRooms: bookData.topRooms.map((x) => x.name + ':' + x.n), topPeople: bookData.topPeople.map((x) => x.name + ':' + x.n), keywords: bookData.keywords.map((k) => k.word), badges: bookData.badges, wallN: bookData.wallN, shardsN: bookData.shardsN, partyDone: bookData.partyDone, midnightSeen: bookData.midnightSeen, card: !!(posterBlob && posterUrl), cardImg: !!(root && $('#nyBookPreview img', root)) } : null),
     wallInfo: () => (wallSession ? { running: !!wallRaf, lanterns: wallSession.lanterns.length, parts: wallSession.parts.length, wishes: data ? data.wall.length : 0, reduced: wallSession.reduced, ys: wallSession.lanterns.map((l) => Math.round(l.y)) } : null),
     partyInfo: () => (partySession ? { stage: partySession.stage, turn: partySession.turn, total: partySession.total, completed: partySession.completed, type: partySession.card ? partySession.card.type : '', players: partySession.players.map((p) => ({ name: p.name, score: p.score })), ranked: partySession.ranked ? partySession.ranked.map((r) => r.name + ':' + r.score) : null, saved: !!(data && data.party) } : null),
     fireworkInfo: () => (fwSession ? { running: !!fwRaf, rockets: fwSession.rockets.length, particles: fwSession.parts.length, pattern: fwSession.pattern, palette: (FW_PALETTES[fwSession.palette] || FW_PALETTES[0]).id, show: fwSession.showUntil > 0, bursts: fwSession.bursts, sound: fwSession.sound, badges: data ? data.badges.length : 0 } : null),

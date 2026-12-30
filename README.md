@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.9.2 · 正式版 1.0 · 双版本包 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
+# 昕屿 XIN ISLE · 聊天室（v3.9.4 · 正式版 1.0 · 双版本包 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,31 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.9.4（NY-5 2026 年度回忆册：7 页卡片左右翻页 + 本机统计 + 一键生成年度回忆卡）
+
+- **7 页回忆册**：跨年首页「📖 2026 年度回忆册」入口（原「年度报告」升级）→ `renderReport()` 先 `archiveReport()` 本机统计（只读 IndexedDB 归档最近 500 条 + `state.rooms/friends/ais` + 跨年本机数据），再 `renderBook()` 渲染卡片：
+  1. 封面：金色渐变大字 `2026` + 昵称 +「N 条本机样本」+ 左右滑动提示
+  2. 说了多少话：`r.mine` 大字（本机归档里按当前昵称对上的条数）+ 本机消息 / 有说话的日子 / 去过的房间 + 最早/最近日期
+  3. 最常去哪：本机归档 roomId 计数 Top3（映射 `state.rooms` 房间名，未知房间显示「岛上的房间」），柱状条按占比
+  4. 认识的人：好友数 + AI 朋友数（`state.friends` / `state.ais`）+ 常聊的人 Top3
+  5. 年度关键词：`archiveReport().keywords` 取前 8（前 3 高亮）+ 一条本机回忆原文引用
+  6. 跨年纪念：纪念章 x/15、许愿墙愿望、海光碎片 x/5、零点见证 / 跨年一起玩 状态格
+  7. 写在最后：动态总结文案 +「🖼️ 生成回忆卡」+「📋 复制文案」+「⬇ 保存回忆卡到相册」+「↻ 再翻一遍」
+- **翻页交互**：`bookGo(step, abs)` 处理「上一页 / 下一页 / 再翻一遍 / 圆点绝对跳页」；`book` 上 `touchstart/touchend` 左右滑动 ≥42px 且横向为主时翻页；圆点 7 个（26×26 热区）；按钮 ≥44px；不自动聚焦、不弹键盘；`prefers-reduced-motion` 关掉入场动画。
+- **年度回忆卡**：`generatePoster('memory')` 复用现有海报管线（Canvas 1080×1920 → JPEG 0.86 / >450KB 自动 810×1440 0.76），`drawPoster` 新增 `memory` 分支（金色大数字 + 活跃日 + 好友数/最常去房间 + 年度关键词 + 「2026 → 2027 · 继续慢慢说，也有人听」）；预览只在 `#nyBookPreview` 显示（200px 宽），保存仍走 `savePoster()` → 系统相册 / 本机下载。
+- **零接口**：整本回忆册只读 IndexedDB 与 `state`，不联网不写服务器；`xyNewYear.bookInfo()` 仅供本地自动化验收；重置本机活动 / 退出登录会清掉 `reportCache` 与 `bookData`。
+- 测试：`probe-v394-book` 34/34（390×844 主流程 7 页 + 手指滑动 + 圆点 + 回忆卡生成/下载/复制 + 全程零 API 请求 + 重置同步；360×640 7 页逐页无溢出；空数据新用户 + reduced-motion）、`e2e-newyear` 22/22、`probe-v390-ny` 13/13、`probe-v391-wall` 15/15、`probe-v392-party` 29/29、`probe-v393-zero` 35/35、`probe-v387-fw` 15/15、`e2e-local-archive` 19/19、`e2e-login-restore` 5/5、`audit` 105/105、`audit --release` 115/115、perf `after-v394-r3` fps 60.1 / jank 0% / bootMs 323 / tabMeMs 58 / sendMs 58。
+
+## v3.9.3（NY-4 零点跨年时刻：23:55 全屏倒数 → 00:00 零点烟花齐放 + 新年祝福弹幕）
+
+- **全屏倒数**：`public/newyear.js` 新增「零点跨年时刻」模块（纯本机、无网络请求、DOM API 创建无 innerHTML）。12-31 23:55 起打开软件自动进入全屏倒数 `#nyZero`：`.ny-zero-ring` 进度光环（`--p` 随剩余毫秒走满）+ `.ny-zero-num` 大号金色数字（>10 秒 mm:ss，≤10 秒单字大数字 `is-big`，≤3 秒 `is-hot` 金色光 + 轻震）；文案随阶段变化（距 2027 还有 → 最后一分钟 → 一起倒数 → 准备跨年）。
+- **零点烟花**：跨过 00:00 自动切到 `is-newyear`：金色渐变大字「2027」+「2027 · 新年快乐」+ 副标题，本机 Canvas 烟花引擎（`zeroRocket / zeroBurst / zeroLoop`，约 16 秒，粒子上限 440，dpr ≤1.25）；`zeroBlessStart()` 让 20 条本地祝福（+ 你在许愿墙写过的愿望）像弹幕一样沿上下两条轨道从右往左飘过。
+- **纪念章与重看**：第一次看到零点烟花点亮第 15 枚之一 `midnight 倒数见证人`（`data.midnightSeen`）；跨年首页倒数页卡片改为「⛶ 全屏倒数」（零点后变「🎆 全屏补看零点烟花」），活动页操作区：🖼️ 新年海报 / 🎆 再放一次 / 💬 去聊天。
+- **不困住用户**：左上角「去聊天」随时收起（聊天页里继续倒数到 0 点，`tickZero` 200ms 轮询）；每次打开只自动弹一次（`data.zeroAutoShown`），00:00–00:15 之间才打开也会自动补看（`ZERO_AUTO_UNTIL`）；Esc / 安卓返回键先关零点层。
+- **降级与性能**：`prefers-reduced-motion` 时显示静态 2027 + 按钮，不跑 rAF、不飘祝福；切后台 `zeroPause()`、回来恢复；点屏幕任意处 `zeroPopAt` 补两朵小烟花；零新接口、零服务器定时任务，保留液态玻璃。
+- **测试**：新探针 `.testdata/probe-v393-zero.cjs` 35/35（23:54 不提前 → 23:55 自动倒数 → 23:59:50 单字大数字 → 00:00:02 切 2027 + 烟花 running + 祝福 + 纪念章 + 3 按钮 → 点屏小烟花 → 再放一次 → 海报 → 00:05 补看且 reload 不再弹 → 360×640 → reduced-motion）；`e2e-newyear` 22 项（含跨零点自动零点层、断网完成零点烟花）；`audit-v36.cjs` 103 条、`--release` 112/112；`perf after-v393` fps 59.3 / jank 1.1% / bootMs 324 / 0 报错。
+- **发版**：versionCode 55；full `https://aka.doubaocdn.com/s/ubHcTac9Ql`（sha256 `3c1817b6…`，sha 文件 `HMK16rLeSG`）、lite `https://aka.doubaocdn.com/s/AiSFGoxgDy`（sha256 `feb7e348…`，sha 文件 `OPxVJqVnDV`）。
 
 ## v3.9.2（NY-3 跨年新玩法「跨年一起玩」：2–6 人一部手机轮流抽卡派对）
 
