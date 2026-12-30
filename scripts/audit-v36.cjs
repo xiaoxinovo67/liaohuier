@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 昕屿 3.6.2 / 正式版 1.0 发布前静态审计（零第三方依赖） */
+/* 昕屿 3.6.3 / 正式版 1.0 发布前静态审计（零第三方依赖） */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -31,14 +31,14 @@ const update = JSON.parse(read('public/update.json'));
 const pkg = JSON.parse(read('package.json'));
 const releaseMode = process.argv.includes('--release');
 
-check('技术版本递增', app.includes("APP_VERSION = '3.6.2'") && pkg.version === '3.6.2' && update.version === '3.6.2');
-check('服务端版本号同步', read('server.js').includes("const VERSION = '3.6.2'"));
-check('安卓 versionCode/versionName', /versionCode\s+35/.test(gradle) && /versionName\s+"3\.6\.2"/.test(gradle));
-check('WebView UA 同步', main.includes('XinyuApp/3.6.2'));
-check('旧版能识别升级', compareVer('3.6.2', '3.6.1') > 0 && compareVer('3.6.1', '3.6.2') < 0);
+check('技术版本递增', app.includes("APP_VERSION = '3.6.3'") && pkg.version === '3.6.3' && update.version === '3.6.3');
+check('服务端版本号同步', read('server.js').includes("const VERSION = '3.6.3'"));
+check('安卓 versionCode/versionName', /versionCode\s+36/.test(gradle) && /versionName\s+"3\.6\.3"/.test(gradle));
+check('WebView UA 同步', main.includes('XinyuApp/3.6.3'));
+check('旧版能识别升级', compareVer('3.6.3', '3.6.2') > 0 && compareVer('3.6.2', '3.6.3') < 0);
 check('不会错误改成 1.0.0 技术版本', compareVer('1.0.0', '3.5.0') < 0);
 check('正式版 1.0 对外标识', html.includes('正式版 1.0 纪念版') && update.officialName.includes('正式版 1.0'));
-check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.6.2') && html.includes('newyear.js?v=3.6.2'));
+check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.6.3') && html.includes('newyear.js?v=3.6.3'));
 check('活动资源进入 APK', sync.includes('v36-newyear.css') && sync.includes('newyear.js'));
 check('活动远程开关复用 update.json', update.newYearEnabled === true && app.includes("xy:update-info") && ny.includes('newYearEnabled'));
 check('登录成功才初始化活动', app.includes("xy:app-ready") && ny.includes("xy:app-ready"));
@@ -135,14 +135,30 @@ check('更新卡片版本号动态跟随 APP_VERSION', app.includes('update-card
 check('更新地址使用 HTTPS', /^https:\/\//.test(update.apkUrl));
 // v3.6.2 液态玻璃接管时跳过隐藏旧导航的无用动画（不触发强制回流）
 check('液态玻璃接管时跳过隐藏旧导航动画', app.includes('function dockGlassActive()') && app.includes('if (dockGlassActive()) {') && app.includes('syncDockForView(false)'));
+// v3.6.x 「我的」页本地统计缓存：同一账号无写入时不重复逐条扫 IndexedDB，所有写入点会失效缓存
+check('本机统计有缓存且写入点会失效', app.includes('archiveStatsCache') && app.includes('function invalidateArchiveStats()') && (app.match(/invalidateArchiveStats\(\)/g) || []).length >= 6);
+// v3.6.x 翻历史消息增量插入顶部（只建新批次节点，不重建已有 DOM；顺序不对自动回退全量重绘）
+check('翻历史消息增量插入顶部', app.includes('function prependOlderMessages(batch)') && app.includes('if (!prependOlderMessages(batch)) renderMessages({ keepScroll: true });') && app.includes('msgList.insertBefore(frag, msgList.firstChild);'));
+// v3.6.x 图片解码提示：回忆墙图片/大图查看器/头像 img 带 decoding=async（不堵主线程）
+check('图片带异步解码提示', read('public/v34.js').includes('alt="回忆图片" loading="lazy" decoding="async"') && app.includes("node.className = 'viewer-img'; node.decoding = 'async';") && read('public/games-online.js').includes('alt="" decoding="async"') && read('public/voice-hall.js').includes('alt="" decoding="async"'));
+// v3.6.x 滚动监听 passive：消息列表 scroll 回调不阻塞滚动线程
+check('消息列表滚动监听 passive', /messagesEl\.addEventListener\('scroll',[\s\S]{0,700}?\{ passive: true \}\)/.test(app));
+// v3.6.x 切视图/切房间不重建频道列表：签名只含内容，仅切高亮 class；手机频道条签名不含 last.ts
+check('切视图不重建频道列表', app.includes('function syncRoomActiveState()') && app.includes('if (signature === roomRenderSignature) { syncRoomActiveState(); return; }') && app.includes('function mobileRoomSignature()'));
+// v3.6.x 空闲定时器不重复写 DOM：输入中提示/游戏倒计时/听歌房进度内容没变就不碰页面
+check('空闲定时器不重复写 DOM', app.includes("if (!line.hidden || line.textContent) { line.hidden = true; line.textContent = ''; }") && read('public/games-online.js').includes("if (el.textContent !== txt) el.textContent = txt;") && read('public/listen-room.js').includes('if (active && !document.hidden) {'));
+// v3.6.x 手机端消息操作栏按需创建：气泡平时不建 7 个按钮 + 表情回应，点开才建
+check('手机端消息操作栏按需创建', app.includes("body.dataset.lazyActs = '1'") && app.includes('function ensureMsgActions(row, m)') && app.includes('if (willOpen) ensureMsgActions(row, state.messages.find((x) => x.id === row.dataset.id));'));
+// v3.6.x 键盘只改高度不重画液态玻璃导航：截下 dock 的 resize 回调，宽度/像素比没变就跳过（转屏/开关照常重画）
+check('键盘弹起不重画液态玻璃导航', app.includes('function pulseDockResize()') && app.includes("if (type === 'resize' && typeof fn === 'function')") && app.includes('dockResizeGate.w === w && dockResizeGate.dpr === dpr'));
 if (releaseMode) {
-  check('正式包不再指向旧 3.5.0 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO');
-  const apk = path.join(ROOT, 'dist/xinyu-v3.6.2-official-1.0.apk');
+  check('正式包不再指向旧 3.5.0 / 3.6.2 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO' && update.apkUrl !== 'https://aka.doubaocdn.com/s/cVHktldxBU');
+  const apk = path.join(ROOT, 'dist/xinyu-v3.6.3-official-1.0.apk');
   check('正式 APK 已生成', fs.existsSync(apk) && fs.statSync(apk).size > 1000000, fs.existsSync(apk) ? fs.statSync(apk).size + ' bytes' : 'missing');
   if (fs.existsSync(apk)) {
     const sha = crypto.createHash('sha256').update(fs.readFileSync(apk)).digest('hex');
-    const manifest = path.join(ROOT, 'dist/xinyu-v3.6.2-official-1.0.sha256');
-    check('APK SHA256 校验文件', fs.existsSync(manifest) && read('dist/xinyu-v3.6.2-official-1.0.sha256').includes(sha), sha);
+    const manifest = path.join(ROOT, 'dist/xinyu-v3.6.3-official-1.0.sha256');
+    check('APK SHA256 校验文件', fs.existsSync(manifest) && read('dist/xinyu-v3.6.3-official-1.0.sha256').includes(sha), sha);
   }
 }
 const failed = results.filter((x) => !x.ok);

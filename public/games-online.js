@@ -755,7 +755,7 @@
     let h = 0; const s = String(uid || name || '岛民'); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
     const ch = String(name || '岛').trim().slice(0, 1) || '岛';
     const avatar = me && me.avatarMap && uid && me.avatarMap[uid];
-    return `<span class="og-invite-av" style="background:${palette[h % palette.length]}">${avatar ? `<img src="${esc(avatar)}" alt="">` : esc(ch)}</span>`;
+    return `<span class="og-invite-av" style="background:${palette[h % palette.length]}">${avatar ? `<img src="${esc(avatar)}" alt="" decoding="async">` : esc(ch)}</span>`;
   }
 
   /* ---------------- 大厅 ---------------- */
@@ -1259,9 +1259,11 @@
     if (!room) return;
     const el = document.getElementById('ogTimer');
     if (!el) return;
-    if (!room.deadline) { el.textContent = ''; return; }
+    if (!room.deadline) { if (el.textContent) el.textContent = ''; return; }
     const left = Math.max(0, Math.ceil((room.deadline - Date.now()) / 1000));
-    el.textContent = room.game === 'draw' && room.phase === 'roundEnd' ? '下一轮 ' + left + 's' : left + 's';
+    const txt = room.game === 'draw' && room.phase === 'roundEnd' ? '下一轮 ' + left + 's' : left + 's';
+    // v3.6.3 P8：秒数没变就不写 DOM（原来每 500ms 写一次，同一秒会重复写两遍同样的字）
+    if (el.textContent !== txt) el.textContent = txt;
   }
 
   function afterRender() {

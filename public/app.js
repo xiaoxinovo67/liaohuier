@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.6.2';
+  const APP_VERSION = '3.6.3';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -210,6 +210,25 @@
   let liquidDockLoaded = false;
   let appShownOnce = false;
   let liquidDockTimer = 0;
+  // 性能优化 v3.6.3（P10）：安卓键盘弹出/收起只是视口「高度」变了（adjustResize），液态玻璃导航栏的宽度和尺寸都没变。
+  // 但 liquid-dock.js 内部给 window resize 挂了「整块 WebGL 玻璃重画」的回调 —— 每弹一次键盘它就白重画一遍。
+  // 做法：加载它时把它注册的 resize 回调截下来（不直接挂到 window 上），之后只有「窗口宽度或像素比真的变了」（转屏/分屏/缩放）才转给它；
+  // 需要它重画时（首次加载完成、开关液态玻璃）调 pulseDockResize() 强制转一次。玻璃外观和效果完全不变。
+  let dockResizeHandlers = null; // 从 liquid-dock.js 截下来的 resize 回调
+  let dockResizeGate = null;     // 上次转给 dock 时的 { w, dpr }
+  let dockForceResize = false;
+  function pulseDockResize() {
+    dockForceResize = true;
+    window.dispatchEvent(new Event('resize'));
+  }
+  window.addEventListener('resize', (ev) => {
+    const force = dockForceResize; dockForceResize = false;
+    if (!dockResizeHandlers) return;
+    const w = window.innerWidth, dpr = window.devicePixelRatio || 1;
+    if (!force && dockResizeGate && dockResizeGate.w === w && dockResizeGate.dpr === dpr) return; // 只是键盘弹出/收起（只改高度）→ 不重画
+    dockResizeGate = { w, dpr };
+    for (const fn of dockResizeHandlers) { try { fn.call(window, ev); } catch {} }
+  }, { passive: true });
   // 性能优化 v3.6.1：485KB 的液态玻璃导航不再和启动抢主线程。
   // 以前 app.js 一执行就下载解析它，手机上刚进软件/刚切回来会卡一大下；现在等主界面画出第一帧、
   // 并且页面在前台时再排队加载 —— 外观完全不变，只是晚零点几秒出现。
@@ -240,22 +259,31 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.6.2';
+      l.href = 'liquid-dock.css?v=3.6.3';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.6.2';
+    s.src = 'liquid-dock.js?v=3.6.3';
     s.async = true;
     s.dataset.liquidDock = '1';
+    // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
+    const origAdd = window.addEventListener;
+    const restoreAdd = () => { if (window.addEventListener !== origAdd) delete window.addEventListener; };
+    window.addEventListener = function (type, fn, opts) {
+      if (type === 'resize' && typeof fn === 'function') { (dockResizeHandlers || (dockResizeHandlers = [])).push(fn); return; }
+      return origAdd.call(this, type, fn, opts);
+    };
     s.addEventListener('load', () => {
+      restoreAdd();
       liquidDockLoaded = true;
       liquidDockLoading = false;
       const on = glassNavEnabled();
       document.documentElement.classList.toggle('liquid-dock-ready', on);
-      if (on) window.dispatchEvent(new Event('resize'));
+      if (on) pulseDockResize();
     });
     s.addEventListener('error', () => {
+      restoreAdd();
       liquidDockLoading = false;
       store.set(GLASS_KEY, '0');
       document.documentElement.classList.add('nav-classic');
@@ -276,7 +304,7 @@
       if (appShownOnce) queueLiquidDockLoad(60);
       if (liquidDockLoaded) {
         document.documentElement.classList.add('liquid-dock-ready');
-        window.dispatchEvent(new Event('resize'));
+        pulseDockResize();
       }
     } else {
       document.documentElement.classList.remove('liquid-dock-ready');
@@ -1444,22 +1472,55 @@
   /* ================= 房间与视图 ================= */
   const roomList = $('#roomList');
   let roomRenderSignature = '', mobileRoomRenderSignature = '', lastMobileActiveRoom = '';
+  function activeRoomId() {
+    return state.view === 'chat' ? state.currentRoomId : '';
+  }
   function roomListSignature() {
+    // 桌面侧栏：房间名、未读、最后消息时间
     return JSON.stringify([
-      state.view, state.currentRoomId, state.unread,
+      state.unread,
       state.rooms.map((r) => [r.id, r.name, r.last && r.last.ts || 0]),
     ]);
   }
+  function mobileRoomSignature() {
+    // 手机端频道条只显示 名称 + 未读数，不含最后消息时间 → 来新消息时不重建
+    return JSON.stringify([
+      state.unread,
+      state.rooms.map((r) => [r.id, r.name]),
+    ]);
+  }
+  function syncRoomActiveState() {
+    // 只切高亮 class，不重建 DOM（切视图 / 切房间时用）
+    const activeRoom = activeRoomId();
+    $$('#roomList .room-btn').forEach((b) => {
+      b.classList.toggle('is-active', !!activeRoom && b.dataset.roomId === activeRoom);
+    });
+    const box = $('#mobileRooms');
+    if (box) {
+      box.querySelectorAll('.mroom-chip[data-room-id]').forEach((b) => {
+        b.classList.toggle('is-active', !!activeRoom && b.dataset.roomId === activeRoom);
+      });
+      const shouldCenterActive = !!activeRoom && activeRoom !== lastMobileActiveRoom;
+      lastMobileActiveRoom = activeRoom;
+      const active = box.querySelector('.is-active');
+      if (shouldCenterActive && active && box.scrollWidth > box.clientWidth) {
+        try { box.scrollTo({ left: Math.max(0, active.offsetLeft - 20), behavior: 'smooth' }); } catch {}
+      }
+    } else {
+      lastMobileActiveRoom = activeRoom;
+    }
+  }
   function renderRooms() {
-    // 房间、未读和当前页都没变化时不重建 DOM，避免切视图/后台恢复时整列重绘
+    // 房间、未读、最后消息都没变化时不重建 DOM，只同步高亮
     const signature = roomListSignature();
-    if (signature === roomRenderSignature) return;
+    if (signature === roomRenderSignature) { syncRoomActiveState(); return; }
     roomRenderSignature = signature;
+    const activeRoom = activeRoomId();
     const frag = document.createDocumentFragment();
     state.rooms.forEach((r) => {
       const b = el('button', 'room-btn');
       b.type = 'button'; b.dataset.roomId = r.id;
-      b.classList.toggle('is-active', state.view === 'chat' && state.currentRoomId === r.id);
+      b.classList.toggle('is-active', !!activeRoom && activeRoom === r.id);
       b.appendChild(icon('i-hash'));
       b.appendChild(el('span', '', r.name));
       const unread = state.unread[r.id] || 0;
@@ -1475,20 +1536,18 @@
     });
     roomList.replaceChildren(frag);
     $('#roomCount').textContent = String(state.rooms.length);
-    renderMobileRooms(signature);
+    renderMobileRooms();
+    syncRoomActiveState();
   }
-  function renderMobileRooms(signature) {
+  function renderMobileRooms() {
     const box = $('#mobileRooms');
     if (!box) return;
-    const sig = signature || roomListSignature();
+    const sig = mobileRoomSignature();
     if (sig === mobileRoomRenderSignature) return;
     mobileRoomRenderSignature = sig;
-    const activeRoom = state.view === 'chat' ? state.currentRoomId : '';
-    const shouldCenterActive = !!activeRoom && activeRoom !== lastMobileActiveRoom;
-    lastMobileActiveRoom = activeRoom;
     const frag = document.createDocumentFragment();
     state.rooms.forEach((r) => {
-      const b = el('button', 'mroom-chip' + (state.view === 'chat' && state.currentRoomId === r.id ? ' is-active' : ''));
+      const b = el('button', 'mroom-chip');
       b.type = 'button'; b.dataset.roomId = r.id;
       b.appendChild(icon('i-hash'));
       const unread = state.unread[r.id] || 0;
@@ -1500,10 +1559,6 @@
     add.appendChild(icon('i-plus')); add.appendChild(el('span', '', '频道'));
     frag.appendChild(add);
     box.replaceChildren(frag);
-    const active = box.querySelector('.is-active');
-    if (shouldCenterActive && active && box.scrollWidth > box.clientWidth) {
-      try { box.scrollTo({ left: Math.max(0, active.offsetLeft - 20), behavior: 'smooth' }); } catch {}
-    }
   }
   roomList.addEventListener('click', (e) => {
     const b = e.target.closest('[data-room-id]');
@@ -1875,54 +1930,84 @@
     }
     body.appendChild(bubble);
     if (!m.recalled) {
-      const acts = el('div', 'msg-acts');
-      const rb = el('button', 'msg-act', '回复'); rb.type = 'button'; rb.dataset.act = 'reply';
-      acts.appendChild(rb);
-      if (!m._pending && !m._failed) {
-        const rmb = el('button', 'msg-act', '提醒'); rmb.type = 'button'; rmb.dataset.act = 'remind';
-        acts.appendChild(rmb);
+      // v3.6.3 P9：手机端（≤860px）消息平时只显示气泡，操作按钮/表情回应点开时再建（见 ensureMsgActions）
+      // 每条消息省约 10 个 DOM 节点，240 条 ≈ 2400 个节点；桌面端 hover 菜单保持原样
+      if (msgActionsLazy()) {
+        body.dataset.lazyActs = '1';
+      } else {
+        body.appendChild(buildMsgActs(m, self));
+        if (!m._pending && !m._failed) body.appendChild(buildReactionsEl(m));
       }
-      if (!m._pending) {
-        const favOn = state.favoriteIds.has(m.id);
-        const fb = el('button', 'msg-act' + (favOn ? ' is-on' : ''), favOn ? '已收藏' : '收藏');
-        fb.type = 'button'; fb.dataset.act = 'favorite'; fb.setAttribute('aria-pressed', favOn ? 'true' : 'false');
-        acts.appendChild(fb);
-      }
-      if (!self && !m._pending) {
-        const wb = el('button', 'msg-act', '纸条'); wb.type = 'button'; wb.dataset.act = 'whisper';
-        acts.appendChild(wb);
-      }
-      if (!m._pending && !m._failed && m.kind !== 'video' && m.kind !== 'audio') {
-        const mb = el('button', 'msg-act', '回忆'); mb.type = 'button'; mb.dataset.act = 'memory';
-        acts.appendChild(mb);
-      }
-      if (self && !m._pending && (Date.now() - Number(m.ts || 0)) <= 120000) {
-        const rcb = el('button', 'msg-act', '撤回'); rcb.type = 'button'; rcb.dataset.act = 'recall';
-        acts.appendChild(rcb);
-      }
-      const roomNow = state.rooms.find((r) => r.id === m.roomId);
-      const roomPower = !!(state.me && roomNow && (state.me.role === 'admin' || roomNow.createdBy === state.me.id || (Array.isArray(roomNow.admins) && roomNow.admins.some((x) => x && (x.id === state.me.id || x === state.me.id)))));
-      if ((self || roomPower) && !m._pending && !m._failed) {
-        const db = el('button', 'msg-act', '删除'); db.type = 'button'; db.dataset.act = 'delete';
-        acts.appendChild(db);
-      }
-      if (!m._pending && !m._failed && state.me && (state.me.role === 'admin' || (roomNow && roomNow.createdBy === state.me.id))) {
-        const pinned = !!(roomNow && roomNow.pinned && roomNow.pinned.id === m.id);
-        const pb = el('button', 'msg-act' + (pinned ? ' is-on' : ''), pinned ? '取消置顶' : '置顶'); pb.type = 'button'; pb.dataset.act = 'pin';
-        acts.appendChild(pb);
-      }
-      body.appendChild(acts);
       if (m._failed) {
         const fail = el('div', 'msg-failed');
         fail.appendChild(el('span', '', '发送失败，可能是网络不稳定'));
         const rbtn = el('button', 'msg-retry', '重试'); rbtn.type = 'button'; rbtn.dataset.act = 'retry';
         fail.appendChild(rbtn); body.appendChild(fail);
       }
-      if (!m._pending && !m._failed) body.appendChild(buildReactionsEl(m));
     }
     row.appendChild(body);
     return row;
   }
+  // v3.6.3 P9：断点与 v34.css / 气泡点开判断（matchMedia max-width:860px）一致
+  function msgActionsLazy() {
+    return !!(window.matchMedia && window.matchMedia('(max-width: 860px)').matches);
+  }
+  function buildMsgActs(m, self) {
+    const acts = el('div', 'msg-acts');
+    const rb = el('button', 'msg-act', '回复'); rb.type = 'button'; rb.dataset.act = 'reply';
+    acts.appendChild(rb);
+    if (!m._pending && !m._failed) {
+      const rmb = el('button', 'msg-act', '提醒'); rmb.type = 'button'; rmb.dataset.act = 'remind';
+      acts.appendChild(rmb);
+    }
+    if (!m._pending) {
+      const favOn = state.favoriteIds.has(m.id);
+      const fb = el('button', 'msg-act' + (favOn ? ' is-on' : ''), favOn ? '已收藏' : '收藏');
+      fb.type = 'button'; fb.dataset.act = 'favorite'; fb.setAttribute('aria-pressed', favOn ? 'true' : 'false');
+      acts.appendChild(fb);
+    }
+    if (!self && !m._pending) {
+      const wb = el('button', 'msg-act', '纸条'); wb.type = 'button'; wb.dataset.act = 'whisper';
+      acts.appendChild(wb);
+    }
+    if (!m._pending && !m._failed && m.kind !== 'video' && m.kind !== 'audio') {
+      const mb = el('button', 'msg-act', '回忆'); mb.type = 'button'; mb.dataset.act = 'memory';
+      acts.appendChild(mb);
+    }
+    if (self && !m._pending && (Date.now() - Number(m.ts || 0)) <= 120000) {
+      const rcb = el('button', 'msg-act', '撤回'); rcb.type = 'button'; rcb.dataset.act = 'recall';
+      acts.appendChild(rcb);
+    }
+    const roomNow = state.rooms.find((r) => r.id === m.roomId);
+    const roomPower = !!(state.me && roomNow && (state.me.role === 'admin' || roomNow.createdBy === state.me.id || (Array.isArray(roomNow.admins) && roomNow.admins.some((x) => x && (x.id === state.me.id || x === state.me.id)))));
+    if ((self || roomPower) && !m._pending && !m._failed) {
+      const db = el('button', 'msg-act', '删除'); db.type = 'button'; db.dataset.act = 'delete';
+      acts.appendChild(db);
+    }
+    if (!m._pending && !m._failed && state.me && (state.me.role === 'admin' || (roomNow && roomNow.createdBy === state.me.id))) {
+      const pinned = !!(roomNow && roomNow.pinned && roomNow.pinned.id === m.id);
+      const pb = el('button', 'msg-act' + (pinned ? ' is-on' : ''), pinned ? '取消置顶' : '置顶'); pb.type = 'button'; pb.dataset.act = 'pin';
+      acts.appendChild(pb);
+    }
+    return acts;
+  }
+  function ensureMsgActions(row, m) {
+    if (!row || !m) return;
+    const body = row.querySelector('.msg-body');
+    if (!body || !body.dataset.lazyActs) return;
+    delete body.dataset.lazyActs;
+    const acts = buildMsgActs(m, !!(state.me && m.userId === state.me.id));
+    const fail = body.querySelector('.msg-failed');
+    if (fail) body.insertBefore(acts, fail); else body.appendChild(acts);
+    if (!m._pending && !m._failed) body.appendChild(buildReactionsEl(m));
+  }
+  let lazyActsWide = false;
+  window.addEventListener('resize', () => {
+    // 手机横屏/平板跨过 860px 断点：把还没建的操作栏补上，桌面 hover 菜单照常可用
+    if (msgActionsLazy()) { lazyActsWide = false; return; }
+    if (lazyActsWide) return; lazyActsWide = true;
+    $$('#msgList .msg').forEach((row) => ensureMsgActions(row, state.messages.find((x) => x.id === row.dataset.id)));
+  }, { passive: true });
   const REACTION_EMOJIS = ['👍', '😂', '❤️', '🔥', '😮', '🎉'];
   function buildReactionsEl(m) {
     const wrap = el('div', 'msg-reactions');
@@ -2076,6 +2161,51 @@
       state.nearBottom = nearBottom();
     } else scrollToBottom(true);
   }
+  function prependOlderMessages(batch) {
+    // 增量把更早的消息插到列表顶部：只建新批次节点 + 必要日期分隔，不重建已有 DOM（翻历史消息更快）
+    if (!Array.isArray(batch) || !batch.length) return false;
+    const add = batch.slice().sort(compareMsg);
+    const addSet = new Set(add.map((m) => m.id));
+    const oldMsgs = state.messages.filter((m) => !addSet.has(m.id));
+    if (!oldMsgs.length) return false;
+    const firstOld = oldMsgs[0], firstOldNode = state.msgEls.get(firstOld.id);
+    if (!firstOldNode || !firstOldNode.isConnected) return false;
+    // 合并排序后必须正好是「新批次在前、旧消息顺序不变」，否则交给全量重绘兜底
+    if (state.messages.length !== add.length + oldMsgs.length) return false;
+    for (let i = 0; i < add.length; i++) if (!state.messages[i] || state.messages[i].id !== add[i].id) return false;
+    for (let i = 0; i < oldMsgs.length; i++) if (!state.messages[add.length + i] || state.messages[add.length + i].id !== oldMsgs[i].id) return false;
+    // 旧的顶部若有一条日期分隔、且与批次最后一条同一天，就去掉这条（否则同一天会出现两条日期线）；旧节点本身不动
+    const prevSep = firstOldNode.previousElementSibling;
+    if (prevSep && prevSep.classList && prevSep.classList.contains('day-sep') && dayKey(add[add.length - 1].ts) === dayKey(firstOld.ts)) prevSep.remove();
+    const frag = document.createDocumentFragment();
+    let prevTs = 0;
+    for (const m of add) {
+      if (!prevTs || dayKey(prevTs) !== dayKey(m.ts)) frag.appendChild(makeDaySep(m.ts));
+      const node = buildMessage(m);
+      state.msgEls.set(m.id, node);
+      frag.appendChild(node);
+      prevTs = m.ts;
+    }
+    // 滚动锚点：找插入前屏幕里第一条看得见的旧消息，插入后把它拽回原来的屏幕位置
+    const boxTop = messagesEl.getBoundingClientRect().top;
+    let anchorNode = null, anchorOffset = 0;
+    for (const m of oldMsgs) {
+      const n = state.msgEls.get(m.id);
+      if (!n || !n.isConnected) continue;
+      const r = n.getBoundingClientRect();
+      if (r.bottom > boxTop) { anchorNode = n; anchorOffset = r.top - boxTop; break; }
+    }
+    const prevH = messagesEl.scrollHeight, prevTop = messagesEl.scrollTop;
+    msgList.insertBefore(frag, msgList.firstChild);
+    scheduleDomImageArchive();
+    if (anchorNode && anchorNode.isConnected) {
+      messagesEl.scrollTop = Math.max(0, messagesEl.scrollTop + (anchorNode.getBoundingClientRect().top - boxTop - anchorOffset));
+    } else {
+      messagesEl.scrollTop = prevTop + (messagesEl.scrollHeight - prevH);
+    }
+    state.nearBottom = nearBottom();
+    return true;
+  }
   function renderLoadMoreBar() {
     const bar = $('#loadMoreBar'); if (!bar) return;
     bar.hidden = !state.hasMoreOlder;
@@ -2117,9 +2247,9 @@
       }
       if (batch.length) {
         state.messages = [...batch, ...state.messages].sort(compareMsg);
-        try { await preloadMediaUrls(state.messages); } catch {}
+        try { await preloadMediaUrls(batch); } catch {}
         if (req !== state.roomReq || roomId !== state.currentRoomId) return;
-        renderMessages({ keepScroll: true });
+        if (!prependOlderMessages(batch)) renderMessages({ keepScroll: true });
       }
       state.hasMoreOlder = computeHasMoreOlder();
       if (!batch.length && !state.serverHasMore) {
@@ -2214,6 +2344,8 @@
       if (row) {
         const willOpen = !row.classList.contains('is-actions-open');
         $$('.msg.is-actions-open').forEach((x) => x.classList.remove('is-actions-open'));
+        // v3.6.3 P9：展开时才把这条消息的操作按钮/表情回应建出来
+        if (willOpen) ensureMsgActions(row, state.messages.find((x) => x.id === row.dataset.id));
         row.classList.toggle('is-actions-open', willOpen);
         return;
       }
@@ -2326,9 +2458,16 @@
       names.push(info.name);
     }
     const line = $('#typingLine');
-    if (!names.length || state.view !== 'chat') { line.hidden = true; line.textContent = ''; return; }
-    line.hidden = false;
-    line.textContent = names.slice(0, 2).join('、') + (names.length > 2 ? ' 等 ' + names.length + ' 人' : '') + ' 正在输入…';
+    const text = (names.length && state.view === 'chat')
+      ? names.slice(0, 2).join('、') + (names.length > 2 ? ' 等 ' + names.length + ' 人' : '') + ' 正在输入…'
+      : '';
+    // v3.6.3 P8：内容没变就不写 DOM；没人输入时每 2 秒的定时调用变成空跑，不再反复改 hidden/textContent
+    if (!text) {
+      if (!line.hidden || line.textContent) { line.hidden = true; line.textContent = ''; }
+      return;
+    }
+    if (line.hidden) line.hidden = false;
+    if (line.textContent !== text) line.textContent = text;
   }
   setInterval(renderTyping, 2000);
 
@@ -3311,7 +3450,7 @@
     box.hidden = false;
     const frag = document.createDocumentFragment();
     if (d.kind === 'image') {
-      const img = el('img'); img.alt = '待上传图片'; img.src = d.preview || d.url || ''; frag.appendChild(img);
+      const img = el('img'); img.alt = '待上传图片'; img.decoding = 'async'; img.src = d.preview || d.url || ''; frag.appendChild(img);
       frag.appendChild(el('span', 'bottle-draft-info', '图片已准备好，扔出去后别人就能看到'));
     } else {
       const ic = el('span', 'bottle-draft-mic', '🎙'); frag.appendChild(ic);
@@ -4508,6 +4647,7 @@
       await idbTx(db, ['user_media'], 'readwrite', (tx) => {
         tx.objectStore('user_media').put({ key: mediaStoreKey(owner, url), ownerId: owner, url, blob, size: blob.size || 0, mime: blob.type || '', ts: Date.now() });
       });
+      invalidateArchiveStats();
       if (owner === currentArchiveOwner()) createMediaObjectUrl(url, blob);
     } catch {}
   }
@@ -4620,7 +4760,7 @@
       return new Promise((resolve) => {
         let tx;
         try { tx = db.transaction('user_messages', 'readwrite'); } catch { resolve(); return; }
-        tx.oncomplete = () => resolve(); tx.onerror = () => resolve(); tx.onabort = () => resolve();
+        tx.oncomplete = () => { invalidateArchiveStats(); resolve(); }; tx.onerror = () => resolve(); tx.onabort = () => resolve();
         const st = tx.objectStore('user_messages');
         for (const rec of clean) st.put(rec);
       });
@@ -4637,6 +4777,7 @@
         const st = tx.objectStore('user_messages');
         for (const id of ids) st.delete(msgStoreKey(owner, id));
       });
+      invalidateArchiveStats();
     } catch {}
   }
   function archiveDeleteMessage(id) { return archiveDeleteMany(id ? [id] : []); }
@@ -4744,9 +4885,13 @@
     if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
     return (n / 1073741824).toFixed(2) + ' GB';
   }
+  let archiveStatsCache = { owner: '', value: null };
+  function invalidateArchiveStats() { archiveStatsCache = { owner: '', value: null }; }
   async function archiveStats() {
     const owner = currentArchiveOwner();
     if (!owner) return { count: 0, bytes: 0 };
+    // 内存缓存：同一账号下没写过本机归档时不重复逐条扫描 IndexedDB（任何写入点都会 invalidate）
+    if (archiveStatsCache.value && archiveStatsCache.owner === owner) return archiveStatsCache.value;
     try {
       const db = await ensureArchiveReady(); if (!db) return { count: 0, bytes: 0 };
       const count = await idbReq(db.transaction('user_messages', 'readonly').objectStore('user_messages').index('ownerTs').count(ownerRange(owner)));
@@ -4758,7 +4903,9 @@
         const cur = tx.objectStore('user_media').index('ownerId').openCursor(IDBKeyRange.only(owner));
         cur.onsuccess = () => { const c = cur.result; if (!c) return; const v = c.value; bytes += Number(v && v.size) || 0; c.continue(); };
       });
-      return { count: count || 0, bytes };
+      const val = { count: count || 0, bytes };
+      archiveStatsCache = { owner, value: val };
+      return val;
     } catch { return { count: 0, bytes: 0 }; }
   }
   async function renderLocalStats() {
@@ -4792,6 +4939,7 @@
           cursorDeleteByIndex(tx, 'user_media', 'ownerId', IDBKeyRange.only(owner));
         });
       }
+      invalidateArchiveStats();
       clearMediaObjectUrls();
       state.localRoomMsgs = [];
       state.messages = state.messages.filter((m) => !m._local);
@@ -5175,6 +5323,7 @@
         const localTotal = state.localRoomMsgs.length;
         updateRetentionNote(localTotal);
       }
+      invalidateArchiveStats();
       await renderLocalStats();
       const extra = skipped ? '（另有 ' + skipped + ' 条本机已存在，已自动跳过）' : '';
       const mediaTxt = mediaOk || mediaFailed ? ('，媒体成功 ' + mediaOk + ' 个' + (mediaFailed ? '、未写入 ' + mediaFailed + ' 个（可能空间不足）' : '')) : '';
@@ -5314,7 +5463,7 @@
     if (/^https?:/.test(src)) queueMediaCache(item.url);
     let node;
     if (m.kind === 'image') {
-      node = el('img'); node.src = src; node.alt = mediaCaptionText(m) || '图片'; node.className = 'viewer-img';
+      node = el('img'); node.src = src; node.alt = mediaCaptionText(m) || '图片'; node.className = 'viewer-img'; node.decoding = 'async';
     } else if (m.kind === 'video') {
       node = document.createElement('video'); node.src = src; node.controls = true; node.playsInline = true; node.autoplay = true; node.preload = 'auto';
     } else {

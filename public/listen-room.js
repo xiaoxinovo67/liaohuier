@@ -323,8 +323,14 @@
       if (!room || !room.track) return;
       const t = room.track;
       const pos = targetPosition();
-      const cur = root.querySelector('#ltCur'); if (cur) cur.textContent = fmtTime(pos);
-      const seek = root.querySelector('#ltSeek'); if (seek && !seekHold && room.myId === room.hostId) seek.value = String(Math.round((pos / Math.max(1, t.duration || 1)) * 1000));
+      // v3.6.3 P8：页面看不见（切到别的页签/退后台）时不写进度 DOM，下面同步音频的逻辑照常跑
+      if (active && !document.hidden) {
+        const cur = root.querySelector('#ltCur');
+        const curTxt = fmtTime(pos);
+        if (cur && cur.textContent !== curTxt) cur.textContent = curTxt;
+        const seek = root.querySelector('#ltSeek');
+        if (seek && !seekHold && room.myId === room.hostId) { const sv = String(Math.round((pos / Math.max(1, t.duration || 1)) * 1000)); if (seek.value !== sv) seek.value = sv; }
+      }
       if (room.playing && audio && audio.paused && !root.querySelector('#ltSoundUnlock:not([hidden])')) {
         if (!audio.error) { const p = audio.play(); if (p && p.catch) p.catch(() => { const b = root.querySelector('#ltSoundUnlock'); if (b) b.hidden = false; }); }
       }

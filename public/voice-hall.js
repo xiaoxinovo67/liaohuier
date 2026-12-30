@@ -434,7 +434,7 @@
 
   function avatarHtml(name, avatar, cls) {
     const initial = esc(String(name || '岛').slice(0, 1));
-    return `<span class="vh-avatar ${cls || ''}">${avatar ? `<img src="${esc(avatar)}" alt="">` : initial}</span>`;
+    return `<span class="vh-avatar ${cls || ''}">${avatar ? `<img src="${esc(avatar)}" alt="" decoding="async">` : initial}</span>`;
   }
 
   function renderSeats() {

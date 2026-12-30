@@ -220,7 +220,7 @@
         ${list.length ? `<div class="mem-list">${list.slice().reverse().map((mem) => {
           const img = Array.isArray(mem.images) && mem.images[0] ? String(mem.images[0]) : (mem.kind === 'image' && typeof mem.media === 'string' ? mem.media : '');
           const text = mem.text || (mem.kind === 'image' || img ? '（一张图片）' : '（一条消息）');
-          return `<div class="mem-item" data-mem-id="${esc(mem.id)}"><span class="mem-ico">${img ? '🖼️' : '💬'}</span><div class="mem-main"><b>${esc(mem.authorName || '岛民')} · ${esc(mem.addedByName || '')} 收进回忆</b><p>${esc(text)}</p>${img && /^(https?:|data:blob:|\/)/.test(img) ? `<img src="${esc(img)}" alt="回忆图片" loading="lazy">` : ''}<small>${fmtTime(mem.ts)}</small></div>${canDel(mem) ? `<button type="button" class="letter-del" data-mem-del="${esc(mem.id)}" aria-label="移除这条回忆">×</button>` : ''}</div>`;
+          return `<div class="mem-item" data-mem-id="${esc(mem.id)}"><span class="mem-ico">${img ? '🖼️' : '💬'}</span><div class="mem-main"><b>${esc(mem.authorName || '岛民')} · ${esc(mem.addedByName || '')} 收进回忆</b><p>${esc(text)}</p>${img && /^(https?:|data:blob:|\/)/.test(img) ? `<img src="${esc(img)}" alt="回忆图片" loading="lazy" decoding="async">` : ''}<small>${fmtTime(mem.ts)}</small></div>${canDel(mem) ? `<button type="button" class="letter-del" data-mem-del="${esc(mem.id)}" aria-label="移除这条回忆">×</button>` : ''}</div>`;
         }).join('')}</div>` : '<div class="v34-empty"><b>🫧</b>回忆墙还空着<br>去聊天里给喜欢的消息点「回忆」吧</div>'}`;
       modalBody.querySelectorAll('[data-mem-del]').forEach((b) => b.addEventListener('click', async () => {
         b.disabled = true;
