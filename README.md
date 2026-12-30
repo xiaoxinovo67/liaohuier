@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.8.2 · 正式版 1.0 · 双版本包 + 内置 OpenCode 引擎联网修复）
+# 昕屿 XIN ISLE · 聊天室（v3.8.3 · 正式版 1.0 · 双版本包 + 内置 OpenCode 体验补完）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,14 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.8.3（内置 OpenCode 体验补完：面板字段置灰 / 私聊失败快捷按钮 / 引擎启动自检）
+
+- **AI 面板按类型置灰字段**：类型选「OpenCode」时，「接口地址」和「API Key」两个输入框自动置灰（不用填）并显示提示条「用的是手机本地的 OpenCode 引擎（免费模型），下面不用填；想用自己的 API 把类型改成自定义 API」；切回「自定义 API」自动恢复可填 + 标签换成「OpenAI 兼容」。实现：`public/app.js` 新增 `aiSyncKindFields()`（`openAiPanel` 与 `#aiFormKind` change 里调用），`public/index.html` 加 `#aiOcHint` / `#aiBaseLabel` / `#aiKeyLabel` / `#aiFieldBase` / `#aiFieldKey`，`public/glass.css` 加 `.ai-oc-hint` / `.grp-field.is-disabled`。
+- **AI 私聊头部更清楚**：头部改成两行（名字在上、当前模型/状态在下并做省略号），`#btnAiPanel` 换成「⚙ 面板」+ `.ai-panel-btn` 高亮描边（深色模式也配了色）。CSS：`.msg-chat-head .dm-peer { flex-direction:column; ... }`、`.ai-panel-btn`。
+- **发送失败可点按钮**：失败气泡下面新增 `.ai-fail-acts`：OpenCode 类型的失败带「去启动引擎」（关私聊 → 打开「我的」→ 滚到 OpenCode 引擎卡片）和「打开面板」；自定义 API 失败带「打开面板」。`renderAiMessages` 按 `m.failed` 渲染，`#aiMessages` 委托点击 `data-ai-fail-act`；失败记录里多存 `failKind` / `failMsg`。
+- **引擎启动后自动自检**：`ocRender` 看到「已安装且运行中」且本轮还没自检时后台跑 `ocSelfCheckRun()`（`GET /api/info` 拿版本，没有模型缓存时再 `GET /api/model`），结果写进引擎卡片状态行：「引擎 v2.7.0 · 9 个模型可用 · 自检 21:xx」；引擎停掉后清空，下次启动重新自检。零新接口（都是本机 127.0.0.1）。
+- **版本 / 测试**：versionCode 45 / versionName 3.8.3，UA `XinyuApp/3.8.3`；`scripts/audit-v36.cjs` 77 条（新增 4 条：字段置灰+提示条；失败气泡按钮；引擎自检；头部两行+面板按钮），`--release` 80 条全过；`probe-v381-oc` 26/26（新增：OpenCode 置灰/切回自定义恢复、自检显示版本+模型数、失败气泡「去启动引擎/打开面板」可点）、`probe-v372-ai` 54/54（新增：自定义类型字段可填）；`probe-v371-groups` 25/25、`probe-v37a` 19/19；e2e 19/19、18/18、5/5；perf 见 `dist/v3.8.3-test-evidence/`。服务器只改 `VERSION`，零新接口/零新定时任务/零新 saveDb；网页版/轻量版仍默认没有 OpenCode。
 
 ## v3.8.2（修复内置引擎真机联网 EAI_AGAIN + 模型下拉适配 UI + 获取模型秒开）
 

@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.8.2';
+  const APP_VERSION = '3.8.3';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.8.2';
+      l.href = 'liquid-dock.css?v=3.8.3';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.8.2';
+    s.src = 'liquid-dock.js?v=3.8.3';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -4484,6 +4484,14 @@
       const row = el('div', 'dm-msg' + (m.role === 'user' ? ' is-me' : ' ai-msg'));
       if (m.role !== 'user' && state.aiCurrent) row.appendChild(el('span', 'grp-msg-name', state.aiCurrent.name + ' · AI'));
       row.appendChild(el('div', 'dm-msg-bubble', m.text));
+      if (m.failed) {
+        const acts = el('div', 'ai-fail-acts');
+        if (m.failKind === 'opencode' || (state.aiCurrent && state.aiCurrent.kind === 'opencode' && m.failKind !== 'custom')) {
+          const eb = el('button', 'ai-fail-btn', '去启动引擎'); eb.type = 'button'; eb.dataset.aiFailAct = 'engine'; acts.appendChild(eb);
+        }
+        const pb = el('button', 'ai-fail-btn', '打开面板'); pb.type = 'button'; pb.dataset.aiFailAct = 'panel'; acts.appendChild(pb);
+        row.appendChild(acts);
+      }
       row.appendChild(el('time', '', fmtTime(m.ts)));
       frag.appendChild(row);
     });
@@ -4659,7 +4667,8 @@
       renderAiList();
     } catch (err) {
       const ix = state.aiMessages.indexOf(typing); if (ix >= 0) state.aiMessages.splice(ix, 1);
-      state.aiMessages.push({ role: 'assistant', text: '（发送失败：' + ((err && err.message) || '网络错误') + '）', ts: Date.now(), failed: true });
+      const failMsg = (err && err.message) || '网络错误';
+      state.aiMessages.push({ role: 'assistant', text: '（发送失败：' + failMsg + '）', ts: Date.now(), failed: true, failKind: ai.kind || 'custom', failMsg: failMsg });
       if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
       aiSaveChat(ai.id, state.aiMessages);
     }
@@ -4690,6 +4699,21 @@
     });
     box.replaceChildren(frag);
   }
+  function aiSyncKindFields() {
+    const kindSel = $('#aiFormKind'); const isOc = !!(kindSel && kindSel.value === 'opencode');
+    const base = $('#aiFormBase'), key = $('#aiFormKey');
+    if (base) {
+      base.disabled = isOc;
+      const f = $('#aiFieldBase'); if (f) f.classList.toggle('is-disabled', isOc);
+      const lab = $('#aiBaseLabel'); if (lab) lab.textContent = isOc ? '接口地址（OpenCode 用本机引擎，不用填）' : '接口地址（OpenAI 兼容，例如 https://api.example.com/v1）';
+    }
+    if (key) {
+      key.disabled = isOc;
+      const f = $('#aiFieldKey'); if (f) f.classList.toggle('is-disabled', isOc);
+      const lab = $('#aiKeyLabel'); if (lab) lab.textContent = isOc ? 'API Key（OpenCode 用本机引擎，不用填）' : 'API Key（只存在本机，不上传服务器）';
+    }
+    const hint = $('#aiOcHint'); if (hint) hint.hidden = !isOc;
+  }
   function openAiPanel(ai) {
     const isNew = !ai;
     aiEditingId = isNew ? null : ai.id; aiEditingNew = isNew;
@@ -4704,6 +4728,7 @@
       kindSel.value = isNew ? (ocAvail ? 'opencode' : 'custom') : (ai.kind || (ocAvail ? 'opencode' : 'custom'));
       kindSel.disabled = !isNew;
     }
+    aiSyncKindFields();
     $('#aiFormName').value = isNew ? (ocAvail ? 'OpenCode 助手' : 'AI 好友') : ai.name;
     $('#aiFormPersona').value = isNew ? '' : (ai.persona || '');
     $('#aiFormWorld').value = isNew ? '' : (ai.world || '');
@@ -4794,6 +4819,7 @@
   }, true);
   $('#aiFormKind') && $('#aiFormKind').addEventListener('change', () => {
     const isOc = $('#aiFormKind').value === 'opencode';
+    aiSyncKindFields();
     aiHideModelMenu(); aiModelOpts = [];
     if (isOc) {
       const inp = $('#aiFormModel'); if (inp && !(inp.value || '').trim()) inp.value = AI_OC_DEFAULT_MODEL;
@@ -5061,6 +5087,15 @@
   }
 
   $('#msgAis') && $('#msgAis').addEventListener('click', (e) => { const item = e.target.closest('[data-ai-open]'); if (!item) return; openAiChat(item.dataset.aiOpen); });
+  $('#aiMessages') && $('#aiMessages').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ai-fail-act]'); if (!b) return;
+    const act = b.dataset.aiFailAct;
+    if (act === 'panel') { if (state.aiCurrent) openAiPanel(state.aiCurrent); return; }
+    if (act === 'engine') {
+      closeDM();
+      setTimeout(() => { try { openProfile(); } catch {} const c = $('#ocCard'); if (c) { try { c.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch {} } }, 80);
+    }
+  });
   $('#btnNewAi') && $('#btnNewAi').addEventListener('click', () => openAiPanel(null));
   $('#btnAiBack') && $('#btnAiBack').addEventListener('click', closeDM);
   $('#btnAiPanel') && $('#btnAiPanel').addEventListener('click', () => { if (state.aiCurrent) openAiPanel(state.aiCurrent); });
@@ -5085,9 +5120,28 @@
 
   /* ================= v3.7 ④ 安卓本机 OpenCode 引擎（只装手机本地，不走服务器） ================= */
   const OC_PORT = 4097, OC_DEFAULT_MODEL = 'opencode/big-pickle';
-  let ocPollTimer = null;
+  let ocPollTimer = null, ocSelfCheck = null, ocSelfCheckBusy = false;
   function ocBridge() { try { return window.XinyuOpencode || null; } catch { return null; } }
   function ocParse(s) { try { return typeof s === 'string' ? JSON.parse(s) : (s && typeof s === 'object' ? s : {}); } catch { return {}; } }
+  function ocSelfCheckRun() {
+    if (ocSelfCheckBusy || ocSelfCheck || !ocBridge()) return;
+    ocSelfCheckBusy = true;
+    (async () => {
+      let version = '', models = 0;
+      try { const info = await ocApiFetch('/api/info', { timeoutMs: 5000 }); version = String((info && info.version) || ''); } catch {}
+      models = ocLoadModelCache().length;
+      if (!models) { try { const list = await ocFetchModels({ force: true, timeoutMs: 6000 }); models = list.length; } catch {} }
+      ocSelfCheck = { version: version, models: models, at: Date.now() };
+    })().catch(() => {}).then(() => { ocSelfCheckBusy = false; try { ocRefresh(); } catch {} });
+  }
+  function ocSelfCheckLine() {
+    if (!ocSelfCheck) return '正在自检引擎…';
+    const bits = [];
+    if (ocSelfCheck.version) bits.push('引擎 v' + ocSelfCheck.version);
+    bits.push(ocSelfCheck.models ? (ocSelfCheck.models + ' 个模型可用') : '模型列表还没拉到（点下面「获取模型」试试）');
+    bits.push('自检 ' + fmtTime(ocSelfCheck.at));
+    return bits.join(' · ');
+  }
   function ocRender(st) {
     const b = ocBridge();
     const card = $('#ocCard');
@@ -5127,10 +5181,12 @@
     if (bInst) { bInst.disabled = false; bInst.textContent = '安装到手机本地'; }
     if (bar) bar.hidden = true;
     const builtin = !!st.builtin;
+    if (!(st.installed && st.running) && ocSelfCheck) ocSelfCheck = null;   /* 引擎停了：下次启动重新自检 */
     if (st.installed && st.running) {
       setBadge('运行中', 'ok');
-      txt.textContent = (builtin ? '内置 OpenCode 引擎已在本机运行' : 'OpenCode 引擎已在本机运行') + '（' + (st.baseUrl || ('http://127.0.0.1:' + OC_PORT + '/v1')) + '）。新建 AI 好友选「OpenCode」类型就能用免费模型（默认 opencode/big-pickle，免费模型有官方用量限制）。';
+      txt.textContent = (builtin ? '内置 OpenCode 引擎已在本机运行' : 'OpenCode 引擎已在本机运行') + '（' + (st.baseUrl || ('http://127.0.0.1:' + OC_PORT + '/v1')) + '）。' + ocSelfCheckLine() + '。新建 AI 好友选「OpenCode」类型就能用免费模型（默认 opencode/big-pickle，免费模型有官方用量限制）。';
       if (bInst) bInst.hidden = true; if (bStart) bStart.hidden = true; if (bRem) bRem.hidden = builtin;
+      if (!ocSelfCheck && !ocSelfCheckBusy) { setTimeout(() => { try { ocSelfCheckRun(); } catch {} }, 0); }
       return;
     }
     if (st.installed) {
@@ -5155,7 +5211,7 @@
       const busy = st.phase === 'downloading' || st.phase === 'extracting' || st.phase === 'starting';
       if (!busy || n > 1800) {
         clearInterval(ocPollTimer); ocPollTimer = null;
-        if (st.installed && st.running) { try { localStorage.setItem('xy_oc_base', st.baseUrl || ('http://127.0.0.1:' + OC_PORT + '/v1')); localStorage.setItem('xy_oc_model', st.model || OC_DEFAULT_MODEL); ocWarmModels(); localStorage.setItem('xy_oc_installed', '1'); } catch {} }
+        if (st.installed && st.running) { try { localStorage.setItem('xy_oc_base', st.baseUrl || ('http://127.0.0.1:' + OC_PORT + '/v1')); localStorage.setItem('xy_oc_model', st.model || OC_DEFAULT_MODEL); localStorage.setItem('xy_oc_installed', '1'); } catch {} ocSelfCheckRun(); }
       }
     }, 500);
   }
@@ -5173,7 +5229,7 @@
       ocRefresh(); toast('已卸载本机引擎');
     });
   }
-  try { window.__xyOcEvent = (json) => { try { const st = typeof json === 'string' ? JSON.parse(json) : json; if (st && typeof st === 'object') { ocRender(st); if (st.installed && st.running) ocWarmModels(); } } catch {} }; } catch {}
+  try { window.__xyOcEvent = (json) => { try { const st = typeof json === 'string' ? JSON.parse(json) : json; if (st && typeof st === 'object') { ocRender(st); } } catch {} }; } catch {}
   $('#btnOcInstall') && $('#btnOcInstall').addEventListener('click', ocInstall);
   $('#btnOcStart') && $('#btnOcStart').addEventListener('click', ocStart);
   $('#btnOcRemove') && $('#btnOcRemove').addEventListener('click', ocRemove);

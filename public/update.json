@@ -1,12 +1,12 @@
 {
-  "version": "3.8.2",
+  "version": "3.8.3",
   "officialName": "昕屿正式版 1.0 纪念版",
-  "apkUrl": "https://aka.doubaocdn.com/s/onRcnt4bVF",
+  "apkUrl": "https://aka.doubaocdn.com/s/0VixwC38XU",
   "sizeText": "轻量版约 26 MB / 内置 OpenCode 版约 155 MB",
   "newYearEnabled": true,
-  "notes": "昕屿 v3.8.2（正式版 1.0 · 双版本包：轻量版 + 内置 OpenCode 版）修复版：\n· 修好了内置 OpenCode 版真机报「getaddrinfo EAI_AGAIN opencode.ai」：内置引擎是 musl 程序，安卓系统没有 /etc/resolv.conf，它自己解析不了域名。现在 App 启动引擎时会在手机本机起一个只监听 127.0.0.1 的小转发代理（用安卓自己的 DNS 解析，走手机网络直接连 OpenCode 官方，不经过昕屿服务器），引擎通过 HTTPS_PROXY 走这个代理，内置免费模型和模型列表都能连上了\n· 模型列表不再用浏览器原生的下拉（那个在手机上不跟主题、还挡屏）：改成跟弹窗同一套纸张/玻璃风格的下拉列表，每一项显示模型名字、ID 和上下文大小（如 Big Pickle · 上下文 200K），选中的带 ✓，点一下就能选；也可以继续手动填模型名\n· 获取模型不再卡：模型列表拿到后会缓存在手机本地，点输入框秒开；引擎「运行中」时会在后台悄悄预热模型列表；「测试连接」只测本机引擎（快），不再顺带拉模型；获取中按钮会变「获取中…」防连点\n· 新建 OpenCode 类型 AI 好友时模型名默认填好 opencode/big-pickle，不用先点获取模型也能直接聊\n· 其他和 v3.8.1 一样：两个安装包（轻量版约 26MB 不含 OpenCode / 内置 OpenCode 版约 155MB）；网站版和轻量版默认没有 OpenCode（不显示引擎卡片，新建 AI 默认「自定义 API」）；AI 好友（最多 10 个）支持人设/世界观、12 小时悄悄本地归档、谁能 @ 它；群聊（最多 5 个）/频道（最多 3 个）、时间显示\n· 怎么选：想用内置 OpenCode 免费模型 → 装「内置 OpenCode 版」；只要聊天/群聊/自定义 API、想省空间 → 装轻量版。App 里点「检查更新」会按你装的版本自动下载对应安装包",
+  "notes": "昕屿 v3.8.3（正式版 1.0 · 双版本包：轻量版 + 内置 OpenCode 版）体验补完：\n· AI 面板选「OpenCode」类型时，「接口地址」和「API Key」两个输入框会自动置灰（不用填），并显示「用的是手机本地引擎，不用填」提示条；改成「自定义 API」会自动恢复可填\n· AI 私聊顶部改成两行显示：名字 + 当前模型（如 OpenCode 本地免费 · opencode/big-pickle），右上角「⚙ 面板」按钮更醒目\n· AI 回复失败时气泡下面会多出可点的「去启动引擎」（OpenCode 类型）和「打开面板」按钮，不用自己找入口\n· 引擎启动后后台自动自检（版本 + 模型数量），「我的 → OpenCode 引擎」状态行会显示「引擎 v2.7.0 · 9 个模型可用 · 自检 21:xx」\n· 其余同 v3.8.2：修好真机 EAI_AGAIN（本机转发代理，不经过昕屿服务器）、玻璃风模型下拉（名字+上下文）、模型缓存秒开和后台预热、双版本包（轻量版约 26MB / 内置 OpenCode 版约 155MB；网站版和轻量版默认没有 OpenCode）",
   "sizeTextLite": "约 26 MB（轻量版，不含 OpenCode）",
   "sizeTextFull": "约 155 MB（内置 OpenCode 版）",
-  "apkUrlFull": "https://aka.doubaocdn.com/s/onRcnt4bVF",
-  "apkUrlLite": "https://aka.doubaocdn.com/s/qTawj7UTvX"
+  "apkUrlFull": "https://aka.doubaocdn.com/s/0VixwC38XU",
+  "apkUrlLite": "https://aka.doubaocdn.com/s/9GYH6xef4e"
 }

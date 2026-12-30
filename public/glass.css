@@ -1059,3 +1059,16 @@ html.xy-dark .grp-msg-name{color:rgba(210,228,245,.68)}
 html.xy-dark .ai-model-menu { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .14); box-shadow: 0 10px 26px rgba(0, 0, 0, .35); }
 html.xy-dark .ai-model-item { color: #eaf2fb; }
 html.xy-dark .ai-model-item.is-sel { background: rgba(120, 170, 255, .18); }
+
+/* ===== v3.8.3 AI 面板 / AI 私聊 / 引擎自检 小优化 ===== */
+.ai-panel-btn { border:1px solid rgba(61,126,191,.5) !important; background:rgba(61,126,191,.14) !important; color:#2f6fb3 !important; font-weight:700 !important; }
+html.xy-dark .ai-panel-btn { border-color:rgba(142,200,255,.45) !important; background:rgba(142,200,255,.12) !important; color:#a9d4ff !important; }
+.msg-chat-head .dm-peer { flex-direction:column; align-items:flex-start; gap:1px; }
+.msg-chat-head .dm-peer b, .msg-chat-head .dm-peer span:not(.dm-peer-avatar) { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ai-oc-hint { margin:2px 0 8px; padding:8px 10px; border-radius:12px; font-size:11.5px; line-height:1.55; background:rgba(109,92,255,.10); border:1px solid rgba(109,92,255,.22); color:inherit; }
+.grp-field.is-disabled { opacity:.5; }
+.grp-field.is-disabled span { user-select:none; }
+.ai-fail-acts { display:flex; gap:6px; flex-wrap:wrap; margin:2px 0 4px; align-self:flex-start; }
+.ai-fail-btn { border:1px solid rgba(61,126,191,.5); background:rgba(61,126,191,.12); color:#2f6fb3; border-radius:999px; padding:4px 11px; font-size:11.5px; font-weight:700; cursor:pointer; }
+.ai-fail-btn:active { transform:scale(.97); }
+html.xy-dark .ai-fail-btn { border-color:rgba(142,200,255,.45); background:rgba(142,200,255,.12); color:#a9d4ff; }
