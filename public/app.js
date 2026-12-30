@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.6.3';
+  const APP_VERSION = '3.6.4';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.6.3';
+      l.href = 'liquid-dock.css?v=3.6.4';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.6.3';
+    s.src = 'liquid-dock.js?v=3.6.4';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -337,6 +337,10 @@
     typing: new Map(),
     nearBottom: true,
     pendingNew: 0,
+    unreadDividerMark: null,
+    unreadDividerEl: null,
+    unreadDividerSeen: false,
+    unreadDividerAt: 0,
     connected: false,
     booted: false,
     es: null,
@@ -1670,6 +1674,7 @@
     if (state.view === 'chat' && view !== 'chat' && state.currentRoomId) {
       api('/api/rooms/' + encodeURIComponent(state.currentRoomId) + '/focus', { method: 'DELETE', body: {} }).catch(() => {});
     }
+    if (state.view === 'chat' && view !== 'chat') { markRoomRead(state.currentRoomId); dismissUnreadDivider(); }
     state.view = view;
     $('#chatView').hidden = view !== 'chat';
     $('#bottleView').hidden = view !== 'bottles';
@@ -1758,11 +1763,13 @@
 
   async function selectRoom(id) {
     if (!id) return;
-    if (state.currentRoomId && state.currentRoomId !== id) saveRoomDraft();
+    if (state.currentRoomId && state.currentRoomId !== id) { saveRoomDraft(); markRoomRead(state.currentRoomId); }
     inputEl.value = ''; autoGrow(); closeMentionPop();
     state.currentRoomId = id;
     store.set('xy_last_room', id);
     state.unread[id] = 0;
+    state.unreadDividerMark = getReadMark(id);
+    state.unreadDividerEl = null; state.unreadDividerSeen = false;
     state.replyTo = null; renderReplyBar();
     state.pendingNew = 0; $('#btnJumpNew').hidden = true;
     state.messages = []; state.localRoomMsgs = []; state.roomLoadedLocal = ''; state.msgEls.clear(); $('#msgList').replaceChildren();
@@ -1833,6 +1840,7 @@
       scrollCheckRaf = 0;
       state.nearBottom = nearBottom();
       if (state.nearBottom && !$('#btnJumpNew').hidden) { state.pendingNew = 0; $('#btnJumpNew').hidden = true; }
+      checkUnreadDividerScroll();
       if (messagesEl.scrollTop < 60 && state.hasMoreOlder && !state.loadingOlder) loadOlderMessages();
     });
   }, { passive: true });
@@ -2139,9 +2147,14 @@
     }
     const frag = document.createDocumentFragment();
     state.msgEls.clear();
+    state.unreadDividerEl = null;
+    state.unreadDividerSeen = false;
+    const dividerIdx = state.unreadDividerMark ? firstUnreadIndex(state.messages, state.unreadDividerMark) : -1;
     let prevTs = 0;
-    for (const m of state.messages) {
+    for (let mi = 0; mi < state.messages.length; mi++) {
+      const m = state.messages[mi];
       if (!prevTs || dayKey(prevTs) !== dayKey(m.ts)) frag.appendChild(makeDaySep(m.ts));
+      if (mi === dividerIdx) { const dv = makeUnreadDivider(); state.unreadDividerEl = dv; state.unreadDividerAt = performance.now(); frag.appendChild(dv); }
       const node = buildMessage(m);
       state.msgEls.set(m.id, node);
       frag.appendChild(node);
@@ -2175,7 +2188,8 @@
     for (let i = 0; i < add.length; i++) if (!state.messages[i] || state.messages[i].id !== add[i].id) return false;
     for (let i = 0; i < oldMsgs.length; i++) if (!state.messages[add.length + i] || state.messages[add.length + i].id !== oldMsgs[i].id) return false;
     // 旧的顶部若有一条日期分隔、且与批次最后一条同一天，就去掉这条（否则同一天会出现两条日期线）；旧节点本身不动
-    const prevSep = firstOldNode.previousElementSibling;
+    let prevSep = firstOldNode.previousElementSibling;
+    while (prevSep && prevSep.classList && prevSep.classList.contains('read-divider')) prevSep = prevSep.previousElementSibling;
     if (prevSep && prevSep.classList && prevSep.classList.contains('day-sep') && dayKey(add[add.length - 1].ts) === dayKey(firstOld.ts)) prevSep.remove();
     const frag = document.createDocumentFragment();
     let prevTs = 0;
@@ -2313,6 +2327,8 @@
       const self = state.me && m.userId === state.me.id;
       if (self || nearBottom()) scrollToBottom();
       else { state.pendingNew++; $('#jumpNewText').textContent = state.pendingNew + ' 条新消息'; $('#btnJumpNew').hidden = false; }
+      if (self) dismissUnreadDivider();
+      if ((self || nearBottom()) && !document.hidden) markRoomRead(roomId);
     } else if (roomId !== state.currentRoomId || state.view !== 'chat') {
       if (!(state.me && m.userId === state.me.id)) state.unread[roomId] = (state.unread[roomId] || 0) + 1;
     }
@@ -2603,6 +2619,59 @@
     } catch {}
   }
   function clearRoomDraft(roomId) { try { localStorage.removeItem(draftKeyFor(roomId)); } catch {} }
+  /* v3.6.4 F1：本机「上次看到这里」未读分割线（纯 localStorage，不发请求、不改服务器） */
+  function readMarkKey(roomId) { return 'xy_read_' + roomId; }
+  function getReadMark(roomId) {
+    if (!roomId) return null;
+    try {
+      const o = JSON.parse(localStorage.getItem(readMarkKey(roomId)) || 'null');
+      return (o && Number.isFinite(Number(o.ts))) ? o : null;
+    } catch { return null; }
+  }
+  function markRoomRead(roomId) {
+    if (!roomId || roomId !== state.currentRoomId) return;
+    const msgs = state.messages;
+    if (!msgs || !msgs.length) return;
+    const last = msgs[msgs.length - 1];
+    if (!last || !last.id || last._pending) return;
+    const prev = getReadMark(roomId);
+    if (prev && prev.id === last.id) return;
+    store.set(readMarkKey(roomId), JSON.stringify({ id: last.id, ts: Number(last.ts) || 0, seq: Number(last.seq) || 0 }));
+  }
+  function firstUnreadIndex(msgs, mark) {
+    if (!mark || !Array.isArray(msgs)) return -1;
+    for (let i = 0; i < msgs.length; i++) {
+      const m = msgs[i];
+      if (m && !m._pending && compareMsg(m, mark) > 0) return i;
+    }
+    return -1;
+  }
+  function makeUnreadDivider() {
+    const d = el('div', 'read-divider', '上次看到这里');
+    d.dataset.readDivider = '1';
+    return d;
+  }
+  function checkUnreadDividerScroll() {
+    const dv = state.unreadDividerEl;
+    if (!dv || !dv.isConnected) return;
+    const r = dv.getBoundingClientRect(), box = messagesEl.getBoundingClientRect();
+    const visible = r.bottom > box.top && r.top < box.bottom;
+    if (visible) state.unreadDividerSeen = true;
+    // 刚插进来那一下（进房自动滚到底）不算用户滚动，给它 450ms 稳定下来
+    if (performance.now() - state.unreadDividerAt < 450) return;
+    if (!visible && state.unreadDividerSeen) dismissUnreadDivider();
+    else if (visible && state.unreadDividerSeen && nearBottom()) dismissUnreadDivider();
+  }
+  function dismissUnreadDivider() {
+    state.unreadDividerMark = null;
+    state.unreadDividerSeen = false;
+    const dv = state.unreadDividerEl;
+    state.unreadDividerEl = null;
+    if (dv && dv.isConnected) {
+      dv.classList.add('is-leaving');
+      setTimeout(() => { try { dv.remove(); } catch {} }, 280);
+    }
+  }
   if (inputEl) inputEl.addEventListener('input', () => { clearTimeout(draftSaveTimer); draftSaveTimer = setTimeout(saveRoomDraft, 300); });
   window.addEventListener('beforeunload', saveRoomDraft);
 
@@ -6310,11 +6379,12 @@
   /* ================= 启动 ================= */
   window.addEventListener('online', () => { if (state.booted && !state.connected) scheduleResync(120); });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { lastHiddenAt = Date.now(); return; }
+    if (document.hidden) { lastHiddenAt = Date.now(); try { markRoomRead(state.currentRoomId); } catch {} return; }
     onAppVisible();
   });
   window.addEventListener('pageshow', (e) => { if (e.persisted && state.booted) onAppVisible(); });
-  window.addEventListener('beforeunload', () => { try { if (state.es) state.es.close(); } catch {} });
+  window.addEventListener('beforeunload', () => { try { markRoomRead(state.currentRoomId); } catch {} try { if (state.es) state.es.close(); } catch {} });
+  window.addEventListener('pagehide', () => { try { markRoomRead(state.currentRoomId); } catch {} });
   try { bindNotifyUI(); bindQuietUI(); bindColorModeUI(); bindChatSwipeDismiss(); } catch (e) { console.warn('notify/quiet/color init', e); }
   /* 弱网发送队列：网络恢复/切回前台时自动重试失败消息（失败期间保留“重试”按钮） */
   let autoRetrying = false;

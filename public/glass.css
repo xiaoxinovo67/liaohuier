@@ -120,6 +120,13 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 /* 消息气泡 */
 .day-sep{display:flex; align-items:center; justify-content:center; gap:10px; font-size:10.5px; color:rgba(54,82,112,.7); margin:2px 0 4px; letter-spacing:.04em; text-shadow:0 1px 2px rgba(255,255,255,.75)}
 .day-sep::before,.day-sep::after{content:""; height:1px; width:30px; background:rgba(255,255,255,.74)}
+.read-divider{display:flex; align-items:center; justify-content:center; gap:10px; font-size:11px; color:#3D7EBF; margin:8px 0 4px; letter-spacing:.04em; text-shadow:0 1px 2px rgba(255,255,255,.75); transition:opacity .24s var(--ease), transform .24s var(--ease); opacity:1}
+.read-divider::before,.read-divider::after{content:""; height:1px; width:44px; background:linear-gradient(90deg,rgba(61,126,191,0),rgba(61,126,191,.55))}
+.read-divider::after{background:linear-gradient(90deg,rgba(61,126,191,.55),rgba(61,126,191,0))}
+.read-divider.is-leaving{opacity:0; transform:translateY(-4px)}
+html.xy-dark .read-divider{color:#8EC8FF; text-shadow:none}
+html.xy-dark .read-divider::before{background:linear-gradient(90deg,rgba(142,200,255,0),rgba(142,200,255,.45))}
+html.xy-dark .read-divider::after{background:linear-gradient(90deg,rgba(142,200,255,.45),rgba(142,200,255,0))}
 .msg{max-width:86%; gap:9px}
 .msg.is-new{animation:xyMsgIn .3s var(--ease)}
 .msg .avatar.sm{width:36px; height:36px; border-radius:50%; font-size:13px}
