@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 昕屿 3.6.7 / 正式版 1.0 发布前静态审计（零第三方依赖） */
+/* 昕屿 3.7.0 / 正式版 1.0 发布前静态审计（零第三方依赖） */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -31,14 +31,14 @@ const update = JSON.parse(read('public/update.json'));
 const pkg = JSON.parse(read('package.json'));
 const releaseMode = process.argv.includes('--release');
 
-check('技术版本递增', app.includes("APP_VERSION = '3.6.7'") && pkg.version === '3.6.7' && update.version === '3.6.7');
-check('服务端版本号同步', read('server.js').includes("const VERSION = '3.6.7'"));
-check('安卓 versionCode/versionName', /versionCode\s+40/.test(gradle) && /versionName\s+"3\.6\.7"/.test(gradle));
-check('WebView UA 同步', main.includes('XinyuApp/3.6.7'));
-check('旧版能识别升级', compareVer('3.6.7', '3.6.6') > 0 && compareVer('3.6.6', '3.6.7') < 0);
+check('技术版本递增', app.includes("APP_VERSION = '3.7.0'") && pkg.version === '3.7.0' && update.version === '3.7.0');
+check('服务端版本号同步', read('server.js').includes("const VERSION = '3.7.0'"));
+check('安卓 versionCode/versionName', /versionCode\s+41/.test(gradle) && /versionName\s+"3\.7\.0"/.test(gradle));
+check('WebView UA 同步', main.includes('XinyuApp/3.7.0'));
+check('旧版能识别升级', compareVer('3.7.0', '3.6.7') > 0 && compareVer('3.6.7', '3.7.0') < 0);
 check('不会错误改成 1.0.0 技术版本', compareVer('1.0.0', '3.5.0') < 0);
 check('正式版 1.0 对外标识', html.includes('正式版 1.0 纪念版') && update.officialName.includes('正式版 1.0'));
-check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.6.7') && html.includes('newyear.js?v=3.6.7'));
+check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.7.0') && html.includes('newyear.js?v=3.7.0'));
 check('活动资源进入 APK', sync.includes('v36-newyear.css') && sync.includes('newyear.js'));
 check('活动远程开关复用 update.json', update.newYearEnabled === true && app.includes("xy:update-info") && ny.includes('newYearEnabled'));
 check('登录成功才初始化活动', app.includes("xy:app-ready") && ny.includes("xy:app-ready"));
@@ -159,14 +159,16 @@ check('表情最近使用（本机 12 个）', app.includes("const RECENT_POP_KE
 check('草稿按房间（切后台保存 + 进房即恢复 + 草稿小标）', app.includes("function draftKeyFor(roomId) { return 'xy_draft_' + roomId; }") && app.includes('function hasRoomDraft(roomId)') && app.includes('function draftRoomSig()') && app.includes("if (loadRoomDraft(id)) toast('已恢复上次没发完的草稿');") && app.includes("dk = el('span', 'draft-mark', '草稿')") && app.includes("if (document.hidden) { lastHiddenAt = Date.now(); try { markRoomRead(state.currentRoomId); } catch {} try { saveRoomDraft(); } catch {} return; }") && app.includes("window.addEventListener('pagehide', () => { try { markRoomRead(state.currentRoomId); } catch {} try { saveRoomDraft(); } catch {} });") && read('public/glass.css').includes('.draft-mark{') && read('public/glass.css').includes('.mroom-chip .draft-mark{'));
 // v3.6.7 F4 手机长按消息菜单：长按 500ms 底部弹大按钮菜单（复制文字 / 引用 / 收藏 / 撤回 / 删除），复用现有操作栏按钮，零接口
 check('手机长按消息菜单（复制 / 引用 / 收藏 / 撤回）', app.includes('const MSG_LP_MS = 500;') && app.includes('function openMsgSheet(row, m)') && app.includes("addItem('复制文字', 'copy')") && app.includes("addItem('引用这条消息', 'reply')") && app.includes('async function copyMessageText(text)') && app.includes("msgList.addEventListener('touchstart', (e) => {") && app.includes('function copyTextFallback(text)') && read('public/glass.css').includes('.msg-sheet-mask{') && read('public/glass.css').includes('.msg-sheet-item{') && read('public/glass.css').includes('html.xy-dark .msg-sheet{'));
+// v3.7.0 ① 消息中心：私聊改整窗（不再弹半窗口）+ 会话/消息时间显示，侧栏与手机底栏「消息」入口
+check('消息中心私聊整窗（不再弹半窗口 + 时间显示）', html.includes('id="messagesView"') && html.includes('id="msgChatPane"') && html.includes('id="btnMsgBack"') && !html.includes('id="dmPanel"') && html.includes('data-mtab="messages"') && app.includes('async function showMessages()') && app.includes('function resetDmState()') && app.includes('function fmtMsgStamp(ts)') && app.includes("frag.appendChild(el('div', 'day-sep dm-day-sep', fmtDay(m.ts)));") && app.includes("const top = el('div', 'dm-conv-top');") && read('public/glass.css').includes('.messages-view{') && read('public/glass.css').includes('.msg-chat-head{'));
 if (releaseMode) {
-  check('正式包不再指向旧 3.5.0 / 3.6.2 / 3.6.3 / 3.6.4 / 3.6.5 / 3.6.6 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO' && update.apkUrl !== 'https://aka.doubaocdn.com/s/cVHktldxBU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/8ZRkE2yrUl' && update.apkUrl !== 'https://aka.doubaocdn.com/s/D6ky26klBN' && update.apkUrl !== 'https://aka.doubaocdn.com/s/MfkkQ9of6t' && update.apkUrl !== 'https://aka.doubaocdn.com/s/jXX9G2PVjL');
-  const apk = path.join(ROOT, 'dist/xinyu-v3.6.7-official-1.0.apk');
+  check('正式包不再指向旧 3.5.0 / 3.6.2 / 3.6.3 / 3.6.4 / 3.6.5 / 3.6.6 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO' && update.apkUrl !== 'https://aka.doubaocdn.com/s/cVHktldxBU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/8ZRkE2yrUl' && update.apkUrl !== 'https://aka.doubaocdn.com/s/D6ky26klBN' && update.apkUrl !== 'https://aka.doubaocdn.com/s/MfkkQ9of6t' && update.apkUrl !== 'https://aka.doubaocdn.com/s/jXX9G2PVjL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/6Hk3gso6KC');
+  const apk = path.join(ROOT, 'dist/xinyu-v3.7.0-official-1.0.apk');
   check('正式 APK 已生成', fs.existsSync(apk) && fs.statSync(apk).size > 1000000, fs.existsSync(apk) ? fs.statSync(apk).size + ' bytes' : 'missing');
   if (fs.existsSync(apk)) {
     const sha = crypto.createHash('sha256').update(fs.readFileSync(apk)).digest('hex');
-    const manifest = path.join(ROOT, 'dist/xinyu-v3.6.7-official-1.0.sha256');
-    check('APK SHA256 校验文件', fs.existsSync(manifest) && read('dist/xinyu-v3.6.7-official-1.0.sha256').includes(sha), sha);
+    const manifest = path.join(ROOT, 'dist/xinyu-v3.7.0-official-1.0.sha256');
+    check('APK SHA256 校验文件', fs.existsSync(manifest) && read('dist/xinyu-v3.7.0-official-1.0.sha256').includes(sha), sha);
   }
 }
 const failed = results.filter((x) => !x.ok);

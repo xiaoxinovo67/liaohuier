@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.6.7';
+  const APP_VERSION = '3.7.0';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.6.7';
+      l.href = 'liquid-dock.css?v=3.7.0';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.6.7';
+    s.src = 'liquid-dock.js?v=3.7.0';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -1073,7 +1073,7 @@
       try {
         const d = JSON.parse(e.data);
         if (!d || !d.message) return;
-        if (state.dmPeer && state.dmPeer.id === d.message.fromId && !$('#dmPanel').hidden) {
+        if (state.dmPeer && state.dmPeer.id === d.message.fromId && !$('#messagesView').hidden && !$('#msgChatPane').hidden) {
           state.dmMessages.push(d.message);
           renderDmMessages();
           api('/api/dm/' + encodeURIComponent(d.message.fromId) + '/read', { method: 'POST', body: {} }).then(() => loadConversations(true)).catch(() => {});
@@ -1646,6 +1646,9 @@
     } else if (state.view === 'friends') {
       glyph.textContent = '友'; name.textContent = '好友'; topic.textContent = '在岛上认识的人';
       search.hidden = true;
+    } else if (state.view === 'messages') {
+      glyph.textContent = '信'; name.textContent = '消息'; topic.textContent = '私聊和群聊';
+      search.hidden = true;
     } else if (state.view === 'game') {
       glyph.textContent = '游'; name.textContent = '游戏厅'; topic.textContent = '4 个多人联机游戏 · 和朋友一起玩';
       search.hidden = true;
@@ -1675,6 +1678,7 @@
     try { syncDockForView(true); } catch {}
   }
   function setView(view) {
+    if (state.view === 'messages' && view !== 'messages' && state.dmPeer) { try { resetDmState(); } catch {} }
     if (state.view === 'chat' && view !== 'chat' && state.currentRoomId) {
       api('/api/rooms/' + encodeURIComponent(state.currentRoomId) + '/focus', { method: 'DELETE', body: {} }).catch(() => {});
     }
@@ -1683,6 +1687,7 @@
     $('#chatView').hidden = view !== 'chat';
     $('#bottleView').hidden = view !== 'bottles';
     $('#friendsView').hidden = view !== 'friends';
+    const messagesView = $('#messagesView'); if (messagesView) messagesView.hidden = view !== 'messages';
     $('#gameView').hidden = view !== 'game';
     const voiceView = $('#voiceView'); if (voiceView) voiceView.hidden = view !== 'voice';
     updateHeader();
@@ -1726,6 +1731,7 @@
     else if (b.dataset.view === 'points') setView('points');
     else if (b.dataset.view === 'dress') setView('dress');
     else if (b.dataset.view === 'friends') showFriends();
+    else if (b.dataset.view === 'messages') showMessages();
   }));
   const mobileTabsEl = $('#mobileTabs');
   let suppressMobileTabClick = false;
@@ -1742,6 +1748,7 @@
       return;
     }
     if (key === 'bottles') { showBottles(); return; }
+    if (key === 'messages') { showMessages(); return; }
     if (key === 'friends') { showFriends(); return; }
     if (key === 'game') { setView('game'); }
   }
@@ -1761,6 +1768,7 @@
       if (closeBtn) closeBtn.click();
       return true;
     }
+    if (state.view === 'messages' && state.dmPeer) { closeDM(); return true; }
     if (state.view !== 'chat') { setView('chat'); return true; }
     return false;
   };
@@ -3306,6 +3314,8 @@
     const fb = $('#friendBadge'), mfb = $('#mFriendBadge');
     const totalNotify = (state.incoming.length || 0) + (state.dmUnread || 0);
     const du = $('#dmUnreadCount'); if (du) du.textContent = String(state.dmUnread || 0);
+    const msb = $('#msgSideBadge');
+    if (msb) { if ((state.dmUnread || 0) > 0) { msb.hidden = false; msb.textContent = state.dmUnread > 99 ? '99+' : String(state.dmUnread); } else msb.hidden = true; }
     if (totalNotify > 0) {
       const t = totalNotify > 99 ? '99+' : String(totalNotify);
       fb.hidden = false; fb.textContent = t;
@@ -3931,8 +3941,15 @@
       if (!silent && err && err.status !== 404) toast(err.message || '加载私聊失败', 'warn');
     }
   }
+  function fmtMsgStamp(ts) {
+    if (!ts) return '';
+    const d = new Date(ts), n = new Date();
+    if (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) return fmtTime(ts);
+    return (d.getMonth() + 1) + '/' + d.getDate();
+  }
   function renderDmConversations() {
-    const box = $('#dmConversations'); if (!box) return;
+    const box = $('#msgConversations'); if (!box) return;
+    const cnt = $('#msgDmCount'); if (cnt) cnt.textContent = String(state.conversations.length || 0);
     if (!state.conversations.length) {
       box.replaceChildren(el('div', 'mini-empty', '还没有好友可以私聊，先去加个好友吧。'));
       return;
@@ -3942,7 +3959,10 @@
       const item = el('button', 'dm-conv-item'); item.type = 'button'; item.dataset.dmOpen = c.peer.id;
       item.appendChild(makeAvatar(c.peer.name, 'sm', c.peer.id));
       const main = el('div', 'dm-conv-main');
-      main.appendChild(el('b', '', c.peer.name + (c.peer.online ? ' · 在线' : '')));
+      const top = el('div', 'dm-conv-top');
+      top.appendChild(el('b', '', c.peer.name + (c.peer.online ? ' · 在线' : '')));
+      if (c.last && c.last.ts) top.appendChild(el('time', 'dm-conv-time', fmtMsgStamp(c.last.ts)));
+      main.appendChild(top);
       const preview = c.last ? ((c.last.fromMe ? '我：' : '') + c.last.text) : '还没有聊天，打个招呼吧';
       main.appendChild(el('span', '', preview));
       item.appendChild(main);
@@ -3955,11 +3975,14 @@
     if (!peer || !peer.id) return;
     state.dmPeer = { id: peer.id, name: peer.name || '好友', avatar: peer.avatar || '', online: !!peer.online };
     state.dmMessages = [];
-    const panel = $('#dmPanel');
-    panel.hidden = false;
+    if (state.view !== 'messages') setView('messages');
+    const list = $('#msgListPane'), pane = $('#msgChatPane');
+    if (list) list.hidden = true;
+    if (pane) pane.hidden = false;
     $('#dmPeerName').textContent = state.dmPeer.name;
     $('#dmPeerState').textContent = state.dmPeer.online ? '在线' : '离线';
     const avBox = $('#dmPeerAvatar'); avBox.replaceChildren(makeAvatar(state.dmPeer.name, 'sm', state.dmPeer.id));
+    const inp0 = $('#dmInput'); if (inp0) inp0.value = '';
     $('#dmMessages').replaceChildren(el('div', 'dm-empty', '加载消息中…'));
     try {
       const d = await api('/api/dm/' + encodeURIComponent(peer.id) + '/messages');
@@ -3969,14 +3992,28 @@
       state.dmUnread = d.unreadTotal || 0;
       $('#dmPeerState').textContent = state.dmPeer.online ? '在线' : '离线';
       renderDmMessages(); renderNavBadges(); loadConversations(true);
-      setTimeout(() => { const inp = $('#dmInput'); if (inp) inp.focus(); }, 60);
+      /* 手机端优先：进私聊不自动聚焦输入框，免得键盘自己弹出来 */
     } catch (err) {
       $('#dmMessages').replaceChildren(el('div', 'dm-empty', err.message || '加载私聊失败'));
     }
   }
-  function closeDM() {
-    const panel = $('#dmPanel'); if (panel) panel.hidden = true;
+  function resetDmState() {
     state.dmPeer = null; state.dmMessages = [];
+    const list = $('#msgListPane'), pane = $('#msgChatPane');
+    if (list) list.hidden = false;
+    if (pane) pane.hidden = true;
+  }
+  function closeDM() {
+    resetDmState();
+    const inp = $('#dmInput'); if (inp) inp.value = '';
+    loadConversations(true).catch(() => {});
+    renderDmConversations();
+  }
+  async function showMessages() {
+    setView('messages');
+    if (!state.dmPeer) resetDmState();
+    try { await loadConversations(true); } catch {}
+    renderDmConversations();
   }
   function renderDmMessages() {
     const box = $('#dmMessages'); if (!box) return;
@@ -3985,7 +4022,10 @@
       return;
     }
     const frag = document.createDocumentFragment();
+    let lastDay = '';
     state.dmMessages.forEach((m) => {
+      const dk = dayKey(m.ts);
+      if (dk !== lastDay) { lastDay = dk; frag.appendChild(el('div', 'day-sep dm-day-sep', fmtDay(m.ts))); }
       const row = el('div', 'dm-msg' + (m.fromMe ? ' is-me' : ''));
       row.appendChild(el('div', 'dm-msg-bubble', m.text));
       const tm = el('time', '', fmtTime(m.ts)); row.appendChild(tm);
@@ -3994,10 +4034,11 @@
     box.replaceChildren(frag);
     box.scrollTop = box.scrollHeight;
   }
-  $('#dmClose') && $('#dmClose').addEventListener('click', closeDM);
-  $('#dmPanel') && $('#dmPanel').addEventListener('click', (e) => { if (e.target === $('#dmPanel')) closeDM(); });
+  $('#btnMsgBack') && $('#btnMsgBack').addEventListener('click', closeDM);
+  $('#btnMsgFriends') && $('#btnMsgFriends').addEventListener('click', () => showFriends());
+  $('#btnGoMessages') && $('#btnGoMessages').addEventListener('click', () => showMessages());
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.dmPeer) closeDM(); });
-  $('#dmConversations') && $('#dmConversations').addEventListener('click', (e) => {
+  $('#msgConversations') && $('#msgConversations').addEventListener('click', (e) => {
     const item = e.target.closest('[data-dm-open]'); if (!item) return;
     const f = state.friends.find((x) => x.id === item.dataset.dmOpen);
     const c = state.conversations.find((x) => x.peer && x.peer.id === item.dataset.dmOpen);
@@ -6313,7 +6354,7 @@
   }
 
   /* ---- 悬浮液态玻璃导航 ---- */
-  const DOCK_KEYS = ['chat', 'bottles', 'friends', 'game', 'me'];
+  const DOCK_KEYS = ['chat', 'bottles', 'messages', 'game', 'me'];
   let dockIndex = -1;
   function spawnDockDrops(i) {
     const dock = $('#mobileTabs'); if (!dock) return;
@@ -6360,7 +6401,7 @@
     if (cur && animate) { cur.classList.remove('is-pop'); void cur.offsetWidth; cur.classList.add('is-pop'); }
   }
   function syncDockForView(animate = true) {
-    const map = { chat: 0, bottles: 1, friends: 2, game: 3, voice: 3, listen: 3, points: 4, dress: 4 };
+    const map = { chat: 0, bottles: 1, friends: 2, messages: 2, game: 3, voice: 3, listen: 3, points: 4, dress: 4 };
     const i = map[state.view]; if (i === undefined) return;
     setDockIndex(i, animate, state.view);
   }
@@ -6609,7 +6650,7 @@
   setInterval(() => { if (state.me && !document.hidden && navigator.onLine && (state.failedRetries.size || state.failedMedia.size || state.failedGroup.size)) autoRetryFailed(); }, 20000);
 
   window.xyApp = {
-    state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles,
+    state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles, showMessages, openDM, closeDM,
     isWeb: IS_WEB, APP_VERSION: APP_VERSION, autoRetryFailed,
     archiveRecent, archiveGetRoom, archiveStats, exportLocalArchive, importLocalArchive, loadOlderMessages,
     sendText: deliverTextMessage

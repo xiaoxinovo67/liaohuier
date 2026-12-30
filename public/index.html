@@ -9,20 +9,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https://xiaoxinovo.cc.cd https://xinyu.pc.ci; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.6.7" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.6.7">
-<link rel="stylesheet" href="glass.css?v=3.6.7">
-<link rel="stylesheet" href="wallpapers.css?v=3.6.7">
-<link rel="stylesheet" href="games-online.css?v=3.6.7">
-<link rel="stylesheet" href="voice-hall.css?v=3.6.7">
-<link rel="stylesheet" href="listen-room.css?v=3.6.7">
-<link rel="stylesheet" href="points.css?v=3.6.7">
-<link rel="stylesheet" href="dress.css?v=3.6.7">
-<link rel="stylesheet" href="v32.css?v=3.6.7">
-<link rel="stylesheet" href="v33.css?v=3.6.7">
-<link rel="stylesheet" href="v34.css?v=3.6.7">
-<link rel="stylesheet" href="v35.css?v=3.6.7">
-<link rel="stylesheet" href="v36-newyear.css?v=3.6.7">
+<link rel="icon" href="favicon.svg?v=3.7.0" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.7.0">
+<link rel="stylesheet" href="glass.css?v=3.7.0">
+<link rel="stylesheet" href="wallpapers.css?v=3.7.0">
+<link rel="stylesheet" href="games-online.css?v=3.7.0">
+<link rel="stylesheet" href="voice-hall.css?v=3.7.0">
+<link rel="stylesheet" href="listen-room.css?v=3.7.0">
+<link rel="stylesheet" href="points.css?v=3.7.0">
+<link rel="stylesheet" href="dress.css?v=3.7.0">
+<link rel="stylesheet" href="v32.css?v=3.7.0">
+<link rel="stylesheet" href="v33.css?v=3.7.0">
+<link rel="stylesheet" href="v34.css?v=3.7.0">
+<link rel="stylesheet" href="v35.css?v=3.7.0">
+<link rel="stylesheet" href="v36-newyear.css?v=3.7.0">
 </head>
 <body>
 
@@ -175,6 +175,12 @@
     </button>
 
     <div class="sb-scroll">
+      <p class="sb-label">消息 <span>MESSAGES</span><b class="nav-badge" id="msgSideBadge" hidden>0</b></p>
+      <nav class="side-nav msg-nav" aria-label="消息中心">
+        <button class="side-link" type="button" data-view="messages" id="btnMessagesSide">
+          <svg class="ico"><use href="#i-send"/></svg><span>私聊与群聊</span><b class="tag-soon">新</b>
+        </button>
+      </nav>
       <p class="sb-label">频道 <span>CHANNELS</span><b id="roomCount">0</b></p>
       <nav class="rooms" id="roomList" aria-label="房间列表"></nav>
       <p class="sb-label">玩法 <span>EXPLORE</span></p>
@@ -456,8 +462,8 @@
         <div><p class="eyebrow">FRIENDS</p><h2>在岛上认识的人</h2><p>在漂流瓶里回复，或者在在线成员旁点“加好友”，对方同意后就会出现在这里。</p></div>
       </div>
       <div class="dm-conv-card">
-        <div class="col-head"><div><h3>私聊消息</h3><p>只和好友聊天，消息会实时送达；好友在线时也可以直接邀请组队。</p></div><span class="soft-badge" id="dmUnreadCount">0</span></div>
-        <div class="dm-conv-list" id="dmConversations"><div class="mini-empty">正在加载私聊…</div></div>
+        <div class="col-head"><div><h3>私聊与群聊</h3><p>好友私聊和群聊都搬到「消息」里了，点开就是整扇窗口，不再弹小卡片。</p></div><span class="soft-badge" id="dmUnreadCount">0</span></div>
+        <button class="btn btn-ghost" type="button" id="btnGoMessages">去消息中心 →</button>
       </div>
       <div class="friends-grid">
         <div class="friend-col">
@@ -474,6 +480,30 @@
             <div id="friendBlacklist"></div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- 消息中心：私聊 + 群聊（整窗，v3.7.0） -->
+    <section class="view messages-view" id="messagesView" hidden>
+      <div class="msg-list-pane" id="msgListPane">
+        <div class="msg-list-head">
+          <div><p class="eyebrow">MESSAGES</p><h2>消息</h2><p>私聊和群聊都在这里，点开就是一整扇窗口。</p></div>
+          <button class="btn btn-ghost" type="button" id="btnMsgFriends">好友管理</button>
+        </div>
+        <div class="msg-sec-title"><b>私聊</b><span id="msgDmCount">0</span></div>
+        <div class="dm-conv-list msg-conv-list" id="msgConversations"><div class="mini-empty">正在加载消息…</div></div>
+      </div>
+      <div class="msg-chat-pane" id="msgChatPane" hidden>
+        <div class="msg-chat-head">
+          <button class="icon-btn msg-back" type="button" id="btnMsgBack" aria-label="返回消息列表">‹</button>
+          <span class="dm-peer-avatar" id="dmPeerAvatar"></span>
+          <div class="dm-peer"><b id="dmPeerName">好友</b><span id="dmPeerState">在线</span></div>
+        </div>
+        <div class="dm-messages" id="dmMessages"></div>
+        <form class="dm-form" id="dmForm">
+          <input id="dmInput" type="text" maxlength="1000" placeholder="发消息…" autocomplete="off" aria-label="私聊消息">
+          <button type="submit" id="dmSend">发送</button>
+        </form>
       </div>
     </section>
 
@@ -555,7 +585,7 @@
     <span class="dock-lens" id="dockLens" aria-hidden="true"><i class="lens-blob"></i><i class="lens-sheen"></i></span>
     <button class="mtab is-active" type="button" data-mtab="chat"><svg class="ico"><use href="#i-hash"/></svg><span>聊天</span></button>
     <button class="mtab" type="button" data-mtab="bottles"><svg class="ico"><use href="#i-bottle"/></svg><span>漂流瓶</span><em class="mtab-badge" id="mBottleBadge" hidden>0</em></button>
-    <button class="mtab" type="button" data-mtab="friends"><svg class="ico"><use href="#i-friend"/></svg><span>好友</span><em class="mtab-badge" id="mFriendBadge" hidden>0</em></button>
+    <button class="mtab" type="button" data-mtab="messages"><svg class="ico"><use href="#i-send"/></svg><span>消息</span><em class="mtab-badge" id="mFriendBadge" hidden>0</em></button>
     <button class="mtab" type="button" data-mtab="game"><svg class="ico"><use href="#i-game"/></svg><span>游戏</span></button>
     <button class="mtab" type="button" data-mtab="me"><svg class="ico"><use href="#i-user"/></svg><span>我的</span></button>
   </nav>
@@ -603,7 +633,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.6.7 · 进入软件时优先提醒新版本</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.7.0 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -827,21 +857,6 @@
   </div>
 </div>
 
-<!-- 好友私聊面板 -->
-<div class="dm-overlay" id="dmPanel" hidden>
-  <div class="dm-card" role="dialog" aria-modal="true" aria-label="好友私聊">
-    <div class="dm-head">
-      <div class="dm-peer"><span class="dm-peer-avatar" id="dmPeerAvatar"></span><div><b id="dmPeerName">好友</b><span id="dmPeerState">在线</span></div></div>
-      <button class="dm-close" id="dmClose" type="button" aria-label="关闭私聊">×</button>
-    </div>
-    <div class="dm-messages" id="dmMessages"></div>
-    <form class="dm-form" id="dmForm">
-      <input id="dmInput" type="text" maxlength="1000" placeholder="发消息…" autocomplete="off" aria-label="私聊消息">
-      <button type="submit" id="dmSend">发送</button>
-    </form>
-  </div>
-</div>
-
 <!-- v3.4.0 岛屿大厅 / 通用弹层 / 海面音景 -->
 <div class="v34-overlay island-overlay" id="islandOverlay" hidden>
   <div class="island-shell" role="dialog" aria-modal="true" aria-label="岛屿大厅">
@@ -875,15 +890,15 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.6.7"></script>
-<script src="app.js?v=3.6.7" defer></script>
-<script src="games-online.js?v=3.6.7" defer></script>
-<script src="voice-hall.js?v=3.6.7" defer></script>
-<script src="listen-room.js?v=3.6.7" defer></script>
-<script src="points.js?v=3.6.7" defer></script>
-<script src="dress.js?v=3.6.7" defer></script>
-<script src="v34.js?v=3.6.7" defer></script>
-<script src="v35.js?v=3.6.7" defer></script>
-<script src="newyear.js?v=3.6.7" defer></script>
+<script src="config.js?v=3.7.0"></script>
+<script src="app.js?v=3.7.0" defer></script>
+<script src="games-online.js?v=3.7.0" defer></script>
+<script src="voice-hall.js?v=3.7.0" defer></script>
+<script src="listen-room.js?v=3.7.0" defer></script>
+<script src="points.js?v=3.7.0" defer></script>
+<script src="dress.js?v=3.7.0" defer></script>
+<script src="v34.js?v=3.7.0" defer></script>
+<script src="v35.js?v=3.7.0" defer></script>
+<script src="newyear.js?v=3.7.0" defer></script>
 </body>
 </html>

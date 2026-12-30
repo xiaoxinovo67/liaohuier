@@ -344,7 +344,7 @@
   const AMB_LABELS = { wave: '海浪', rain: '小雨', fire: '篝火', cafe: '咖啡馆' };
   const AMB_ICONS = { wave: '🌊', rain: '🌧️', fire: '🔥', cafe: '☕' };
   const Amb = {
-    ctx: null, master: null, nodes: [], type: '', crackleTimer: 0, vol: Number(localStorage.getItem('xy_ambient_vol') || 45),
+    ctx: null, master: null, nodes: [], type: '', crackleTimer: 0, vol: (() => { try { return Number(localStorage.getItem('xy_ambient_vol') || 45); } catch { return 45; } })(),
     ensure() {
       if (this.ctx) return this.ctx;
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) throw new Error('当前浏览器不支持音景合成');
@@ -408,7 +408,7 @@
     },
     setVol(v) {
       this.vol = Math.max(0, Math.min(100, Number(v) || 0));
-      localStorage.setItem('xy_ambient_vol', String(this.vol));
+      try { localStorage.setItem('xy_ambient_vol', String(this.vol)); } catch {}
       if (this.master) this.master.gain.value = this.vol / 100 * 0.55;
     },
   };
