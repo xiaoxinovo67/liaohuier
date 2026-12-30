@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.8.0';
+  const APP_VERSION = '3.8.1';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.8.0';
+      l.href = 'liquid-dock.css?v=3.8.1';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.8.0';
+    s.src = 'liquid-dock.js?v=3.8.1';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -1400,15 +1400,19 @@
     if (opts.auto && state.autoPromptedVersion === info.version) return;
     if (opts.auto) state.autoPromptedVersion = info.version;
     const notes = String(info.notes || '修复问题并带来新体验').replace(/\\n/g, '\n');
+    /* v3.8.1 双版本包：内置 OpenCode 版（有原生桥）拿 full 包，轻量版/网站拿 lite 包；老字段 apkUrl 兜底 */
+    const hasOc = !!ocBridge();
+    const apkUrl = hasOc ? (info.apkUrlFull || info.apkUrl) : (info.apkUrlLite || info.apkUrl);
+    const sizeStr = (hasOc ? info.sizeTextFull : info.sizeTextLite) || info.sizeText;
     const ok = await askConfirm({
       title: '发现新版本 v' + String(info.version),
-      desc: notes + (info.sizeText ? '\n安装包大小：' + info.sizeText : '') + '\n点击“立即更新”会打开系统浏览器下载 APK，下载完成后点击安装即可。',
+      desc: notes + (sizeStr ? '\n安装包大小：' + sizeStr : '') + '\n点击“立即更新”会打开系统浏览器下载 APK，下载完成后点击安装即可。',
       okText: '立即更新',
       cancelText: '稍后再说',
       danger: false,
     });
-    if (!ok || !info.apkUrl) return;
-    try { window.open(info.apkUrl, '_blank'); } catch { location.href = info.apkUrl; }
+    if (!ok || !apkUrl) return;
+    try { window.open(apkUrl, '_blank'); } catch { location.href = apkUrl; }
   }
   const btnCheckUpdate = $('#btnCheckUpdate'); if (btnCheckUpdate) btnCheckUpdate.addEventListener('click', () => checkUpdate(false));
   // 更新卡片上的技术版本号跟着 APP_VERSION 走，以后发版不用再手动改这行字
@@ -4375,7 +4379,10 @@
   /* ================= v3.7 ③ AI 好友（配置/聊天记录只存本机；服务器只存身份/人设/谁能@） ================= */
   const AI_CFG_PREFIX = 'xy_ai_cfg_', AI_CHAT_PREFIX = 'xy_ai_chat_', AI_ARC_PREFIX = 'xy_ai_arch_', AI_ARC_TS_PREFIX = 'xy_ai_arc_ts_';
   const AI_ARC_EVERY = 12 * 3600 * 1000, AI_CHAT_MAX = 400, AI_CTX_MIN = 8192, AI_CTX_MAX = 104857600;
-  const AI_OC_DEFAULT_BASE = 'http://127.0.0.1:4097/v1', AI_OC_DEFAULT_MODEL = 'opencode/hy4-flash-free';
+  const AI_OC_DEFAULT_BASE = 'http://127.0.0.1:4097/v1', AI_OC_DEFAULT_MODEL = 'opencode/big-pickle';
+  /* v3.8.1 内置 OpenCode 引擎：直接调本机 opencode 的 /api/*（Basic 认证口令与 OpenCodeEngineBridge.java 里的一致） */
+  const OC_API_BASE = 'http://127.0.0.1:4097', OC_API_PASS = 'xinyu-oc-local-2026';
+  function ocAuthHeader() { try { return 'Basic ' + btoa('opencode:' + OC_API_PASS); } catch { return ''; } }
   const aiHandled = new Set();
   function aiLoadCfg(aiId) { try { const o = JSON.parse(localStorage.getItem(AI_CFG_PREFIX + aiId) || 'null'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } }
   function aiSaveCfg(aiId, cfg) { try { localStorage.setItem(AI_CFG_PREFIX + aiId, JSON.stringify(cfg || {})); } catch {} }
@@ -4539,10 +4546,85 @@
       throw e;
     } finally { clearTimeout(tid); }
   }
+  /* ----- v3.8.1 本机 OpenCode 引擎接口（内置在「full」版 App 的 lib/arm64-v8a 里，跑在 127.0.0.1:4097） ----- */
+  async function ocApiFetch(path, opts) {
+    opts = opts || {};
+    const ac = new AbortController(); const tid = setTimeout(() => ac.abort(), opts.timeoutMs || 20000);
+    try {
+      const headers = Object.assign({ Accept: 'application/json', Authorization: ocAuthHeader() }, opts.headers || {});
+      if (opts.body) headers['Content-Type'] = 'application/json';
+      const r = await fetch(OC_API_BASE + path, { method: opts.method || 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined, signal: ac.signal });
+      let d = {}; try { d = await r.json(); } catch {}
+      if (!r.ok) { const e = new Error((d && d.message) || ('HTTP ' + r.status)); e.status = r.status; e.data = d; throw e; }
+      return d;
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw new Error('本机 OpenCode 引擎没响应（超时），看下「我的 → OpenCode 引擎」是不是「运行中」');
+      throw e;
+    } finally { clearTimeout(tid); }
+  }
+  async function ocFetchModels() {
+    let ids = [];
+    try {
+      const d = await ocApiFetch('/api/model', { timeoutMs: 12000 });
+      const arr = Array.isArray(d && d.data) ? d.data : [];
+      ids = arr.map((m) => (m && m.providerID && (m.id || m.modelID)) ? (m.providerID + '/' + (m.id || m.modelID)) : '').filter(Boolean);
+    } catch (e) { /* 拿不到就退回默认模型 */ }
+    if (!ids.length) {
+      try {
+        const d2 = await ocApiFetch('/api/model/default', { timeoutMs: 12000 });
+        const m = d2 && d2.data;
+        if (m && m.providerID && (m.id || m.modelID)) ids = [m.providerID + '/' + (m.id || m.modelID)];
+      } catch (e) {}
+    }
+    ids = Array.from(new Set(ids));
+    if (!ids.length) throw new Error('连不上本机 OpenCode 引擎：先到「我的 → OpenCode 引擎」点「启动引擎」，等它显示「运行中」再试');
+    return ids;
+  }
+  function ocPromptFromMessages(ai, messages) {
+    const sys = (messages.find((m) => m && m.role === 'system') || {}).content || '';
+    const rest = messages.filter((m) => m && m.role !== 'system');
+    const last = (rest.length && rest[rest.length - 1].role === 'user') ? rest.pop() : { content: '' };
+    let p = '';
+    if (sys) p += '【角色设定（必须遵守）】\n' + sys + '\n\n';
+    if (rest.length) {
+      p += '【之前的对话记录】\n';
+      rest.forEach((m) => { p += (m.role === 'user' ? '用户：' : ((ai && ai.name) || 'AI') + '：') + String(m.content || '').replace(/\n+/g, ' ') + '\n'; });
+      p += '\n';
+    }
+    p += '【现在请你以「' + ((ai && ai.name) || 'AI') + '」的身份，直接回复用户最新这句话（不要带“用户：”或名字前缀，不要复述对话记录）】\n用户：' + String(last.content || '');
+    return p;
+  }
+  async function ocGenerate(ai, messages) {
+    const cfg = aiLoadCfg(ai.id);
+    const model = aiEffModel(ai, cfg);
+    const body = { prompt: ocPromptFromMessages(ai, messages) };
+    if (model && model !== AI_OC_DEFAULT_MODEL) {
+      const ix = model.indexOf('/');
+      const providerID = ix > 0 ? model.slice(0, ix) : 'opencode';
+      const id = ix > 0 ? model.slice(ix + 1) : model;
+      if (providerID && id) body.model = { providerID, id };
+    }
+    let d;
+    try { d = await ocApiFetch('/api/experimental/generate/text', { method: 'POST', body, timeoutMs: 90000 }); }
+    catch (e) {
+      const j = e && e.data;
+      if (j && j.reason === 'rate_limit') throw new Error('免费模型这会儿用量到上限了，歇一会儿再聊（OpenCode 官方免费模型有限额）');
+      if (j && j._tag === 'ModelNotFoundError') throw new Error('本机引擎里没有模型「' + model + '」，去面板点「获取模型」重新选一个');
+      if (e && e.status === 401) throw new Error('本机引擎口令对不上（App 内引擎版本不一致？重装 App 试试）');
+      throw e;
+    }
+    const text = d && d.data && d.data.text;
+    if (typeof text !== 'string' || !text.trim()) throw new Error('本机 OpenCode 返回了空内容');
+    return text.trim();
+  }
   async function aiChatCompletion(ai, messages) {
     const cfg = aiLoadCfg(ai.id);
+    if (ai.kind === 'opencode') {
+      if (!ocBridge()) throw new Error('这个 AI 用的是本机 OpenCode 引擎：需要安装「内置 OpenCode 版」安卓 App；或者点右上角「面板」改填自己的 API。');
+      return ocGenerate(ai, messages);
+    }
     const base = aiEffBase(ai, cfg), model = aiEffModel(ai, cfg);
-    if (!base) throw new Error(ai.kind === 'opencode' ? '还没装 OpenCode 引擎：去「我的 → OpenCode 引擎」点安装，或在面板里改填自定义 API。' : '还没填接口地址，点右上角「面板」填一下 API 吧。');
+    if (!base) throw new Error('还没填接口地址，点右上角「面板」填一下吧（自定义 API 需要填接口地址）。');
     if (!model) throw new Error('还没填模型名，点右上角「面板」点「获取模型」选一个吧。');
     return aiRawChat(base, cfg.apiKey || '', model, messages, 90000);
   }
@@ -4607,9 +4689,15 @@
     const m = $('#aiPanelModal'); if (!m) return;
     const cfg = isNew ? {} : aiLoadCfg(ai.id);
     const t = $('#aiPanelTitle'); if (t) t.textContent = isNew ? '新建 AI 好友' : ('AI 面板 · ' + ai.name);
-    $('#aiFormName').value = isNew ? 'OpenCode 助手' : ai.name;
-    $('#aiFormKind').value = isNew ? 'opencode' : (ai.kind || 'opencode');
-    $('#aiFormKind').disabled = !isNew;
+    const ocAvail = !!ocBridge();   /* 网站版 / 轻量版（没有本机引擎桥）：默认没有 OpenCode，选项也藏起来，默认用自定义 API */
+    const kindSel = $('#aiFormKind');
+    if (kindSel) {
+      const ocOpt = kindSel.querySelector('option[value="opencode"]');
+      if (ocOpt) { ocOpt.disabled = !ocAvail; ocOpt.hidden = !ocAvail; }
+      kindSel.value = isNew ? (ocAvail ? 'opencode' : 'custom') : (ai.kind || (ocAvail ? 'opencode' : 'custom'));
+      kindSel.disabled = !isNew;
+    }
+    $('#aiFormName').value = isNew ? (ocAvail ? 'OpenCode 助手' : 'AI 好友') : ai.name;
     $('#aiFormPersona').value = isNew ? '' : (ai.persona || '');
     $('#aiFormWorld').value = isNew ? '' : (ai.world || '');
     $('#aiFormBase').value = isNew ? '' : (cfg.baseUrl || '');
@@ -4626,22 +4714,55 @@
     const del = $('#btnAiDelete'); if (del) del.hidden = isNew;
     m.hidden = false;
   }
+  function aiFillModelList(ids) {
+    const dl = $('#aiModelList');
+    if (dl) { const frag = document.createDocumentFragment(); ids.forEach((id) => { const o = document.createElement('option'); o.value = id; frag.appendChild(o); }); dl.replaceChildren(frag); }
+    if (ids.length && !($('#aiFormModel').value || '').trim()) $('#aiFormModel').value = ids[0];
+  }
   async function aiPanelFetchModels(silent) {
+    const kindSel = $('#aiFormKind');
+    const isOc = !!(kindSel && kindSel.value === 'opencode');
+    if (isOc) {
+      if (!ocBridge()) { aiSetTestState('这个版本没有内置 OpenCode 引擎（要装「内置 OpenCode 版」App）', 'err'); return []; }
+      aiSetTestState('正在获取本机 OpenCode 模型…', '');
+      try {
+        const ids = await ocFetchModels();
+        aiFillModelList(ids);
+        aiSetTestState('连接成功 · 拿到 ' + ids.length + ' 个模型', 'ok');
+        if (!silent) toast('已获取 ' + ids.length + ' 个模型：' + ids.slice(0, 4).join('、') + (ids.length > 4 ? '…' : ''));
+        return ids;
+      } catch (err) { aiSetTestState((err && err.message) || '获取模型失败', 'err'); if (!silent) toast((err && err.message) || '获取模型失败', 'warn'); return []; }
+    }
     const baseUrl = ($('#aiFormBase').value || '').trim().replace(/\/+$/, '');
     const key = ($('#aiFormKey').value || '').trim();
-    if (!baseUrl) { aiSetTestState('先填接口地址（OpenCode 本地引擎默认 http://127.0.0.1:4097/v1）', 'err'); if (!silent) toast('先填接口地址', 'warn'); return []; }
+    if (!baseUrl) { aiSetTestState('先填接口地址（OpenAI 兼容，例如 https://api.example.com/v1）', 'err'); if (!silent) toast('先填接口地址', 'warn'); return []; }
     aiSetTestState('正在获取模型…', '');
     try {
       const ids = await aiFetchModels(baseUrl, key);
-      const dl = $('#aiModelList');
-      if (dl) { const frag = document.createDocumentFragment(); ids.forEach((id) => { const o = document.createElement('option'); o.value = id; frag.appendChild(o); }); dl.replaceChildren(frag); }
-      if (ids.length && !($('#aiFormModel').value || '').trim()) $('#aiFormModel').value = ids[0];
+      aiFillModelList(ids);
       if (ids.length) { aiSetTestState('连接成功 · 拿到 ' + ids.length + ' 个模型', 'ok'); if (!silent) toast('已获取 ' + ids.length + ' 个模型：' + ids.slice(0, 4).join('、') + (ids.length > 4 ? '…' : '')); }
       else aiSetTestState('连接成功，但接口没返回模型列表，手动填模型名吧', 'ok');
       return ids;
     } catch (err) { aiSetTestState((err && err.message) || '连接失败', 'err'); if (!silent) toast((err && err.message) || '获取模型失败', 'warn'); return []; }
   }
   async function aiPanelTest() {
+    const kindSel = $('#aiFormKind');
+    const isOc = !!(kindSel && kindSel.value === 'opencode');
+    if (isOc) {
+      if (!ocBridge()) { aiSetTestState('这个版本没有内置 OpenCode 引擎（要装「内置 OpenCode 版」App）', 'err'); return; }
+      aiSetTestState('正在测试本机 OpenCode 引擎…', '');
+      try {
+        const info = await ocApiFetch('/api/info', { timeoutMs: 8000 });
+        let ids = [];
+        try { ids = await ocFetchModels(); aiFillModelList(ids); } catch (e) {}
+        aiSetTestState('连接成功 · 本机 OpenCode v' + ((info && info.version) || '?') + ' 在运行' + (ids.length ? '，模型 ' + ids.length + ' 个' : ''), 'ok');
+        toast('测试连接成功：本机 OpenCode 引擎正常');
+      } catch (e) {
+        const msg = '连不上本机引擎（先在「我的 → OpenCode 引擎」点「启动引擎」等它显示「运行中」）';
+        aiSetTestState(msg, 'err'); toast(msg, 'warn');
+      }
+      return;
+    }
     const baseUrl = ($('#aiFormBase').value || '').trim().replace(/\/+$/, '');
     const key = ($('#aiFormKey').value || '').trim();
     const model = ($('#aiFormModel').value || '').trim();
@@ -4650,7 +4771,7 @@
     try {
       const ids = await aiFetchModels(baseUrl, key);
       if (ids.length) {
-        const dl = $('#aiModelList'); if (dl) { const frag = document.createDocumentFragment(); ids.forEach((id) => { const o = document.createElement('option'); o.value = id; frag.appendChild(o); }); dl.replaceChildren(frag); }
+        aiFillModelList(ids);
         if (!model) $('#aiFormModel').value = ids[0];
         aiSetTestState('连接成功 · 模型可用（' + ids.length + ' 个）', 'ok'); toast('测试连接成功'); return;
       }
@@ -4661,7 +4782,7 @@
     } catch (e) { aiSetTestState('连接失败：' + ((e && e.message) || '网络错误'), 'err'); toast('连接失败：' + ((e && e.message) || '网络错误'), 'warn'); }
   }
   async function saveAiPanel() {
-    const name = ($('#aiFormName').value || '').trim() || 'OpenCode 助手';
+    const name = ($('#aiFormName').value || '').trim() || (ocBridge() ? 'OpenCode 助手' : 'AI 好友');
     const kind = aiEditingNew ? ($('#aiFormKind').value === 'custom' ? 'custom' : 'opencode') : undefined;
     const persona = $('#aiFormPersona').value || '';
     const world = $('#aiFormWorld').value || '';
@@ -4866,23 +4987,24 @@
   try { window.addEventListener('xy:roomupdate', () => { try { renderRoomAiChips(); const m = $('#roomAiModal'); if (m && !m.hidden) { const room = (state.rooms || []).find((r) => r.id === state.currentRoomId); if (room) renderRoomAiList(room); } } catch {} }); } catch {}
 
   /* ================= v3.7 ④ 安卓本机 OpenCode 引擎（只装手机本地，不走服务器） ================= */
-  const OC_PORT = 4097, OC_DEFAULT_MODEL = 'opencode/hy4-flash-free';
+  const OC_PORT = 4097, OC_DEFAULT_MODEL = 'opencode/big-pickle';
   let ocPollTimer = null;
   function ocBridge() { try { return window.XinyuOpencode || null; } catch { return null; } }
   function ocParse(s) { try { return typeof s === 'string' ? JSON.parse(s) : (s && typeof s === 'object' ? s : {}); } catch { return {}; } }
   function ocRender(st) {
     const b = ocBridge();
+    const card = $('#ocCard');
     const badge = $('#ocBadge'), txt = $('#ocState'), bar = $('#ocProgress'), fill = $('#ocProgressBar');
     const bInst = $('#btnOcInstall'), bStart = $('#btnOcStart'), bRem = $('#btnOcRemove');
     if (!badge || !txt) return;
     st = st || {};
     const setBadge = (s, cls) => { badge.textContent = s; badge.className = 'oc-badge' + (cls ? ' ' + cls : ''); };
     if (!b) {
-      setBadge('仅安卓 App 内可安装', '');
-      txt.textContent = '你现在用的是网页版（或电脑端），装不了「手机本地引擎」。想用免费模型请在安卓 App 里点「我的 → 安装到手机本地」；也可以不装，直接给 AI 好友填自己的 API。';
-      if (bInst) bInst.hidden = true; if (bStart) bStart.hidden = true; if (bRem) bRem.hidden = true; if (bar) bar.hidden = true;
+      /* 网站版 / 轻量版（lite）默认没有 OpenCode：整个卡片隐藏，不占地方、不提示安装 */
+      if (card) card.hidden = true;
       return;
     }
+    if (card) card.hidden = false;
     const phase = String(st.phase || '');
     if (!st.supported) {
       setBadge('这台手机暂不支持', '');
@@ -4890,31 +5012,38 @@
       if (bInst) bInst.hidden = true; if (bStart) bStart.hidden = true; if (bRem) bRem.hidden = st.installed !== true; if (bar) bar.hidden = true;
       return;
     }
-    if (phase === 'downloading' || phase === 'extracting') {
-      setBadge(phase === 'downloading' ? '正在下载…' : '正在解压…', 'busy');
+    if (phase === 'downloading' || phase === 'extracting' || phase === 'starting') {
+      const busyLabel = phase === 'downloading' ? '正在下载…' : (phase === 'extracting' ? '正在解压…' : '正在启动…');
+      setBadge(busyLabel, 'busy');
       const pct = Math.max(0, Math.min(100, Number(st.progress) || 0));
-      txt.textContent = (st.message || '正在把 OpenCode 引擎下载到手机本地…') + ' ' + pct + '%';
-      if (bar) { bar.hidden = false; if (fill) fill.style.width = pct + '%'; }
-      if (bInst) { bInst.hidden = false; bInst.disabled = true; bInst.textContent = '安装中…'; }
+      if (phase === 'starting') {
+        txt.textContent = st.message || '正在启动 OpenCode 引擎…（首次启动要几秒）';
+        if (bar) bar.hidden = true;
+      } else {
+        txt.textContent = (st.message || '正在把 OpenCode 引擎下载到手机本地…') + ' ' + pct + '%';
+        if (bar) { bar.hidden = false; if (fill) fill.style.width = pct + '%'; }
+      }
+      if (bInst) { bInst.hidden = false; bInst.disabled = phase === 'downloading' || phase === 'extracting'; bInst.textContent = phase === 'starting' ? '安装到手机本地' : '安装中…'; }
       if (bStart) bStart.hidden = true; if (bRem) bRem.hidden = true;
       return;
     }
     if (bInst) { bInst.disabled = false; bInst.textContent = '安装到手机本地'; }
     if (bar) bar.hidden = true;
+    const builtin = !!st.builtin;
     if (st.installed && st.running) {
       setBadge('运行中', 'ok');
-      txt.textContent = 'OpenCode 引擎已在本机运行（' + (st.baseUrl || ('http://127.0.0.1:' + OC_PORT + '/v1')) + '）。新建 AI 好友选「OpenCode」类型就能用免费模型（免费模型有官方每日次数/限时限制）。';
-      if (bInst) bInst.hidden = true; if (bStart) bStart.hidden = true; if (bRem) bRem.hidden = false;
+      txt.textContent = (builtin ? '内置 OpenCode 引擎已在本机运行' : 'OpenCode 引擎已在本机运行') + '（' + (st.baseUrl || ('http://127.0.0.1:' + OC_PORT + '/v1')) + '）。新建 AI 好友选「OpenCode」类型就能用免费模型（默认 opencode/big-pickle，免费模型有官方用量限制）。';
+      if (bInst) bInst.hidden = true; if (bStart) bStart.hidden = true; if (bRem) bRem.hidden = builtin;
       return;
     }
     if (st.installed) {
       setBadge('已安装 · 未启动', '');
-      txt.textContent = phase === 'error' ? ('引擎已装在本地，但启动失败：' + (st.message || '未知原因')) : '引擎已装在手机本地，点「启动引擎」就能用。';
-      if (bInst) bInst.hidden = true; if (bStart) bStart.hidden = false; if (bRem) bRem.hidden = false;
+      txt.textContent = phase === 'error' ? ('引擎已装在本地，但启动失败：' + (st.message || '未知原因')) : (builtin ? 'OpenCode 已内置在 App 里（不用下载、不占服务器），点「启动引擎」就能用。' : '引擎已装在手机本地，点「启动引擎」就能用。');
+      if (bInst) bInst.hidden = true; if (bStart) bStart.hidden = false; if (bRem) bRem.hidden = builtin;
       return;
     }
     setBadge(phase === 'error' ? '安装失败' : '未安装', phase === 'error' ? '' : '');
-    txt.textContent = phase === 'error' ? ('安装没成功：' + (st.message || '未知错误') + '。也可以先给 AI 好友填自己的 API。') : (st.message || ('点下面按钮把 OpenCode 引擎下载到手机本地（约 270MB，只存在你手机里，不经过昕屿服务器）。不装也能正常聊天。'));
+    txt.textContent = phase === 'error' ? ('安装没成功：' + (st.message || '未知错误') + '。也可以先给 AI 好友填自己的 API。') : (st.message || '点下面按钮把 OpenCode 引擎下载到手机本地（只装在手机里，不占服务器）。');
     if (bInst) bInst.hidden = false; if (bStart) bStart.hidden = true; if (bRem) bRem.hidden = true;
   }
   function ocRefresh() { const b = ocBridge(); if (!b) { ocRender({}); return; } try { ocRender(ocParse(b.status())); } catch { ocRender({}); } }
@@ -4926,7 +5055,7 @@
       const b = ocBridge(); if (!b) { clearInterval(ocPollTimer); ocPollTimer = null; return; }
       let st = {}; try { st = ocParse(b.status()); } catch {}
       ocRender(st);
-      const busy = st.phase === 'downloading' || st.phase === 'extracting';
+      const busy = st.phase === 'downloading' || st.phase === 'extracting' || st.phase === 'starting';
       if (!busy || n > 1800) {
         clearInterval(ocPollTimer); ocPollTimer = null;
         if (st.installed && st.running) { try { localStorage.setItem('xy_oc_base', st.baseUrl || ('http://127.0.0.1:' + OC_PORT + '/v1')); localStorage.setItem('xy_oc_model', st.model || OC_DEFAULT_MODEL); localStorage.setItem('xy_oc_installed', '1'); } catch {} }

@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.8.0 · 正式版 1.0 · 消息中心完整版）
+# 昕屿 XIN ISLE · 聊天室（v3.8.1 · 正式版 1.0 · 双版本包 + 内置 OpenCode 引擎）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -32,6 +32,18 @@ liaohuier/
 ```
 
 
+## v3.8.1（双版本包：轻量版 + 内置 OpenCode 版；网站版默认没有 OpenCode）
+
+- **两个 APK**：`dist/xinyu-v3.8.1-lite-official-1.0.apk`（轻量版，约 26MB，和 v3.8.0 一样不含 OpenCode）与 `dist/xinyu-v3.8.1-full-official-1.0.apk`（内置 OpenCode 版，约 155MB）。`android/app/build.gradle` 加了 `flavorDimensions "engine"` + `productFlavors { lite, full }`，versionCode 43 / versionName 3.8.1；`AndroidManifest.xml` 加 `android:extractNativeLibs="true"`，`packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/liboc*.so" } }` 防止 AGP 把 263MB 的引擎 strip 坏。
+- **内置引擎怎么塞进 APK**：`android/app/src/full/jniLibs/arm64-v8a/` 放 4 个改过 NEEDED 名的 `lib*.so`（AGP 只打包 `lib*.so`）：`libocopencode.so`（OpenCode 2.7.0 的 aarch64-musl ELF，263,527,528B）、`libocld.so`（musl 1.2.5 的 `ld-musl-aarch64.so.1`，723,408B）、`libocstdcxx.so`（libstdc++ 6）、`libocgcc.so`（libgcc_s 1）；依赖链在 ELF dynstr 里等长改名成 `liboc*`，互相闭合。`lite` flavor 没有这个目录 → APK 里 0 个 `liboc*`。
+- **`MainActivity.java`**：只有 `nativeLibraryDir/libocopencode.so` 存在时才 `addJavascriptInterface(new OpenCodeEngineBridge(...), "XinyuOpencode")` → 轻量版和网站版一样完全没有 `XinyuOpencode` 对象。
+- **`OpenCodeEngineBridge.java`（重写）**：内置模式下 `ProcessBuilder(libocld.so, libocopencode.so, "serve","--port","4097","--hostname","127.0.0.1","--cors","null")`，env 带 `LD_LIBRARY_PATH=nativeLibraryDir`、`OPENCODE_SERVER_PASSWORD`（本机随机口令常量）、`HOME/XDG_*` 指到 `files/opencode/home`、`TMPDIR=cacheDir`；异步线程跑，`start()` 立刻返回并进入 `phase="starting"`，子进程输出进环形缓冲，最多 15 秒轮询 `GET http://127.0.0.1:4097/api/info`（HTTP Basic `opencode:<口令>`）；失败会把**退出码 + 子进程最后输出**原样放进 `message` 显示在卡片；`snapshot()` 新增 `builtin`、`output` 字段；内置版 `remove()` 只提示「内置引擎随 App 一起安装，不用单独卸载」。非内置（无 full 库）仍保留 v3.8.0 的下载解压逻辑兜底。
+- **`public/app.js`**：`ocBridge()` 为空（网站版 / lite 版）时 `ocRender` 直接把 `#ocCard` 整个隐藏（不再显示「仅安卓」）；`index.html` 给 `#ocCard` 加了 `hidden`。内置版 AI 走 OpenCode 2.7.0 的真实本机 API：`ocApiFetch`（Basic `opencode:<口令>`，AbortController 超时中文报错）、测试连接 = `GET /api/info`（显示「连接成功 · 本机 OpenCode v2.7.0」并顺手拉模型）、获取模型 = `GET /api/model`（空则 fallback `/api/model/default`）、聊天 = `POST /api/experimental/generate/text`（`ocPromptFromMessages` 把角色设定/世界观/上下文/历史对话/最新用户消息拼成一个 prompt；默认模型 `opencode/big-pickle` 时不传 `model` 让引擎用默认免费模型；`429 rate_limit` 转中文「免费模型这会儿用量到上限了」）。新建 AI 面板：有内置桥默认 `OpenCode` 类型，否则默认 `自定义 API` 且 OpenCode 选项 hidden+disabled。`checkUpdate` 按 `!!ocBridge()` 选 `apkUrlFull` 或 `apkUrlLite`（显示对应大小），网站版沿用 `apkUrl`。
+- **服务器零新负担**：`server.js` 只改 `VERSION = '3.8.1'`，零新接口、零新定时任务、零新 `saveDb`。`update.json` 新增 `apkUrlFull / apkUrlLite / sizeTextFull / sizeTextLite`，`apkUrl` 指向 full（3.8.0 及更早的老版本用户点更新默认拿到内置版）。
+- **测试**：`node scripts/audit-v36.cjs` 70/70、`--release` 75/75；新探针 `.testdata/probe-v381-oc.cjs` 16/16（本机 mock 的 opencode /api 服务器 + 模拟 builtin 桥：卡片状态机、测试连接、获取模型、generate/text、prompt 带人设+历史、rate_limit 中文提示、启动失败显示退出码）；回归 `probe-v372-ai` 53/53、`probe-v371-groups` 25/25、`probe-v37a` 19/19；e2e 19/19、18/18、5/5；`perf-mobile` v3.8.1：fps 59.3、bootMs 1735、pageErrors 0。
+- **线上地址**：full `https://aka.doubaocdn.com/s/SVVUmWyHnP`、lite `https://aka.doubaocdn.com/s/mHzXr1z33C`（sha256 见 `dist/*.sha256`）。
+- **诚实说明（未真机验证的点）**：内置版在真机上能否直接由 musl loader 启动 ET_EXEC 的 OpenCode 引擎，沙箱里只能用 qemu 模拟（qemu 不尊重 ET_EXEC 的 mmap 地址提示，直接 loader 加载会报 `Not a valid dynamic program`；真安卓内核会尊重 hint）；Bun 编译的二进制在 Android 上是否触发被 seccomp 拦的系统调用也未知。若真机仍失败，卡片会显示「引擎启动失败（退出码 N）：<输出>」，此时可先用自定义 API 或轻量版，等拿到真机输出后再改方案。
+
 ## v3.8.0（正式版 1.0 · 消息中心完整版：群聊 + AI 好友 + 本机 OpenCode 引擎）
 
 - **群聊（消息中心里，和私聊放一起）**：`＋ 新建群聊`（只能拉好友，每人最多 **5 个群聊**、创建 **3 个频道**）；群内可发消息（SSE 实时到、未读角标、会话时间）、群主可拉人 / 移出成员 / 解散，普通成员可退出；服务端 `db.groups` / `db.groupMsgs`，接口 `GET/POST /api/groups`、`/api/groups/:id/{messages,members,kick,leave,disband}`。
@@ -42,7 +54,7 @@ liaohuier/
 - **群聊 / 频道里的 AI**：群主可把自己的 AI 拉进群（每群最多 3 个），频道里任何人都能把自己的 AI 拉进频道（每频道最多 3 个）；发消息时 `@它的名字` 就由 **AI 主人的手机本地** 生成回复并回帖（`POST /api/groups/:id/ai-messages`、`POST /api/rooms/:id/ai-messages`，AI 消息带 `ai:true` 标记，所有成员实时看到）。AI 回复不会再触发 AI，避免自问自答死循环。
 - **我的 → OpenCode 引擎（只装手机本地）**：安卓端新增 `OpenCodeEngineBridge.java`（JS 桥 `XinyuOpencode`），点「安装到手机本地」会从 npmmirror 下载 `@opencode/cli-linux-arm64-musl`（约 270MB）解压到 App 私有目录并尝试 `serve --port 4097`；**诚实说明**：Android 10+ 默认禁止 App 执行下载到私有目录的可执行文件，能否启动取决于机型/系统，启动失败会在卡片上原样显示原因，此时可改用「自定义 API」；网页版只显示「仅安卓 App 内可安装」。本轮仅用模拟桥在 Playwright 里验证了界面状态机，**未在真机验证启动**。
 - **安全 / 不加重服务器**：AI 私聊计算与存储全在用户手机；服务端零新增定时任务，saveDb 新增 18 处（群聊 7 + AI 好友/群聊频道 AI 11）；CSP `connect-src` 放开 `https: http:` 以允许用户自填 OpenAI 兼容接口（仅用户本机浏览器发请求，不经过昕屿服务器）。
-- 审计共 70 条（release 模式 71 条）；探针 `.testdata/probe-v372-ai.cjs`（本地 mock OpenAI 接口）53/53、`.testdata/probe-v372-oc.cjs` 8/8、`.testdata/probe-v371-groups.cjs` 25/25、`.testdata/probe-v37a.cjs` 19/19；e2e-local-archive 19/19、e2e-newyear 18/18、e2e-login-restore 5/5；perf-mobile：fps 59 / p95 16.8ms / 卡顿帧 2.1% / 0 pageErrors。
+- 审计 70 条、release 模式 73 条全过；探针 `.testdata/probe-v372-ai.cjs`（本地 mock OpenAI 接口）53/53、`.testdata/probe-v372-oc.cjs` 8/8、`.testdata/probe-v371-groups.cjs` 25/25、`.testdata/probe-v37a.cjs` 19/19；e2e-local-archive 19/19、e2e-newyear 18/18、e2e-login-restore 5/5；perf-mobile：fps 59 / p95 16.8ms / 卡顿帧 2.1% / 0 pageErrors。
 
 ## v3.7.0（正式版 1.0 纪念版 · 消息中心版）
 
