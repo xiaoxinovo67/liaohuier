@@ -96,6 +96,8 @@
   let rhythmRaf = 0;
   let fwRaf = 0;
   let fwSession = null;
+  let wallRaf = 0;
+  let wallSession = null;
   let noticeTimer = 0;
   let resetTimer = 0;
   let posterUrl = '';
@@ -117,7 +119,7 @@
     return {
       version: 1,
       shards: [], badges: [], invited: false, guideSeen: false, midnightSeen: false,
-      lastSeenAt: 0, lastReturnCardDay: '', draws: {}, games: {}, capsule: null,
+      lastSeenAt: 0, lastReturnCardDay: '', draws: {}, games: {}, capsule: null, wall: [],
       latestSign: null, commemorativeBubble: false, hiddenPoster: false,
     };
   }
@@ -127,6 +129,7 @@
     d.badges = Array.isArray(d.badges) ? d.badges.filter((x) => typeof x === 'string').slice(0, 14) : [];
     d.draws = d.draws && typeof d.draws === 'object' ? d.draws : {};
     d.games = d.games && typeof d.games === 'object' ? d.games : {};
+    d.wall = Array.isArray(d.wall) ? d.wall.filter((w) => w && typeof w.text === 'string' && w.text.trim()).slice(0, 30) : [];
     return d;
   }
   function loadForUser() {
@@ -178,6 +181,7 @@
     { id: 'wish', icon: '💌', name: '未来写信人', desc: '封存一个愿望胶囊' },
     { id: 'poster', icon: '🖼️', name: '新年设计师', desc: '生成一张本地海报' },
     { id: 'firework', icon: '🎇', name: '烟花设计师', desc: '在掌心烟花放出一朵烟花' },
+    { id: 'lantern', icon: '🏮', name: '许愿点灯人', desc: '在烟花许愿墙放上一个愿望' },
     { id: 'share', icon: '📮', name: '海风邮差', desc: '保存海报或复制邀请' },
     { id: 'shards', icon: '💎', name: '五光齐聚', desc: '集齐五片海光碎片' },
     { id: 'all', icon: '🏝️', name: '昕屿守夜人', desc: '获得其余全部纪念章' },
@@ -257,6 +261,7 @@
     });
     root.addEventListener('input', (e) => {
       if (e.target.id === 'nyWishInput') $('#nyWishCount', root).textContent = e.target.value.length + ' / 180';
+      if (e.target.id === 'nyWallInput') { const wc = $('#nyWallCount', root); if (wc) wc.textContent = e.target.value.length + ' / 60'; }
     });
     root.addEventListener('pointerdown', (e) => {
       if (rhythmSession && e.target.closest('[data-action="rhythm-hit"]')) rhythmHit();
@@ -275,7 +280,7 @@
       }
       return previousBack ? previousBack.apply(this, arguments) : false;
     };
-    window.addEventListener('resize', () => { if (fxRaf) resizeFx(); });
+    window.addEventListener('resize', () => { if (fxRaf) resizeFx(); if (wallSession && root && root.dataset.page === 'wall') wallStart(); });
     applyActivityVisibility();
   }
 
@@ -420,6 +425,7 @@
     cancelAnimationFrame(gameRaf); gameRaf = 0;
     cancelAnimationFrame(rhythmRaf); rhythmRaf = 0;
     cancelAnimationFrame(fwRaf); fwRaf = 0; if (fwSession) clearTimeout(fwSession.holdTimer); fwSession = null;
+    cancelAnimationFrame(wallRaf); wallRaf = 0; wallSession = null;
     particles = []; fxBursts = 0; gameSession = null; quizSession = null; rhythmSession = null;
     const canvas = root && $('#nyFxCanvas', root); if (canvas) { canvas.hidden = true; clearCanvas(canvas); }
     de.removeAttribute('data-ny-countdown-open');
@@ -472,7 +478,7 @@
 
   function renderHome() {
     page.replaceChildren();
-    page.append(pageHead('HAI FENG COUNTDOWN', phase() === 'newyear' ? '2027，新年快乐' : (isYearEndDay(now()) ? '2026 最后一天 · 一起跨年' : '一起点亮昕屿'), '新玩法：掌心烟花 · 点哪炸哪、写名字上天；全部在本机完成。'));
+    page.append(pageHead('HAI FENG COUNTDOWN', phase() === 'newyear' ? '2027，新年快乐' : (isYearEndDay(now()) ? '2026 最后一天 · 一起跨年' : '一起点亮昕屿'), '新玩法：烟花许愿墙 · 写下愿望变成孔明灯升空；全部在本机完成。'));
     const nyPh = phase();
     const hero = el('section', 'ny-hero glass ny-hero--festive');
     const tag = el('div', 'ny-hero-tag', nyPh === 'newyear' ? '🎊 2027 新年快乐' : (isYearEndDay(now()) ? '🧧 2026 最后一天' : '🏮 海风跨年季'));
@@ -500,6 +506,7 @@
     const play = section('海岛游园会', '全部离线可玩');
     const grid = el('div', 'ny-grid');
     grid.append(
+      actionTile('wall', '🏮', '烟花许愿墙', '写愿望 · 放上天 · 点亮夜空'),
       actionTile('firework', '✨', '掌心烟花', '点哪炸哪 · 写你的名字'),
       actionTile('catch', '🎇', '接烟花', '15 秒触控拾光'),
       actionTile('bubbles', '🫧', '玻璃解压池', '12 颗回弹玻璃球'),
@@ -1448,11 +1455,162 @@
     ctx.fillText('本机生成 · 不上传聊天内容', 120, 1660); ctx.fillText(fmtDate(now()), 120, 1705);
   }
 
+  /* v3.9.1 烟花许愿墙：写下 2027 愿望 → 变成孔明灯升上夜空 + 放一朵烟花；全部本机完成，零新接口 */
+  const WALL_W = 360, WALL_H = 260;
+  const WALL_COLORS = [['#FFD98A', '#FF9E5A'], ['#FFB3CB', '#FF7FA8'], ['#9BE8FF', '#5AB8FF'], ['#C6B8FF', '#8F8BFF'], ['#9BF0C8', '#4ED3A0']];
+  const WALL_CHIPS = ['2027 一切顺利', '暴富暴美', '天天开心', '上岸成功', '见到想见的人', '家人平安健康'];
+  function wallColor(w) { return WALL_COLORS[Math.abs(Number(w && w.color) || 0) % WALL_COLORS.length]; }
+  function renderWall() {
+    page.replaceChildren(pageHead('WISH LANTERN WALL', '烟花许愿墙', '写下 2027 的愿望，它会变成一盏孔明灯升上夜空，还会为你放一朵烟花。愿望只存在这台手机，断网也能放。'));
+    const stage = el('div', 'ny-wall-stage');
+    const c = el('canvas', 'ny-wall-canvas'); c.id = 'nyWallCanvas'; c.setAttribute('aria-label', '烟花许愿墙夜空');
+    const tag = el('div', 'ny-wall-tag'); tag.id = 'nyWallTag';
+    stage.append(c, tag);
+    const wrap = section('写一个愿望', '最多 60 字');
+    const chips = el('div', 'ny-wall-chips');
+    WALL_CHIPS.forEach((t) => {
+      const b = el('button', 'ny-wall-chip', t); b.type = 'button';
+      b.addEventListener('click', () => { const ta = $('#nyWallInput', root); if (!ta) return; ta.readOnly = false; ta.value = t; const n = $('#nyWallCount', root); if (n) n.textContent = t.length + ' / 60'; });
+      chips.append(b);
+    });
+    const ta = el('textarea', 'ny-wish-input ny-wall-input'); ta.id = 'nyWallInput'; ta.maxLength = 60; ta.rows = 2; ta.readOnly = true; ta.placeholder = '点“写愿望”或上面的一句话，再写你自己的愿望（不会自动弹键盘）'; ta.setAttribute('aria-label', '写下你的 2027 愿望');
+    const count = el('span', 'ny-char-count', '0 / 60'); count.id = 'nyWallCount';
+    const edit = btn('✍️ 写愿望', 'ny-ghost');
+    edit.addEventListener('click', () => { ta.readOnly = false; ta.focus(); });
+    const actions = el('div', 'ny-inline-actions'); actions.append(edit, btn('🏮 放上夜空', 'ny-primary', 'wall-launch'));
+    wrap.append(chips, ta, count, actions);
+    const wall = section('我的许愿墙', '点亮愿望，沾沾喜气');
+    const total = el('b', 'ny-shard-count'); total.id = 'nyWallTotal';
+    wall.querySelector('.ny-section-head').append(total);
+    const list = el('div', 'ny-wall-list'); list.id = 'nyWallList';
+    wall.append(list, el('p', 'ny-privacy', '隐私说明：愿望和点亮次数只保存在当前账号的本机空间，不上传、不发给任何人，也不占服务器。'));
+    page.append(stage, wrap, wall);
+    const last = data.wall[0];
+    tag.textContent = last ? '🏮 ' + (last.nick || '岛民') + '：' + last.text : '🏮 夜空还很安静，写下第一个愿望吧';
+    renderWallList();
+    wallStart();
+  }
+  function renderWallList() {
+    const box = root && $('#nyWallList', root); if (!box) return;
+    const total = $('#nyWallTotal', root); if (total) total.textContent = data.wall.length + ' 个愿望';
+    box.replaceChildren();
+    if (!data.wall.length) { box.append(el('p', 'ny-wall-empty', '夜空还很安静，写下第一个愿望吧 🏮')); return; }
+    data.wall.forEach((w) => {
+      const cols = wallColor(w), item = el('div', 'ny-wall-item'); item.dataset.wallId = w.id;
+      const dot = el('span', 'ny-wall-dot', '🏮'); dot.style.setProperty('--c', cols[0]);
+      const copy = el('div', 'ny-wall-copy');
+      copy.append(el('b', '', (w.nick || '岛民') + ' 的愿望'), el('p', '', w.text), el('small', '', fmtDate(w.at) + ' · 已点亮 ' + (w.lit || 0) + ' 次'));
+      const light = btn(w.lit ? '✨ 已点亮 ' + w.lit : '✨ 点亮', 'ny-wall-light' + (w.lit ? ' is-on' : ''), 'wall-light', { wallId: w.id });
+      item.append(dot, copy, light); box.append(item);
+    });
+  }
+  function wallLight(b) {
+    const w = data.wall.find((x) => x.id === b.dataset.wallId); if (!w) return;
+    w.lit = Math.min(9999, (Number(w.lit) || 0) + 1); save();
+    b.classList.add('is-on'); b.textContent = '✨ 已点亮 ' + w.lit;
+    const small = b.closest('.ny-wall-item') && b.closest('.ny-wall-item').querySelector('small');
+    if (small) small.textContent = fmtDate(w.at) + ' · 已点亮 ' + w.lit + ' 次';
+    notice('为这个愿望点亮了一盏灯 ✨');
+    if (wallSession) wallPulse(wallSession, w.id);
+  }
+  function wallLaunch() {
+    const ta = root && $('#nyWallInput', root); if (!ta) return;
+    const text = String(ta.value || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (!text) { notice('先写下一个愿望吧'); return; }
+    const me = (app() && app().state && app().state.me) || {};
+    const w = { id: 'w' + now().toString(36) + randomIndex(999), text, nick: String(me.nickname || me.username || '岛民').slice(0, 16), at: now(), lit: 0, color: data.wall.length % WALL_COLORS.length };
+    data.wall.unshift(w); if (data.wall.length > 30) data.wall.length = 30;
+    save(); unlock('lantern');
+    ta.value = ''; ta.readOnly = true; const cnt = $('#nyWallCount', root); if (cnt) cnt.textContent = '0 / 60';
+    const tag = $('#nyWallTag', root); if (tag) tag.textContent = '🏮 ' + w.nick + '：' + w.text;
+    renderWallList();
+    if (wallSession) {
+      wallSession.lanterns.push({ id: w.id, cols: wallColor(w), x0: 126 + randomIndex(108), y: WALL_H - 16, vr: 11, phase: randomIndex(7), pop: 1, fresh: true });
+      if (wallSession.lanterns.length > 8) wallSession.lanterns.shift();
+      if (!wallSession.reduced) wallBurst(wallSession, 100 + randomIndex(160), 58 + randomIndex(26), wallColor(w));
+      else wallDraw(wallSession, 0);
+    }
+    notice('愿望已放上夜空 🎆');
+  }
+  function wallStart() {
+    const c = root && $('#nyWallCanvas', root); if (!c) return;
+    const ctx = c.getContext('2d'); if (!ctx) return;
+    const rect = c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, config.fxDprCap || 1.25);
+    c.width = Math.max(1, Math.round((rect.width || 340) * dpr));
+    c.height = Math.max(1, Math.round(c.width * WALL_H / WALL_W));
+    ctx.setTransform(c.width / WALL_W, 0, 0, c.height / WALL_H, 0, 0);
+    const s = wallSession = { c, ctx, sky: null, seaG: null, lanterns: [], parts: [], stars: [], last: 0, reduced: reducedMotion(), low: lowDevice() };
+    const n = s.low ? 24 : 44;
+    for (let i = 0; i < n; i++) s.stars.push({ x: (i * 83 + 19) % WALL_W, y: (i * 47 + 7) % (WALL_H * 0.6), r: 0.5 + (i % 3) * 0.45, p: i * 0.7 });
+    data.wall.slice(0, 6).forEach((w, i) => s.lanterns.push({ id: w.id, cols: wallColor(w), x0: 26 + ((i * 59 + 23) % (WALL_W - 52)), y: WALL_H * 0.7 - i * 24, vr: 5 + (i % 3) * 1.5, phase: i * 1.9, pop: 0, fresh: false }));
+    wallDraw(s, 0);
+    if (!s.reduced) { s.last = 0; cancelAnimationFrame(wallRaf); wallRaf = requestAnimationFrame(wallLoop); }
+  }
+  function wallBurst(s, x, y, cols) {
+    const n = s.low ? 26 : 46, cap = s.low ? 130 : 230;
+    for (let i = 0; i < n && s.parts.length < cap; i++) {
+      const a = Math.PI * 2 * i / n + Math.random() * 0.12, sp = 0.7 + Math.random() * 2.1;
+      s.parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, age: 0, life: 760 + randomIndex(420), size: 1.4 + Math.random() * 1.2, color: i % 4 === 0 ? '#FFFFFF' : cols[i % cols.length] });
+    }
+    s.parts.push({ x, y, vx: 0, vy: 0, age: 0, life: 140, size: 6, color: '#FFFFFF' });
+  }
+  function wallPulse(s, id) {
+    const l = s.lanterns.find((x) => x.id === id); if (!l) return;
+    l.pop = 1;
+    for (let i = 0; i < 10 && s.parts.length < 240; i++) { const a = Math.PI * 2 * i / 10; s.parts.push({ x: l.x0, y: l.y, vx: Math.cos(a) * 0.9, vy: Math.sin(a) * 0.9 - 0.3, age: 0, life: 520 + randomIndex(200), size: 1.3, color: l.cols[0] }); }
+    if (s.reduced) wallDraw(s, 0);
+  }
+  function wallLoop(ts) {
+    const s = wallSession;
+    if (!s || !root || root.hidden || root.dataset.page !== 'wall' || document.hidden) { wallRaf = 0; return; }
+    const dt = s.last ? Math.min(48, ts - s.last) : 16.7; s.last = ts;
+    const k = dt / 16.67, sec = dt / 1000;
+    for (const l of s.lanterns) {
+      l.y -= l.vr * sec * (l.fresh ? 2.2 : 1);
+      if (l.fresh && l.y < WALL_H * 0.42) l.fresh = false;
+      if (l.pop > 0) l.pop = Math.max(0, l.pop - sec * 1.1);
+      if (l.y < -20) { l.y = WALL_H + 8; l.x0 = 24 + randomIndex(WALL_W - 48); l.fresh = false; }
+    }
+    if (s.parts.length) s.parts = s.parts.filter((p) => { p.age += dt; if (p.age >= p.life) return false; p.x += p.vx * k; p.y += p.vy * k; p.vx *= Math.pow(0.975, k); p.vy = p.vy * Math.pow(0.975, k) + 0.022 * k; return true; });
+    wallDraw(s, ts);
+    wallRaf = requestAnimationFrame(wallLoop);
+  }
+  function wallDraw(s, t) {
+    const ctx = s.ctx, W = WALL_W, H = WALL_H, sea = H * 0.74;
+    if (!s.sky) {
+      const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0a1030'); g.addColorStop(0.42, '#241a4c'); g.addColorStop(0.72, '#4a2352'); g.addColorStop(1, '#122c55'); s.sky = g;
+      const sg = ctx.createLinearGradient(0, sea, 0, H); sg.addColorStop(0, 'rgba(255,190,120,.34)'); sg.addColorStop(0.25, 'rgba(90,140,210,.28)'); sg.addColorStop(1, 'rgba(8,24,54,.9)'); s.seaG = sg;
+    }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    ctx.fillStyle = s.sky; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,236,190,.16)'; ctx.beginPath(); ctx.arc(W - 52, 46, 26, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#ffeebe'; ctx.beginPath(); ctx.arc(W - 52, 46, 12, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#fff';
+    for (const st of s.stars) { ctx.globalAlpha = 0.3 + 0.45 * (0.5 + 0.5 * Math.sin(t / 650 + st.p)); ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, 6.2832); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = s.seaG; ctx.fillRect(0, sea, W, H - sea);
+    ctx.strokeStyle = 'rgba(255,224,170,.32)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) { const yy = sea + 8 + i * 11 + Math.sin(t / 900 + i) * 1.2; ctx.globalAlpha = 0.36 - i * 0.09; ctx.beginPath(); ctx.moveTo(W * 0.5 - 60 + Math.sin(t / 1200 + i) * 12, yy); ctx.lineTo(W * 0.5 + 60 - Math.cos(t / 1300 + i) * 10, yy); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+    for (const l of s.lanterns) {
+      const x = l.x0 + Math.sin(t / 1700 + l.phase) * 9, y = l.y, k = 1 + l.pop * 0.55;
+      const glow = ctx.createRadialGradient(x, y, 1, x, y, 32 * k); glow.addColorStop(0, l.cols[0] + 'cc'); glow.addColorStop(1, l.cols[0] + '00');
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, 32 * k, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = l.cols[0]; ctx.beginPath(); ctx.ellipse(x, y, 10.5 * k, 13.5 * k, 0, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = l.cols[1]; ctx.beginPath(); ctx.ellipse(x, y + 2 * k, 6.2 * k, 7.6 * k, 0, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = '#3a1f12'; ctx.fillRect(x - 4.5 * k, y + 12.5 * k, 9 * k, 2.2 * k);
+      ctx.fillStyle = '#fff6d8'; ctx.beginPath(); ctx.arc(x, y + 10 * k, 2.1 * k, 0, 6.2832); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of s.parts) { const f = 1 - p.age / p.life; if (f <= 0) continue; ctx.globalAlpha = Math.max(0, f); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.4, p.size * (0.5 + f * 0.5)), 0, 6.2832); ctx.fill(); }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  }
+
   const PAGES = {
     home: renderHome, countdown: renderCountdown, catch: renderCatch, bubbles: renderBubbles,
     blindbox: renderBlindbox, quiz: renderQuiz, rhythm: renderRhythm, match: renderMatch,
     wish: renderWish, sign: renderSign, poster: renderPoster, report: renderReport,
-    badges: renderBadges, invite: renderInvite, firework: renderFirework,
+    badges: renderBadges, invite: renderInvite, firework: renderFirework, wall: renderWall,
   };
   const ACTIONS = {
     open: () => openRoot('home'), close: closeRoot, home: goHome,
@@ -1473,6 +1631,7 @@
     'hidden-poster': () => { setPage('poster'); generatePoster('hidden'); },
     'invite-poster': () => { setPage('poster'); generatePoster('invite'); },
     firework: () => setPage('firework'),
+    wall: () => setPage('wall'), 'wall-launch': wallLaunch, 'wall-light': (b) => wallLight(b),
     'fw-pattern': (b) => { if (!fwSession) return; fwSession.pattern = b.dataset.fwPattern || 'peony'; $$('[data-fw-pattern]', root).forEach((x) => x.classList.toggle('is-on', x === b)); },
     'fw-palette': (b) => { if (!fwSession) return; fwSession.palette = Math.max(0, FW_PALETTES.findIndex((p) => p.id === b.dataset.fwPalette)); $$('[data-fw-palette]', root).forEach((x) => x.classList.toggle('is-on', x === b)); },
     'fw-text': fwLaunchText, 'fw-show': fwStartShow, 'fw-save': fwSaveImage,
@@ -1513,6 +1672,7 @@
   window.xyNewYear = {
     open: () => openRoot('home'), close: closeRoot,
     isZeroQuiet: zeroQuiet,
+    wallInfo: () => (wallSession ? { running: !!wallRaf, lanterns: wallSession.lanterns.length, parts: wallSession.parts.length, wishes: data ? data.wall.length : 0, reduced: wallSession.reduced, ys: wallSession.lanterns.map((l) => Math.round(l.y)) } : null),
     fireworkInfo: () => (fwSession ? { running: !!fwRaf, rockets: fwSession.rockets.length, particles: fwSession.parts.length, pattern: fwSession.pattern, palette: (FW_PALETTES[fwSession.palette] || FW_PALETTES[0]).id, show: fwSession.showUntil > 0, bursts: fwSession.bursts, sound: fwSession.sound, badges: data ? data.badges.length : 0 } : null),
     getDiagnostics: () => ({ mounted, ready, enabled: runtimeEnabled, active: activeAt(), phase: phase(), rootOpen: !!(root && !root.hidden), particles: particles.length, fxRunning: !!fxRaf, gameRunning: !!gameRaf, quizTimer: !!quizTimer, dataKeyPrefix: PREFIX, localOnly: true }),
     // 仅供本地自动化验收：通过 Playwright 固定系统时钟，不提供服务器或账号测试后门。

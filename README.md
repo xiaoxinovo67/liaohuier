@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.9.0 · 正式版 1.0 · 双版本包 + 跨年主题视觉升级 + AI 好友「小手机」v2）
+# 昕屿 XIN ISLE · 聊天室（v3.9.1 · 正式版 1.0 · 双版本包 + 跨年许愿墙 + AI 好友「小手机」v2）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,16 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.9.1（NY-2 跨年新玩法「烟花许愿墙」：写愿望 → 孔明灯升空 + 放一朵烟花）
+
+- **新玩法入口**：跨年首页游园会第一位新增 `🏮 烟花许愿墙`（`actionTile('wall', ...)`，首页变化 13 → 14 个玩法入口）；新增第 14 枚纪念章 `🏮 许愿点灯人`（第一次放愿望解锁）。纯本机 Canvas 动画，零新接口、零新定时器、零服务器写操作。
+- **夜空舞台**：`renderWall()` 画布 `#nyWallCanvas`（逻辑坐标 360×260，CSS `aspect-ratio:18/13`，DPR 上限 1.25）：渐变夜空 + 月亮光晕 + 闪烁星点 + 海面波光 + 最多 8 盏孔明灯（5 套暖色，径向光晕 + 灯身 + 火苗，缓慢上升左右轻摆，升出画面从海面重新升起）。
+- **写愿望**：`#nyWallInput`（最多 60 字）默认 `readOnly`，点「✍️ 写愿望」或 6 个快捷愿望 chips 才可输入，不自动弹键盘；字数实时同步 `#nyWallCount`。点「🏮 放上夜空」：愿望存入 `data.wall`（最多 30 条，按当前账号 localStorage 隔离），生成一盏新孔明灯（加速上升 + pop 放大），夜空同时炸开一朵烟花，左上角 `#nyWallTag` 显示最新愿望「🏮 昵称：愿望」。
+- **我的许愿墙**：`#nyWallList` 每条愿望一张玻璃卡片（灯笼图标 + 昵称 + 愿望 + 日期/点亮数 + 「✨ 点亮」按钮）；点亮 +1、按钮变「✨ 已点亮 N」、对应孔明灯脉冲发光并冒小心心；刷新/重开软件后愿望与点亮数仍在。
+- **省电与无障碍**：设置 `prefers-reduced-motion: reduce` 时只画一帧不跑 rAF，放愿望仍生效；低配设备（`lowDevice()`）星点 44→24、烟花粒子 46→26；`stopLoops()` / 切后台 / 离开页面都会取消 `wallRaf` 并清空 `wallSession`，`window.xyNewYear.wallInfo()` 供验收。
+- **测试**：新增 `.testdata/probe-v391-wall.cjs` 15/15（390×844：画布 18:13、输入默认只读、6 chips、放愿望生成孔明灯+粒子+提示+输入清空、孔明灯上升+画面逐帧变化、本机存档 + 纪念章、手写第 2 个愿望、点亮 +1、刷新后保留；360×640：chips 横滑不溢出、按钮 ≥44px、phase=peak；reduced-motion 不跑动画；0 报错）；`scripts/e2e-newyear.cjs` 20/20（14 入口 / 14 纪念章）、`probe-v390-ny.cjs` 11/11、`probe-v387-fw.cjs` 15/15、`e2e-local-archive.cjs` 19/19、`audit-v36.cjs` 99/99（包体上限 136→140 KiB，新增 v3.9.1 两条）与 `--release` 106/106；perf fps 60.5 / jank 1% / bootMs 839 / tabMeMs 83 / sendMs 50 / 0 报错。
+- **版本**：versionCode 53 / versionName 3.9.1，UA `XinyuApp/3.9.1`；双包 full `https://aka.doubaocdn.com/s/ZBFB2P8FGR`（sha256 `7e33253bae35541cb524e081326f8ef0ec9b4050f3f4dba095d4ec5647fd69b6`，sha 文件 `https://aka.doubaocdn.com/s/0UWow8OyUi`）、lite `https://aka.doubaocdn.com/s/qhrUA0giev`（sha256 `77c8791abf248fdd4cd88e1d54a3a069e141a6115a2a7344140090345df95f56`，sha 文件 `https://aka.doubaocdn.com/s/k0FYoDLP5S`）；证书 SHA-256 `a913bcc9…`；Altare 备份 `pre-v391-live` + `pre-v391-live-ny`，5+2 文件部署读回一致并重启；线上复核 6 文件 sha 一致、update 3.9.1、APP_VERSION 3.9.1；截图 `dist/v3.9.1-test-evidence/wall-{launch-390,390,360}.png`。
 
 ## v3.9.0（跨年主题视觉全面升级：顶部跨年氛围条 + 红金跨年夜 + 翻牌倒计时 + 飘雪）
 
