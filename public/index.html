@@ -9,20 +9,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https: http:; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.8.1" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.8.1">
-<link rel="stylesheet" href="glass.css?v=3.8.1">
-<link rel="stylesheet" href="wallpapers.css?v=3.8.1">
-<link rel="stylesheet" href="games-online.css?v=3.8.1">
-<link rel="stylesheet" href="voice-hall.css?v=3.8.1">
-<link rel="stylesheet" href="listen-room.css?v=3.8.1">
-<link rel="stylesheet" href="points.css?v=3.8.1">
-<link rel="stylesheet" href="dress.css?v=3.8.1">
-<link rel="stylesheet" href="v32.css?v=3.8.1">
-<link rel="stylesheet" href="v33.css?v=3.8.1">
-<link rel="stylesheet" href="v34.css?v=3.8.1">
-<link rel="stylesheet" href="v35.css?v=3.8.1">
-<link rel="stylesheet" href="v36-newyear.css?v=3.8.1">
+<link rel="icon" href="favicon.svg?v=3.8.2" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.8.2">
+<link rel="stylesheet" href="glass.css?v=3.8.2">
+<link rel="stylesheet" href="wallpapers.css?v=3.8.2">
+<link rel="stylesheet" href="games-online.css?v=3.8.2">
+<link rel="stylesheet" href="voice-hall.css?v=3.8.2">
+<link rel="stylesheet" href="listen-room.css?v=3.8.2">
+<link rel="stylesheet" href="points.css?v=3.8.2">
+<link rel="stylesheet" href="dress.css?v=3.8.2">
+<link rel="stylesheet" href="v32.css?v=3.8.2">
+<link rel="stylesheet" href="v33.css?v=3.8.2">
+<link rel="stylesheet" href="v34.css?v=3.8.2">
+<link rel="stylesheet" href="v35.css?v=3.8.2">
+<link rel="stylesheet" href="v36-newyear.css?v=3.8.2">
 </head>
 <body>
 
@@ -580,7 +580,11 @@
         <div class="ai-panel-sub"><b>AI 接口</b><span id="aiTestState" class="ai-test-state"></span></div>
         <label class="grp-field"><span>接口地址（只有「自定义 API」要填；OpenCode 不用填）</span><input id="aiFormBase" type="url" inputmode="url" placeholder="https://api.example.com/v1" autocomplete="off"></label>
         <label class="grp-field"><span>API Key（只存在本机，不上传服务器）</span><input id="aiFormKey" type="password" placeholder="sk-…（OpenCode 不用填）" autocomplete="off"></label>
-        <label class="grp-field"><span>模型名</span><input id="aiFormModel" type="text" list="aiModelList" placeholder="opencode/big-pickle" autocomplete="off"><datalist id="aiModelList"></datalist></label>
+        <div class="ai-model-field">
+          <label class="grp-field"><span>模型名（点输入框就能选，也可以手动填）</span><input id="aiFormModel" type="text" placeholder="opencode/big-pickle" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="aiModelMenu"></label>
+          <div class="ai-model-menu" id="aiModelMenu" hidden role="listbox" aria-label="可选模型"></div>
+        </div>
+        <div class="ai-model-hint" id="aiModelHint" hidden></div>
         <div class="ai-btn-row"><button class="btn btn-ghost btn-sm" type="button" id="btnAiFetchModels">获取模型</button><button class="btn btn-ghost btn-sm" type="button" id="btnAiTest">测试连接</button></div>
         <div class="ai-panel-sub"><b>上下文累计</b></div>
         <div class="ai-ctx-row">
@@ -755,7 +759,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.8.1 · 进入软件时优先提醒新版本</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.8.2 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -1023,15 +1027,15 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.8.1"></script>
-<script src="app.js?v=3.8.1" defer></script>
-<script src="games-online.js?v=3.8.1" defer></script>
-<script src="voice-hall.js?v=3.8.1" defer></script>
-<script src="listen-room.js?v=3.8.1" defer></script>
-<script src="points.js?v=3.8.1" defer></script>
-<script src="dress.js?v=3.8.1" defer></script>
-<script src="v34.js?v=3.8.1" defer></script>
-<script src="v35.js?v=3.8.1" defer></script>
-<script src="newyear.js?v=3.8.1" defer></script>
+<script src="config.js?v=3.8.2"></script>
+<script src="app.js?v=3.8.2" defer></script>
+<script src="games-online.js?v=3.8.2" defer></script>
+<script src="voice-hall.js?v=3.8.2" defer></script>
+<script src="listen-room.js?v=3.8.2" defer></script>
+<script src="points.js?v=3.8.2" defer></script>
+<script src="dress.js?v=3.8.2" defer></script>
+<script src="v34.js?v=3.8.2" defer></script>
+<script src="v35.js?v=3.8.2" defer></script>
+<script src="newyear.js?v=3.8.2" defer></script>
 </body>
 </html>

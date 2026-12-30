@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.8.1';
+  const APP_VERSION = '3.8.2';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.8.1';
+      l.href = 'liquid-dock.css?v=3.8.2';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.8.1';
+    s.src = 'liquid-dock.js?v=3.8.2';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -4562,23 +4562,30 @@
       throw e;
     } finally { clearTimeout(tid); }
   }
-  async function ocFetchModels() {
-    let ids = [];
-    try {
-      const d = await ocApiFetch('/api/model', { timeoutMs: 12000 });
-      const arr = Array.isArray(d && d.data) ? d.data : [];
-      ids = arr.map((m) => (m && m.providerID && (m.id || m.modelID)) ? (m.providerID + '/' + (m.id || m.modelID)) : '').filter(Boolean);
-    } catch (e) { /* 拿不到就退回默认模型 */ }
-    if (!ids.length) {
-      try {
-        const d2 = await ocApiFetch('/api/model/default', { timeoutMs: 12000 });
-        const m = d2 && d2.data;
-        if (m && m.providerID && (m.id || m.modelID)) ids = [m.providerID + '/' + (m.id || m.modelID)];
-      } catch (e) {}
-    }
-    ids = Array.from(new Set(ids));
-    if (!ids.length) throw new Error('连不上本机 OpenCode 引擎：先到「我的 → OpenCode 引擎」点「启动引擎」，等它显示「运行中」再试');
-    return ids;
+  const OC_MODELS_CACHE_KEY = 'xy_oc_models_v1';
+  function ocLoadModelCache() { try { const j = JSON.parse(localStorage.getItem(OC_MODELS_CACHE_KEY) || 'null'); if (j && Array.isArray(j.list) && j.list.length) return j.list.map(aiNormModel).filter(Boolean); } catch {} return []; }
+  function ocSaveModelCache(list) { try { localStorage.setItem(OC_MODELS_CACHE_KEY, JSON.stringify({ at: Date.now(), list: list.map((o) => ({ id: o.id, name: o.name || '', ctx: o.ctx || 0 })) })); } catch {} }
+  let ocWarmBusy = false;
+  function ocWarmModels() {
+    if (ocWarmBusy || !ocBridge()) return;
+    ocWarmBusy = true;
+    ocFetchModels({ force: true, timeoutMs: 9000 }).then((list) => { ocSaveModelCache(list); }).catch(() => {}).then(() => { ocWarmBusy = false; });
+  }
+  /* v3.8.2：模型先看本机缓存（秒开），再向本机引擎刷新；/api/model 每次等待压短，等不到就退回默认模型 */
+  async function ocFetchModels(opts) {
+    opts = opts || {};
+    const cached = ocLoadModelCache();
+    if (!opts.force && cached.length) return cached;
+    const tmo = Number(opts.timeoutMs) || 5000;
+    const pick = (d) => (Array.isArray(d && d.data) ? d.data : []).map(aiNormModel).filter(Boolean);
+    let list = [];
+    try { list = pick(await ocApiFetch('/api/model', { timeoutMs: tmo })); } catch (e) {}
+    if (!list.length) { try { await new Promise((r) => setTimeout(r, 500)); list = pick(await ocApiFetch('/api/model', { timeoutMs: Math.min(tmo, 3000) })); } catch (e) {} }
+    if (!list.length) { try { const d2 = await ocApiFetch('/api/model/default', { timeoutMs: 2500 }); const one = aiNormModel(d2 && d2.data); if (one) list = [one]; } catch (e) {} }
+    const seen = new Set(); list = list.filter((o) => (seen.has(o.id) ? false : (seen.add(o.id), true)));
+    if (list.length) { ocSaveModelCache(list); return list; }
+    if (cached.length) return cached;
+    throw new Error('连不上本机 OpenCode 引擎或引擎还没准备好：先到「我的 → OpenCode 引擎」点「启动引擎」，等它显示「运行中」再试');
   }
   function ocPromptFromMessages(ai, messages) {
     const sys = (messages.find((m) => m && m.role === 'system') || {}).content || '';
@@ -4702,7 +4709,10 @@
     $('#aiFormWorld').value = isNew ? '' : (ai.world || '');
     $('#aiFormBase').value = isNew ? '' : (cfg.baseUrl || '');
     $('#aiFormKey').value = isNew ? '' : (cfg.apiKey || '');
-    $('#aiFormModel').value = isNew ? '' : (cfg.model || '');
+    aiHideModelMenu(); aiModelOpts = [];
+    $('#aiFormModel').value = isNew ? ((ocAvail && kindSel && kindSel.value === 'opencode') ? AI_OC_DEFAULT_MODEL : '') : (cfg.model || '');
+    if (ocAvail && kindSel && kindSel.value === 'opencode') { const mc0 = ocLoadModelCache(); if (mc0.length) aiSetModelOptions(mc0, true); }
+    aiUpdateModelHint();
     const ctx = Math.round(Number(cfg.ctxLimit) || 0);
     $('#aiCtxAuto').checked = !ctx; $('#aiCtxCustom').checked = !!ctx;
     const cl = $('#aiFormCtxLimit'); cl.value = ctx ? String(ctx) : ''; cl.disabled = !ctx;
@@ -4714,36 +4724,122 @@
     const del = $('#btnAiDelete'); if (del) del.hidden = isNew;
     m.hidden = false;
   }
-  function aiFillModelList(ids) {
-    const dl = $('#aiModelList');
-    if (dl) { const frag = document.createDocumentFragment(); ids.forEach((id) => { const o = document.createElement('option'); o.value = id; frag.appendChild(o); }); dl.replaceChildren(frag); }
-    if (ids.length && !($('#aiFormModel').value || '').trim()) $('#aiFormModel').value = ids[0];
+  /* ----- v3.8.2 模型下拉：自定义玻璃风列表（浏览器原生 datalist 在手机上不跟主题、还挡屏） ----- */
+  let aiModelOpts = [];          /* 当前面板可选的模型 [{id,name,ctx}] */
+  function aiFmtCtx(n) { n = Number(n) || 0; if (!n) return ''; if (n >= 1048576) return Math.round(n / 1048576) + 'M'; if (n >= 1000) return Math.round(n / 1000) + 'K'; return String(n); }
+  function aiNormModel(m) {
+    if (!m) return null;
+    if (typeof m === 'string') return { id: m, name: '', ctx: 0 };
+    const pid = m.providerID || '';
+    const raw = m.id || m.modelID || m.name || '';
+    const id = pid && raw ? (String(raw).indexOf('/') > 0 ? raw : pid + '/' + raw) : raw;
+    if (!id) return null;
+    const lim = m.limit || {};
+    return { id: String(id), name: String(m.name || ''), ctx: Number(lim.context || lim.input || m.ctx || 0) };
   }
+  function aiSetModelOptions(list, keepInput) {
+    const seen = new Set(); const out = [];
+    (list || []).forEach((m) => { const o = aiNormModel(m); if (o && !seen.has(o.id)) { seen.add(o.id); out.push(o); } });
+    aiModelOpts = out;
+    const box = $('#aiModelMenu'); if (box && box.hidden === false) aiRenderModelMenu();
+    const inp = $('#aiFormModel');
+    if (!keepInput && out.length && inp && !(inp.value || '').trim()) inp.value = out[0].id;
+    aiUpdateModelHint();
+  }
+  function aiUpdateModelHint() {
+    const inp = $('#aiFormModel'), h = $('#aiModelHint'); if (!h) return;
+    const v = inp ? (inp.value || '').trim() : '';
+    const o = v ? aiModelOpts.find((x) => x.id === v) : null;
+    if (!o) { h.hidden = true; h.textContent = ''; return; }
+    const bits = [];
+    if (o.name) bits.push(o.name);
+    if (o.ctx) bits.push('上下文约 ' + aiFmtCtx(o.ctx));
+    bits.push(o.id);
+    h.hidden = false; h.textContent = bits.join(' · ');
+  }
+  function aiHideModelMenu() { const box = $('#aiModelMenu'); if (box) box.hidden = true; }
+  function aiRenderModelMenu() {
+    const box = $('#aiModelMenu'), inp = $('#aiFormModel'); if (!box || !inp) return;
+    if (!aiModelOpts.length) { box.hidden = true; return; }
+    const curVal = (inp.value || '').trim();
+    const q = curVal.toLowerCase();
+    const exact = aiModelOpts.find((o) => o.id.toLowerCase() === q);
+    const show = (!q || exact) ? aiModelOpts.slice() : aiModelOpts.filter((o) => o.id.toLowerCase().includes(q) || (o.name || '').toLowerCase().includes(q) || (o.id + ' ' + (o.name || '')).toLowerCase().includes(q));
+    const frag = document.createDocumentFragment();
+    if (!show.length) { frag.appendChild(el('div', 'ai-model-empty', '没有匹配的模型，可以直接手动填模型名')); }
+    else show.forEach((o) => {
+      const isSel = o.id === curVal;
+      const b = el('button', 'ai-model-item' + (isSel ? ' is-sel' : '')); b.type = 'button'; b.dataset.modelId = o.id; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', isSel ? 'true' : 'false');
+      b.appendChild(el('span', 'ai-model-name', (o.name || o.id) + (isSel ? ' ✓' : '')));
+      if (o.name || o.ctx) b.appendChild(el('span', 'ai-model-sub', o.id + (o.ctx ? ' · 上下文 ' + aiFmtCtx(o.ctx) : '') + ' · 点一下就选它'));
+      frag.appendChild(b);
+    });
+    box.replaceChildren(frag);
+    box.hidden = false;
+  }
+  function aiShowModelMenu() { if (aiModelOpts.length) aiRenderModelMenu(); }
+  $('#aiFormModel') && $('#aiFormModel').addEventListener('focus', () => aiShowModelMenu());
+  $('#aiFormModel') && $('#aiFormModel').addEventListener('click', () => aiShowModelMenu());
+  $('#aiFormModel') && $('#aiFormModel').addEventListener('input', () => { aiUpdateModelHint(); if (aiModelOpts.length) aiRenderModelMenu(); });
+  $('#aiModelMenu') && $('#aiModelMenu').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-model-id]'); if (!b) return;
+    const inp = $('#aiFormModel'); if (inp) { inp.value = b.dataset.modelId; aiUpdateModelHint(); }
+    aiHideModelMenu();
+  });
+  document.addEventListener('click', (e) => {
+    const box = $('#aiModelMenu'); if (!box || box.hidden) return;
+    const t = e.target;
+    if (t && t.closest && (t.closest('#aiModelMenu') || t.closest('#aiFormModel'))) return;
+    aiHideModelMenu();
+  }, true);
+  $('#aiFormKind') && $('#aiFormKind').addEventListener('change', () => {
+    const isOc = $('#aiFormKind').value === 'opencode';
+    aiHideModelMenu(); aiModelOpts = [];
+    if (isOc) {
+      const inp = $('#aiFormModel'); if (inp && !(inp.value || '').trim()) inp.value = AI_OC_DEFAULT_MODEL;
+      const c = ocLoadModelCache(); if (c.length) aiSetModelOptions(c, true);
+    } else { const inp = $('#aiFormModel'); if (inp) inp.value = ''; }
+    aiUpdateModelHint();
+  });
   async function aiPanelFetchModels(silent) {
     const kindSel = $('#aiFormKind');
     const isOc = !!(kindSel && kindSel.value === 'opencode');
+    const btn = $('#btnAiFetchModels');
+    const busy = (on) => { if (btn) { btn.disabled = on; btn.textContent = on ? '获取中…' : '获取模型'; } };
+    if (btn && btn.disabled) return [];      /* 正在获取时，连点不重复请求 */
     if (isOc) {
       if (!ocBridge()) { aiSetTestState('这个版本没有内置 OpenCode 引擎（要装「内置 OpenCode 版」App）', 'err'); return []; }
-      aiSetTestState('正在获取本机 OpenCode 模型…', '');
+      busy(true);
+      const cached0 = ocLoadModelCache();
+      if (cached0.length) { aiSetModelOptions(cached0, true); aiSetTestState('先用上次缓存的 ' + cached0.length + ' 个模型，正在刷新…', 'ok'); }
+      else aiSetTestState('正在获取本机 OpenCode 模型…', '');
       try {
-        const ids = await ocFetchModels();
-        aiFillModelList(ids);
-        aiSetTestState('连接成功 · 拿到 ' + ids.length + ' 个模型', 'ok');
-        if (!silent) toast('已获取 ' + ids.length + ' 个模型：' + ids.slice(0, 4).join('、') + (ids.length > 4 ? '…' : ''));
-        return ids;
+        const list = await ocFetchModels({ force: true, timeoutMs: 6000 });
+        aiSetModelOptions(list);
+        const names = list.slice(0, 3).map((o) => o.name || o.id).join('、');
+        aiSetTestState('拿到 ' + list.length + ' 个模型：点下面「模型名」输入框就能选', 'ok');
+        if (!silent) toast('已获取 ' + list.length + ' 个模型：' + names + (list.length > 3 ? '…' : ''));
+        if (!document.getElementById('aiPanelModal').hidden) aiShowModelMenu();
+        return list;
       } catch (err) { aiSetTestState((err && err.message) || '获取模型失败', 'err'); if (!silent) toast((err && err.message) || '获取模型失败', 'warn'); return []; }
+      finally { busy(false); }
     }
     const baseUrl = ($('#aiFormBase').value || '').trim().replace(/\/+$/, '');
     const key = ($('#aiFormKey').value || '').trim();
     if (!baseUrl) { aiSetTestState('先填接口地址（OpenAI 兼容，例如 https://api.example.com/v1）', 'err'); if (!silent) toast('先填接口地址', 'warn'); return []; }
+    busy(true);
     aiSetTestState('正在获取模型…', '');
     try {
       const ids = await aiFetchModels(baseUrl, key);
-      aiFillModelList(ids);
-      if (ids.length) { aiSetTestState('连接成功 · 拿到 ' + ids.length + ' 个模型', 'ok'); if (!silent) toast('已获取 ' + ids.length + ' 个模型：' + ids.slice(0, 4).join('、') + (ids.length > 4 ? '…' : '')); }
-      else aiSetTestState('连接成功，但接口没返回模型列表，手动填模型名吧', 'ok');
+      aiSetModelOptions(ids);
+      if (ids.length) {
+        aiSetTestState('连接成功 · 拿到 ' + ids.length + ' 个模型：点下面「模型名」输入框就能选', 'ok');
+        if (!silent) toast('已获取 ' + ids.length + ' 个模型：' + ids.slice(0, 4).join('、') + (ids.length > 4 ? '…' : ''));
+        if (!document.getElementById('aiPanelModal').hidden) aiShowModelMenu();
+      } else aiSetTestState('连接成功，但接口没返回模型列表，手动填模型名吧', 'ok');
       return ids;
     } catch (err) { aiSetTestState((err && err.message) || '连接失败', 'err'); if (!silent) toast((err && err.message) || '获取模型失败', 'warn'); return []; }
+    finally { busy(false); }
   }
   async function aiPanelTest() {
     const kindSel = $('#aiFormKind');
@@ -4752,10 +4848,10 @@
       if (!ocBridge()) { aiSetTestState('这个版本没有内置 OpenCode 引擎（要装「内置 OpenCode 版」App）', 'err'); return; }
       aiSetTestState('正在测试本机 OpenCode 引擎…', '');
       try {
-        const info = await ocApiFetch('/api/info', { timeoutMs: 8000 });
-        let ids = [];
-        try { ids = await ocFetchModels(); aiFillModelList(ids); } catch (e) {}
-        aiSetTestState('连接成功 · 本机 OpenCode v' + ((info && info.version) || '?') + ' 在运行' + (ids.length ? '，模型 ' + ids.length + ' 个' : ''), 'ok');
+        const t0 = Date.now();
+        const info = await ocApiFetch('/api/info', { timeoutMs: 6000 });
+        const n = aiModelOpts.length || ocLoadModelCache().length;
+        aiSetTestState('连接成功 · 本机 OpenCode v' + ((info && info.version) || '?') + ' 在运行（' + Math.max(1, Date.now() - t0) + ' ms）' + (n ? '，已缓存 ' + n + ' 个模型' : '，想选模型就点「获取模型」'), 'ok');
         toast('测试连接成功：本机 OpenCode 引擎正常');
       } catch (e) {
         const msg = '连不上本机引擎（先在「我的 → OpenCode 引擎」点「启动引擎」等它显示「运行中」）';
@@ -4771,8 +4867,9 @@
     try {
       const ids = await aiFetchModels(baseUrl, key);
       if (ids.length) {
-        aiFillModelList(ids);
+        aiSetModelOptions(ids, true);
         if (!model) $('#aiFormModel').value = ids[0];
+        aiUpdateModelHint();
         aiSetTestState('连接成功 · 模型可用（' + ids.length + ' 个）', 'ok'); toast('测试连接成功'); return;
       }
     } catch (e) { /* /models 不通就再用真实对话试一次 */ }
@@ -5058,7 +5155,7 @@
       const busy = st.phase === 'downloading' || st.phase === 'extracting' || st.phase === 'starting';
       if (!busy || n > 1800) {
         clearInterval(ocPollTimer); ocPollTimer = null;
-        if (st.installed && st.running) { try { localStorage.setItem('xy_oc_base', st.baseUrl || ('http://127.0.0.1:' + OC_PORT + '/v1')); localStorage.setItem('xy_oc_model', st.model || OC_DEFAULT_MODEL); localStorage.setItem('xy_oc_installed', '1'); } catch {} }
+        if (st.installed && st.running) { try { localStorage.setItem('xy_oc_base', st.baseUrl || ('http://127.0.0.1:' + OC_PORT + '/v1')); localStorage.setItem('xy_oc_model', st.model || OC_DEFAULT_MODEL); ocWarmModels(); localStorage.setItem('xy_oc_installed', '1'); } catch {} }
       }
     }, 500);
   }
@@ -5076,7 +5173,7 @@
       ocRefresh(); toast('已卸载本机引擎');
     });
   }
-  try { window.__xyOcEvent = (json) => { try { const st = typeof json === 'string' ? JSON.parse(json) : json; if (st && typeof st === 'object') ocRender(st); } catch {} }; } catch {}
+  try { window.__xyOcEvent = (json) => { try { const st = typeof json === 'string' ? JSON.parse(json) : json; if (st && typeof st === 'object') { ocRender(st); if (st.installed && st.running) ocWarmModels(); } } catch {} }; } catch {}
   $('#btnOcInstall') && $('#btnOcInstall').addEventListener('click', ocInstall);
   $('#btnOcStart') && $('#btnOcStart').addEventListener('click', ocStart);
   $('#btnOcRemove') && $('#btnOcRemove').addEventListener('click', ocRemove);

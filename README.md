@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.8.1 · 正式版 1.0 · 双版本包 + 内置 OpenCode 引擎）
+# 昕屿 XIN ISLE · 聊天室（v3.8.2 · 正式版 1.0 · 双版本包 + 内置 OpenCode 引擎联网修复）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,17 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.8.2（修复内置引擎真机联网 EAI_AGAIN + 模型下拉适配 UI + 获取模型秒开）
+
+- **真机问题 1：内置 OpenCode 引擎报 `getaddrinfo EAI_AGAIN opencode.ai`**。根因：内置引擎是 musl 静态程序，musl 的 DNS 解析要读 `/etc/resolv.conf`，安卓系统没有这个文件（安卓用自己的 netd 解析），所以引擎自己解析不了任何域名。修法：新增 `android/app/src/main/java/com/liaohuier/app/LocalForwardProxy.java`——一个只在 `127.0.0.1` 随机端口监听的纯 Java 本机转发代理（`ServerSocket(0)`，`CONNECT host:port` 用 `InetAddress.getAllByName`（安卓自己的 DNS）解析后建隧道双向转发；明文 `http://` 请求也支持改写请求行转发；坏域名回 502）。`OpenCodeEngineBridge.doStart()` 启动引擎前 `ensureProxy()`，把 `HTTPS_PROXY / https_proxy / HTTP_PROXY / http_proxy = http://127.0.0.1:<端口>`（`NO_PROXY=localhost,127.0.0.1`）写进子进程环境；Opencode 2.7.0（Bun）的 fetch 会走这个代理（qemu 实测代理日志收到 `CONNECT opencode.ai:443`、`CONNECT models.opencode.ai:443`，生成请求能拿到 opencode.ai 的 429 限额响应 = 隧道和 TLS 都通）。流量全部从手机直接去 OpenCode 官方，**不经过昕屿服务器**。
+- **真机问题 2：「获取模型」没适配 UI、还十分卡**。
+  - UI：`<input list="aiModelList"><datalist>` 换成自己的悬浮下拉 `#aiModelMenu`（`glass.css` 里 `.ai-model-field / .ai-model-menu / .ai-model-item / .ai-model-name / .ai-model-sub / .ai-model-hint`，跟弹窗同一套纸张/玻璃风 + 深色模式）；每一项显示 **模型名字 + ID + 上下文大小**（如 `Big Pickle · 上下文 200K`），选中项带 ✓；点输入框展开、输入时按名字/ID 过滤、点一项就填上并收起、点外面收起；下方 `#aiModelHint` 显示当前选中模型的说明。**下拉是 `position:absolute` 悬浮在输入框下方**（不挤动版面——之前在文档流里一展开就把手指下的按钮顶走，手机上抬手会误触/秒关）。
+  - 卡顿：① `ocFetchModels()` 现在会把模型列表（id/name/ctx）缓存到 `localStorage['xy_oc_models_v1']`，再有缓存时打开面板/点输入框**直接秒开（0 次网络请求）**；② 引擎「运行中」后 `ocWarmModels()` 在后台悄悄预热一次模型列表（`ocPollStart` / `__xyOcEvent` 都会触发，带并发保护）；③ 点「获取模型」时若已有缓存先显示缓存再刷新，`/api/model` 超时从 12s 压到 6s、重试一次 3s、再退回 `/api/model/default` 2.5s；④ 请求期间按钮禁用并显示「获取中…」，连点不会重复打请求；⑤ 「测试连接」只走 `GET /api/info`（几百毫秒，显示「连接成功 · 本机 OpenCode v2.7.0 在运行（N ms）」），不再顺带拉模型。
+  - 体验：内置版新建 OpenCode 类型 AI 时模型名默认填好 `opencode/big-pickle`，不点获取模型也能直接聊；`aiNormModel()` 统一把 `/api/model` 返回的 `{providerID,id,modelID,name,limit.context}` 归一成 `{id,name,ctx}`（修了二次归一化丢 ctx 的 bug）。
+- **版本 / 构建 / 测试**：versionCode 44 / versionName 3.8.2，UA `XinyuApp/3.8.2`；`scripts/audit-v36.cjs` 73 条（新增：不再用原生 datalist + 自有下拉；模型缓存 key；`LocalForwardProxy` + `HTTPS_PROXY` 接入），`--release` 78 条全过；新探针 `.testdata/probe-v381-oc.cjs` 20/20（mock opencode 2.7.0 `/api` + 模拟 builtin 桥：默认模型填好、测试连接不弹下拉、获取模型后自有下拉 2 项带名字/上下文、点选填值+提示+收起、再点输入框秒开 0 请求、重开面板走缓存 0 `/api/model` 请求、私有 prompt 带人设+历史、rate_limit 中文提示、启动失败显示退出码）；回归 `probe-v372-ai` 53/53、`probe-v371-groups` 25/25、`probe-v37a` 19/19；e2e 19/19、18/18、5/5；perf v3.8.2：fps 61.2、p95 16.7ms、bootMs 1373、loadOlderMs 338、0 页面报错。服务器只改 `VERSION`，零新接口/零新定时任务/零新 saveDb。
+- **诚实说明**：`LocalForwardProxy` 的代理逻辑已在桌面 JDK 17 实测通过（`curl -x` 走 HTTPS CONNECT 到 opencode.ai / models.opencode.ai 均 200、明文 http 200、坏域名 502），并让 qemu 里的真实 opencode 2.7.0 通过它成功拉取 9 个模型并打通推理请求（沙箱 IP 已限额所以返回 429，属正常）；但「安卓真机上 Java 代理 + 引擎一起跑」仍需真机确认。
+- **线上地址**：full `https://aka.doubaocdn.com/s/onRcnt4bVF`（155,150,985 bytes，sha256 `5dc2c1e0c28606dc913245f4c4d1613b2dacb247499052c59466abe21cf35b5f`）、lite `https://aka.doubaocdn.com/s/qTawj7UTvX`（25,990,066 bytes，sha256 `5cb176ee610d5d846f41cf752830f7137a35e603a1d3be979b35e1476ff85230`）。
 
 ## v3.8.1（双版本包：轻量版 + 内置 OpenCode 版；网站版默认没有 OpenCode）
 
