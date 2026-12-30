@@ -13,7 +13,7 @@ const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const EVD = path.join(ROOT, 'dist/v3.8.4-test-evidence');
+const EVD = path.join(ROOT, 'dist/v3.8.5-test-evidence');
 const DATA_DIR = path.join(ROOT, '.testdata/e2e-local-archive');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const CHROME = process.env.XY_CHROME || '/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome';
@@ -138,6 +138,8 @@ function freePort() {
       await p.fill('#regPassword', pass); await p.fill('#regPassword2', pass);
       await p.click('#btnRegister');
       await p.waitForFunction(() => window.xyApp && xyApp.state.booted && !!xyApp.state.me, { timeout: 20000 });
+      // v3.8.5：跨年活动提前开场后，首次登录会自动弹邀请卡；测试里点「稍后再看」关掉，避免挡住后续点击
+      for (let _nyI = 0; _nyI < 40; _nyI++) { const _nyS = await p.evaluate(() => { const inv = document.querySelector('#nyInvite'); if (inv && !inv.hidden) { const b = inv.querySelector('[data-invite="later"]'); if (b) { b.click(); return 'closed'; } } const d = window.xyNewYear && xyNewYear.getDiagnostics ? xyNewYear.getDiagnostics() : null; if (d && d.mounted && !document.documentElement.hasAttribute('data-ny-active')) return 'inactive'; return ''; }); if (_nyS) break; await p.waitForTimeout(120); }
       await p.waitForFunction(() => !!xyApp.state.currentRoomId, { timeout: 15000 });
       await dismissNy(p);
     }

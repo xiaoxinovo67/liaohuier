@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 昕屿 3.8.4 / 正式版 1.0 发布前静态审计（零第三方依赖） */
+/* 昕屿 3.8.5 / 正式版 1.0 发布前静态审计（零第三方依赖） */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -31,14 +31,16 @@ const update = JSON.parse(read('public/update.json'));
 const pkg = JSON.parse(read('package.json'));
 const releaseMode = process.argv.includes('--release');
 
-check('技术版本递增', app.includes("APP_VERSION = '3.8.4'") && pkg.version === '3.8.4' && update.version === '3.8.4');
-check('服务端版本号同步', read('server.js').includes("const VERSION = '3.8.4'"));
-check('安卓 versionCode/versionName', /versionCode\s+46/.test(gradle) && /versionName\s+"3\.8\.4"/.test(gradle));
-check('WebView UA 同步', main.includes('XinyuApp/3.8.4'));
-check('旧版能识别升级', compareVer('3.8.4', '3.8.3') > 0 && compareVer('3.8.3', '3.8.4') < 0);
+check('技术版本递增', app.includes("APP_VERSION = '3.8.5'") && pkg.version === '3.8.5' && update.version === '3.8.5');
+check('服务端版本号同步', read('server.js').includes("const VERSION = '3.8.5'"));
+check('安卓 versionCode/versionName', /versionCode\s+47/.test(gradle) && /versionName\s+"3\.8\.5"/.test(gradle));
+check('WebView UA 同步', main.includes('XinyuApp/3.8.5'));
+check('旧版能识别升级', compareVer('3.8.5', '3.8.4') > 0 && compareVer('3.8.4', '3.8.5') < 0);
 check('不会错误改成 1.0.0 技术版本', compareVer('1.0.0', '3.5.0') < 0);
 check('正式版 1.0 对外标识', html.includes('正式版 1.0 纪念版') && update.officialName.includes('正式版 1.0'));
-check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.8.4') && html.includes('newyear.js?v=3.8.4'));
+check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.8.5') && html.includes('newyear.js?v=3.8.5'));
+// v3.8.5 跨年活动提前开场：12-30 00:00 起就能进（倒数/零点烟花仍在 12-31 23:55），邀请文案改成「提前开场」
+check('跨年活动提前开场（12-30 00:00 起可进）', ny.includes("startAt: '2026-12-30T00:00:00+08:00'") && ny.includes('海风跨年季提前开场') && ny.includes('活动已经提前开场啦') && ny.includes("endAt: '2027-01-03T23:59:59+08:00'"));
 check('模型列表是自定义下拉（不再用原生 datalist）', app.includes('aiModelMenu') && app.includes('ai-model-item') && html.includes('id="aiModelMenu"') && !html.includes('<datalist') && !app.includes("list=\"aiModelList\""));
 check('模型列表有本机缓存（秒开）', app.includes('OC_MODELS_CACHE_KEY') && app.includes('xy_oc_models_v1'));
 check('内置引擎走本机转发代理（修 EAI_AGAIN）', read('android/app/src/main/java/com/liaohuier/app/OpenCodeEngineBridge.java').includes('LocalForwardProxy') && read('android/app/src/main/java/com/liaohuier/app/OpenCodeEngineBridge.java').includes('HTTPS_PROXY') && read('android/app/src/main/java/com/liaohuier/app/LocalForwardProxy.java').includes('CONNECT'));
@@ -174,17 +176,17 @@ check('群聊（建群/成员/解散 + 配额 5 群 3 频道）', read('server.j
 // v3.7 ③ AI 好友：服务器只存身份/人设/谁能@（配置与聊天记录只存本机），群聊/频道可拉 AI，@它由主人手机本地跑
 check('AI 好友（服务器身份 + 本地配置/聊天 + 12h 归档 + 谁能@ + 群聊/频道@AI）', read('server.js').includes("const MAX_AI_FRIENDS = 10;") && read('server.js').includes("if (m === 'GET' && p === '/api/ai-friends')") && read('server.js').includes("/^\\/api\\/ai-friends\\/([A-Za-z0-9_\\-]+)\\/(update|delete|block)$/") && read('server.js').includes("/^\\/api\\/admin\\/ai-friends\\/([A-Za-z0-9_\\-]+)\\/ban$/") && read('server.js').includes("/^\\/api\\/groups\\/([A-Za-z0-9_\\-]+)\\/ai$/") && read('server.js').includes("/^\\/api\\/groups\\/([A-Za-z0-9_\\-]+)\\/ai-messages$/") && read('server.js').includes("/^\\/api\\/rooms\\/([A-Za-z0-9_\\-]+)\\/ai$/") && read('server.js').includes("/^\\/api\\/rooms\\/([A-Za-z0-9_\\-]+)\\/ai-messages$/") && read('server.js').includes('function aiAtAllowed(ai, userId)') && read('server.js').includes('ai: !!m.ai,') && read('server.js').includes('aiMembers: (Array.isArray(room.aiMembers)') && html.includes('id="msgAis"') && html.includes('id="msgAiPane"') && html.includes('id="aiPanelModal"') && html.includes('id="roomAiModal"') && html.includes('id="btnRoomAi"') && html.includes('id="roomAiChips"') && app.includes("const AI_ARC_EVERY = 12 * 3600 * 1000") && app.includes('function aiArchiveTick()') && app.includes('async function sendAiMessage(text)') && app.includes('async function aiFetchModels(base, key)') && app.includes('async function aiPanelTest()') && app.includes('function aiCanAt(ai, userId)') && app.includes('function aiTriggerInGroup(g, message)') && app.includes('function aiTriggerInRoom(roomId, message)') && app.includes("const AI_OC_DEFAULT_BASE = 'http://127.0.0.1:4097/v1'") && app.includes('AI_CTX_MIN = 8192, AI_CTX_MAX = 104857600') && read('public/glass.css').includes('.ai-avatar-sm {') && !read('server.js').includes('ai.baseUrl') && !read('server.js').includes('ai.apiKey') && !read('server.js').includes('aiChat'));
 if (releaseMode) {
-  check('正式包不再指向旧 3.5.0 ~ 3.8.3 的 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO' && update.apkUrl !== 'https://aka.doubaocdn.com/s/cVHktldxBU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/8ZRkE2yrUl' && update.apkUrl !== 'https://aka.doubaocdn.com/s/D6ky26klBN' && update.apkUrl !== 'https://aka.doubaocdn.com/s/MfkkQ9of6t' && update.apkUrl !== 'https://aka.doubaocdn.com/s/jXX9G2PVjL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/6Hk3gso6KC' && update.apkUrl !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrl !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrl !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrl !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrl !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrl !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrl !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/9GYH6xef4e');
+  check('正式包不再指向旧 3.5.0 ~ 3.8.3 的 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO' && update.apkUrl !== 'https://aka.doubaocdn.com/s/cVHktldxBU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/8ZRkE2yrUl' && update.apkUrl !== 'https://aka.doubaocdn.com/s/D6ky26klBN' && update.apkUrl !== 'https://aka.doubaocdn.com/s/MfkkQ9of6t' && update.apkUrl !== 'https://aka.doubaocdn.com/s/jXX9G2PVjL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/6Hk3gso6KC' && update.apkUrl !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrl !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrl !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrl !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrl !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrl !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrl !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrl !== 'https://aka.doubaocdn.com/s/KuLuRPupKr' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/5u7pvPvKv7' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/9GYH6xef4e');
   /* v3.8.1 起双版本包：轻量版（无 OpenCode） + 内置 OpenCode 版（full，内置 4 个 liboc*.so） */
-  const apkLite = path.join(ROOT, 'dist/xinyu-v3.8.4-lite-official-1.0.apk');
-  const apkFull = path.join(ROOT, 'dist/xinyu-v3.8.4-full-official-1.0.apk');
+  const apkLite = path.join(ROOT, 'dist/xinyu-v3.8.5-lite-official-1.0.apk');
+  const apkFull = path.join(ROOT, 'dist/xinyu-v3.8.5-full-official-1.0.apk');
   check('轻量版 APK 已生成（不含 OpenCode）', fs.existsSync(apkLite) && fs.statSync(apkLite).size > 1000000 && fs.statSync(apkLite).size < 60 * 1024 * 1024, fs.existsSync(apkLite) ? fs.statSync(apkLite).size + ' bytes' : 'missing');
   check('内置 OpenCode 版 APK 已生成（约 260MB 级）', fs.existsSync(apkFull) && fs.statSync(apkFull).size > 60 * 1024 * 1024, fs.existsSync(apkFull) ? fs.statSync(apkFull).size + ' bytes' : 'missing');
   for (const [nm, apk] of [['lite', apkLite], ['full', apkFull]]) {
     if (!fs.existsSync(apk)) continue;
     const sha = crypto.createHash('sha256').update(fs.readFileSync(apk)).digest('hex');
-    const manifest = path.join(ROOT, 'dist/xinyu-v3.8.4-' + nm + '-official-1.0.sha256');
-    check('APK SHA256 校验文件（' + nm + '）', fs.existsSync(manifest) && read('dist/xinyu-v3.8.4-' + nm + '-official-1.0.sha256').includes(sha), sha);
+    const manifest = path.join(ROOT, 'dist/xinyu-v3.8.5-' + nm + '-official-1.0.sha256');
+    check('APK SHA256 校验文件（' + nm + '）', fs.existsSync(manifest) && read('dist/xinyu-v3.8.5-' + nm + '-official-1.0.sha256').includes(sha), sha);
   }
 }
 const failed = results.filter((x) => !x.ok);

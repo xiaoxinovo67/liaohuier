@@ -7,7 +7,7 @@
 
   const DEFAULTS = {
     enabled: true,
-    startAt: '2026-12-31T00:00:00+08:00',
+    startAt: '2026-12-30T00:00:00+08:00',
     peakAt: '2026-12-31T23:55:00+08:00',
     endAt: '2027-01-03T23:59:59+08:00',
     maxParticles: 48,
@@ -215,8 +215,8 @@
       <div class="ny-invite-card">
         <span class="ny-invite-spark" aria-hidden="true">🎆</span>
         <p class="ny-eyebrow">海风跨年季 · 正式版 1.0</p>
-        <h2 id="nyInviteTitle">今晚，一起点亮昕屿</h2>
-        <p id="nyInviteText">12月31日 23:55，来海岛倒数。烟花、许愿和新年海报都在你的手机里完成，断网也能参加。</p>
+        <h2 id="nyInviteTitle">海风跨年季提前开场</h2>
+        <p id="nyInviteText">活动已经提前开场啦！12月31日 23:55 来海岛倒数，烟花、许愿和新年海报都在你的手机里完成，断网也能参加。</p>
         <div class="ny-invite-actions"><button type="button" class="ny-btn ny-primary" data-invite="open">去看看</button><button type="button" class="ny-btn ny-ghost" data-invite="later">稍后再看</button></div>
         <button type="button" class="ny-calendar-link" data-invite="calendar">加到系统日历，23:55 提醒我</button>
       </div>
@@ -322,10 +322,10 @@
   }
   function showInvite(isReturn) {
     if (!root || document.hidden) return;
-    $('#nyInviteTitle', root).textContent = isReturn ? '新年好，回来看看海' : '今晚，一起点亮昕屿';
+    $('#nyInviteTitle', root).textContent = isReturn ? '新年好，回来看看海' : '海风跨年季提前开场';
     $('#nyInviteText', root).textContent = isReturn
       ? '跨年纪念章和新年海报还可以补领。所有内容只保存在这台手机，不上传聊天记录。'
-      : '12月31日 23:55，来海岛倒数。烟花、许愿和新年海报都在你的手机里完成，断网也能参加。';
+      : '活动已经提前开场啦！12月31日 23:55 来海岛倒数，烟花、许愿和新年海报都在你的手机里完成，断网也能参加。';
     $('#nyInvite', root).hidden = false;
     root.hidden = false; root.dataset.page = 'invite';
     data.invited = true;
@@ -341,7 +341,7 @@
 
   function openRoot(target = 'home') {
     if (!ready) { toast('正在准备跨年活动，请稍等一下'); return; }
-    if (!runtimeEnabled || !activeAt()) { toast('海风跨年季将在 12 月 31 日开启'); return; }
+    if (!runtimeEnabled || !activeAt()) { toast('海风跨年季暂未开放'); return; }
     $('#nyInvite', root).hidden = true;
     root.hidden = false;
     setPage(target);

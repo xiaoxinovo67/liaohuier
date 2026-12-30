@@ -11,7 +11,7 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const EVD = path.join(ROOT, 'dist/v3.8.4-test-evidence');
+const EVD = path.join(ROOT, 'dist/v3.8.5-test-evidence');
 const DATA_DIR = path.join(ROOT, '.testdata/e2e-newyear');
 const CHROME = process.env.XY_CHROME || '/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome';
 const PASS = 'Test123456';
@@ -118,8 +118,9 @@ function fakeTimeScript({ offset }) {
     const upd = await (await fetch(BASE + '/update.json')).json();
     check('update.json 已打开 newYearEnabled 且版本与 package.json 一致', upd.version === require('../package.json').version && upd.newYearEnabled === true, JSON.stringify({ v: upd.version, ny: upd.newYearEnabled }));
 
-    // ===== 1) 活动开始前（真实时间 12-30）：不显示入口 =====
+    // ===== 1) 活动开始前（模拟 12-29 20:00）：不显示入口 =====
     const ctx1 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await ctx1.addInitScript(fakeTimeScript, { offset: Date.parse('2026-12-29T20:00:00+08:00') - Date.now() });
     const p1 = await ctx1.newPage(); const errs1 = []; p1.on('pageerror', (e) => errs1.push(String(e)));
     await registerFresh(p1, 'nya' + suffix, '跨年未开始A');
     await waitNyReady(p1);
@@ -129,9 +130,26 @@ function fakeTimeScript({ offset }) {
       const head = document.querySelector('.ny-head-entry');
       return { ...d, rootHidden: !!document.querySelector('#xyNewYearRoot').hidden, head: head ? { hidden: head.hidden } : null };
     });
-    check('12月30日（活动未开始）不显示跨年入口、不打扰聊天', d1.active === false && d1.rootOpen === false && d1.rootHidden === true && (!d1.head || d1.head.hidden), JSON.stringify(d1));
+    check('12月29日（活动未开始）不显示跨年入口、不打扰聊天', d1.active === false && d1.rootOpen === false && d1.rootHidden === true && (!d1.head || d1.head.hidden), JSON.stringify(d1));
     check('活动未开始页无 pageerror', errs1.length === 0, errs1.join(' | ').slice(0, 200));
     await ctx1.close();
+
+    // ===== 1b) v3.8.5 提前开场：12-30 22:00 进入就是已开场（入口显示 + 第一时间自动弹邀请） =====
+    const ctx1b = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await ctx1b.addInitScript(fakeTimeScript, { offset: Date.parse('2026-12-30T22:00:00+08:00') - Date.now() });
+    const p1b = await ctx1b.newPage(); const errs1b = []; p1b.on('pageerror', (e) => errs1b.push(String(e)));
+    await registerFresh(p1b, 'nyp' + suffix, '提前开场P');
+    await waitNyReady(p1b);
+    const early = await p1b.waitForFunction(() => {
+      const d = xyNewYear.getDiagnostics();
+      if (d.active !== true) return false;
+      const r = document.querySelector('#xyNewYearRoot'); const i = document.querySelector('#nyInvite');
+      const head = document.querySelector('.ny-head-entry'); const side = document.querySelector('.ny-side-entry');
+      return { phase: d.phase, inviteOpen: !!(r && !r.hidden && i && !i.hidden), page: r ? r.dataset.page : '', title: (document.querySelector('#nyInviteTitle') || {}).textContent || '', inviteText: (document.querySelector('#nyInviteText') || {}).textContent || '', headShown: !!(head && !head.hidden), sideShown: !!(side && !side.hidden) };
+    }, { timeout: 15000 }).then((h) => h.jsonValue()).catch(() => null);
+    check('12月30日已提前开场：显示跨年入口 + 第一时间自动弹邀请', !!early && early.phase === 'festival' && early.inviteOpen === true && early.page === 'invite' && early.headShown === true && early.sideShown === true && early.title === '海风跨年季提前开场' && /活动已经提前开场啦/.test(early.inviteText), JSON.stringify(early));
+    check('提前开场页无 pageerror', errs1b.length === 0, errs1b.join(' | ').slice(0, 200));
+    await ctx1b.close();
 
     // ===== 2) 12-31 20:00 手机 390x844：邀请、首页、12 个玩法全走一遍 =====
     const FEST = '2026-12-31T20:00:00+08:00';
