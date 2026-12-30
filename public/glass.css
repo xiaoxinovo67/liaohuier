@@ -916,3 +916,27 @@ html.xy-dark .pop-recent{border-bottom-color:rgba(255,255,255,.12)}
 /* v3.6.6 F3：频道列表「草稿」小标（表示该频道有没发完的草稿，纯本机） */
 .draft-mark{flex:none;font-size:10px;line-height:1;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:3px 4px;white-space:nowrap}
 .mroom-chip .draft-mark{flex:none;font-size:10px;line-height:1;padding:2px 4px;margin-left:2px}
+
+/* v3.6.7 F4：手机长按消息菜单（底部弹出、大按钮单手好点；深浅色都适配） */
+.msg-sheet-mask{position:fixed;inset:0;z-index:410;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,30,50,.38);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);animation:msgSheetFade .16s ease both}
+.msg-sheet{width:min(440px,100%);box-sizing:border-box;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-radius:24px 24px 0 0;background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(240,247,255,.94));border:1px solid rgba(255,255,255,.9);border-bottom:0;box-shadow:0 -18px 44px rgba(15,35,65,.24);animation:msgSheetUp .2s cubic-bezier(.22,.9,.3,1) both}
+.msg-sheet-head{display:flex;align-items:baseline;gap:6px;padding:2px 6px 8px;border-bottom:1px solid rgba(120,150,190,.18);min-width:0}
+.msg-sheet-head b{flex:none;font-size:11.5px;color:var(--ink-2);font-weight:700}
+.msg-sheet-head span{flex:1;min-width:0;font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg-sheet-list{display:flex;flex-direction:column;padding:4px 0 6px}
+.msg-sheet-item{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;padding:0 12px;border:0;background:transparent;border-radius:14px;font-size:15px;font-weight:600;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.msg-sheet-item:active{background:rgba(10,132,255,.1);color:var(--accent)}
+.msg-sheet-item + .msg-sheet-item{border-top:1px solid rgba(120,150,190,.14)}
+.msg-sheet-item.is-danger{color:#D64545}
+.msg-sheet-item.is-danger:active{background:rgba(214,69,69,.1);color:#D64545}
+.msg-sheet-cancel{display:block;width:100%;min-height:46px;margin-top:4px;border:0;border-radius:16px;background:rgba(120,150,190,.13);font-size:15px;font-weight:700;color:var(--ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.msg-sheet-cancel:active{background:rgba(120,150,190,.22)}
+html.xy-dark .msg-sheet{background:linear-gradient(180deg,rgba(30,44,62,.97),rgba(22,34,50,.97));border-color:rgba(255,255,255,.12);box-shadow:0 -18px 44px rgba(0,0,0,.45)}
+html.xy-dark .msg-sheet-head{border-bottom-color:rgba(255,255,255,.1)}
+html.xy-dark .msg-sheet-item{color:#E6F0FB}
+html.xy-dark .msg-sheet-item + .msg-sheet-item{border-top-color:rgba(255,255,255,.08)}
+html.xy-dark .msg-sheet-item.is-danger{color:#FF8A8A}
+html.xy-dark .msg-sheet-cancel{background:rgba(255,255,255,.09);color:#C4D6E8}
+@keyframes msgSheetFade{from{opacity:0}to{opacity:1}}
+@keyframes msgSheetUp{from{transform:translateY(24px);opacity:.6}to{transform:translateY(0);opacity:1}}
+@media (prefers-reduced-motion:reduce){.msg-sheet-mask,.msg-sheet{animation:none}}

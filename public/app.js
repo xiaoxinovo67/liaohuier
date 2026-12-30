@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.6.6';
+  const APP_VERSION = '3.6.7';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.6.6';
+      l.href = 'liquid-dock.css?v=3.6.7';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.6.6';
+    s.src = 'liquid-dock.js?v=3.6.7';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -2359,6 +2359,8 @@
     }
   }
   msgList.addEventListener('click', async (e) => {
+    // v3.6.7 F4：长按刚弹过菜单，松手后浏览器可能补发的 click 直接吞掉，避免又展开行内按钮
+    if (Date.now() < msgLpSuppressClickUntil) return;
     // 手机端：点一下气泡才展开这条消息的操作按钮，平时收起省屏幕
     const bubbleHit = e.target.closest('.bubble, .msg-media');
     if (bubbleHit && !e.target.closest('button, a') && window.matchMedia && window.matchMedia('(max-width: 860px)').matches) {
@@ -2448,6 +2450,133 @@
       catch (err) { toast(err.message || '删除失败', 'warn'); }
     }
   });
+  /* ================= v3.6.7 F4：手机长按消息菜单 ================= */
+  // 手机上长按一条消息（500ms）从底部弹出大按钮菜单：复制文字 / 引用 / 收藏 / 撤回 / 删除
+  // 纯前端零接口：每个按钮都复用对应行内操作按钮（ensureMsgActions 懒建），不重写一套逻辑
+  const MSG_LP_MS = 500;
+  let msgLpTimer = 0, msgLpRow = null, msgLpX = 0, msgLpY = 0, msgLpSuppressClickUntil = 0;
+  let msgSheetEl = null, msgLpFired = false, msgLpTouchEndAt = 0;
+  function cancelMsgLongPress() { clearTimeout(msgLpTimer); msgLpTimer = 0; msgLpRow = null; }
+  function closeMsgSheet() {
+    if (!msgSheetEl) return;
+    const old = msgSheetEl; msgSheetEl = null;
+    try { old.remove(); } catch {}
+  }
+  function copyTextFallback(text) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      try { ta.setSelectionRange(0, ta.value.length); } catch {}
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch { return false; }
+  }
+  async function copyMessageText(text) {
+    const s = String(text || '').trim();
+    if (!s) { toast('这条消息没有可复制的文字', 'warn'); return; }
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+        await navigator.clipboard.writeText(s); ok = true;
+      }
+    } catch {}
+    if (!ok) ok = copyTextFallback(s);
+    toast(ok ? '已复制到剪贴板' : '复制失败，可以长按文字手动选择', ok ? '' : 'warn');
+  }
+  function openMsgSheet(row, m) {
+    if (!row || !m || m._pending || m._failed || m.recalled) return;
+    // 先让这条消息的行内操作按钮建好（手机端平时是懒建的，桌面上本来就在），再从里面挑能用的动作
+    ensureMsgActions(row, m);
+    const actsEl = row.querySelector('.msg-acts');
+    const actBtn = (a) => (actsEl ? actsEl.querySelector('.msg-act[data-act="' + a + '"]') : null);
+    closeMsgSheet();
+    const self = !!(state.me && m.userId === state.me.id);
+    const isMedia = !!(m.kind && m.media);
+    const cap = isMedia ? mediaCaptionText(m) : '';
+    const previewRaw = isMedia ? (cap || (m.kind === 'image' ? '[图片]' : m.kind === 'video' ? '[视频]' : '[语音]')) : String(m.text || '');
+    const preview = oneLine(previewRaw).slice(0, 46) || '（空消息）';
+    const mask = el('div', 'msg-sheet-mask');
+    mask.setAttribute('role', 'dialog'); mask.setAttribute('aria-modal', 'true'); mask.setAttribute('aria-label', '消息操作');
+    const sheet = el('div', 'msg-sheet');
+    const head = el('div', 'msg-sheet-head');
+    head.appendChild(el('b', '', self ? '我' : (m.name || '')));
+    head.appendChild(el('span', '', preview));
+    sheet.appendChild(head);
+    const list = el('div', 'msg-sheet-list');
+    const addItem = (label, act, danger) => {
+      const b = el('button', 'msg-sheet-item' + (danger ? ' is-danger' : ''), label);
+      b.type = 'button'; b.dataset.sheetAct = act;
+      list.appendChild(b);
+    };
+    const copySrc = isMedia ? cap : m.text;
+    if (copySrc && String(copySrc).trim()) addItem('复制文字', 'copy');
+    if (actBtn('reply')) addItem('引用这条消息', 'reply');
+    if (actBtn('favorite')) addItem(state.favoriteIds.has(m.id) ? '取消收藏' : '收藏这条消息', 'favorite');
+    if (actBtn('recall')) addItem('撤回', 'recall');
+    if (actBtn('delete')) addItem('删除', 'delete', true);
+    sheet.appendChild(list);
+    const cancel = el('button', 'msg-sheet-cancel', '取消'); cancel.type = 'button'; cancel.dataset.sheetAct = 'cancel';
+    sheet.appendChild(cancel);
+    mask.appendChild(sheet);
+    mask.addEventListener('click', (e) => {
+      // 长按松手后浏览器可能补发一个 click，正好落在刚弹出的遮罩 / 菜单项上 → 松手 450ms 内忽略，别刚弹出来就关掉或误触
+      if (Date.now() - msgLpTouchEndAt < 450) return;
+      if (e.target === mask) { closeMsgSheet(); return; }
+      const it = e.target.closest ? e.target.closest('[data-sheet-act]') : null;
+      if (!it) return;
+      const act = it.dataset.sheetAct;
+      if (act === 'cancel') { closeMsgSheet(); return; }
+      if (act === 'copy') { closeMsgSheet(); copyMessageText(copySrc); return; }
+      const target = actBtn(act);
+      closeMsgSheet();
+      if (target) target.click(); else toast('这个操作现在不可用', 'warn');
+    });
+    document.body.appendChild(mask);
+    msgSheetEl = mask;
+  }
+  function startMsgLongPress(row, x, y) {
+    cancelMsgLongPress();
+    msgLpRow = row; msgLpX = x; msgLpY = y;
+    msgLpTimer = setTimeout(() => {
+      msgLpTimer = 0;
+      const r = msgLpRow; msgLpRow = null;
+      if (!r || msgSheetEl) return;
+      const mm = state.messages.find((x) => x.id === r.dataset.id);
+      if (!mm) return;
+      msgLpSuppressClickUntil = Date.now() + 600;
+      msgLpFired = true;
+      try { if (window.getSelection) window.getSelection().removeAllRanges(); } catch {}
+      openMsgSheet(r, mm);
+    }, MSG_LP_MS);
+  }
+  msgList.addEventListener('touchstart', (e) => {
+    msgLpFired = false; msgLpTouchEndAt = 0;
+    if (e.touches.length !== 1) { cancelMsgLongPress(); return; }
+    const target = e.target;
+    if (!target || !target.closest) return;
+    // 头像 / 图片视频（它们长按是存到相册）/ 操作栏 / 回应区 不弹消息菜单
+    if (target.closest('.avatar, .photo-frame, .grid-photo, .video-frame, .msg-acts, .msg-reactions, .msg-failed')) { cancelMsgLongPress(); return; }
+    const row = target.closest('.msg'); if (!row) { cancelMsgLongPress(); return; }
+    const m = state.messages.find((x) => x.id === row.dataset.id);
+    if (!m || m._pending || m._failed || m.recalled) { cancelMsgLongPress(); return; }
+    const t = e.touches[0];
+    startMsgLongPress(row, t.clientX, t.clientY);
+  }, { passive: true });
+  msgList.addEventListener('touchmove', (e) => {
+    if (!msgLpTimer) return;
+    const t = e.touches && e.touches[0]; if (!t) return;
+    if (Math.abs(t.clientX - msgLpX) > 10 || Math.abs(t.clientY - msgLpY) > 10) cancelMsgLongPress();
+  }, { passive: true });
+  msgList.addEventListener('touchend', () => {
+    if (msgLpFired) { msgLpFired = false; msgLpTouchEndAt = Date.now(); }
+    cancelMsgLongPress();
+  }, { passive: true });
+  msgList.addEventListener('touchcancel', () => { msgLpFired = false; cancelMsgLongPress(); }, { passive: true });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && msgSheetEl) { e.preventDefault(); closeMsgSheet(); } });
   $('#btnJumpNew').addEventListener('click', () => scrollToBottom(true));
 
   function setReply(m) {
@@ -5684,7 +5813,21 @@
   msgList.addEventListener('pointerup', cancelMediaPress, { passive: true });
   msgList.addEventListener('pointercancel', cancelMediaPress, { passive: true });
   msgList.addEventListener('pointermove', (e) => { if (pressTarget && (e.movementX || e.movementY)) cancelMediaPress(); }, { passive: true });
-  msgList.addEventListener('contextmenu', (e) => { const cell = e.target.closest('.photo-frame, .grid-photo, .video-frame'); if (cell) e.preventDefault(); });
+  msgList.addEventListener('contextmenu', (e) => {
+    const cell = e.target.closest('.photo-frame, .grid-photo, .video-frame'); if (cell) { e.preventDefault(); return; }
+    // v3.6.7 F4：电脑右键 / 手机长按触发的系统右键事件 → 都弹我们自己的消息菜单（不弹系统菜单）
+    if (!e.target.closest) return;
+    if (e.target.closest('.avatar, .msg-acts, .msg-reactions, .msg-failed')) return;
+    const row = e.target.closest('.msg'); if (!row) return;
+    const m = state.messages.find((x) => x.id === row.dataset.id);
+    if (!m || m._pending || m._failed || m.recalled) return;
+    e.preventDefault();
+    if (msgSheetEl) return;
+    if (Date.now() < msgLpSuppressClickUntil) return;
+    cancelMsgLongPress();
+    msgLpSuppressClickUntil = Date.now() + 600;
+    openMsgSheet(row, m);
+  });
 
   /* ---- 上传 / 压缩 / 发送 ---- */
   function setUploadProgress(pct, label) {
