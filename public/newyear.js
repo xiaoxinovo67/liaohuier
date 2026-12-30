@@ -119,14 +119,14 @@
     return {
       version: 1,
       shards: [], badges: [], invited: false, guideSeen: false, midnightSeen: false,
-      lastSeenAt: 0, lastReturnCardDay: '', draws: {}, games: {}, capsule: null, wall: [],
+      lastSeenAt: 0, lastReturnCardDay: '', draws: {}, games: {}, capsule: null, wall: [], party: null,
       latestSign: null, commemorativeBubble: false, hiddenPoster: false,
     };
   }
   function normalizeData(raw) {
     const d = Object.assign(freshData(), raw || {});
     d.shards = Array.isArray(d.shards) ? d.shards.filter((x) => SHARDS.includes(x)) : [];
-    d.badges = Array.isArray(d.badges) ? d.badges.filter((x) => typeof x === 'string').slice(0, 14) : [];
+    d.badges = Array.isArray(d.badges) ? d.badges.filter((x) => typeof x === 'string').slice(0, 16) : [];
     d.draws = d.draws && typeof d.draws === 'object' ? d.draws : {};
     d.games = d.games && typeof d.games === 'object' ? d.games : {};
     d.wall = Array.isArray(d.wall) ? d.wall.filter((w) => w && typeof w.text === 'string' && w.text.trim()).slice(0, 30) : [];
@@ -182,6 +182,7 @@
     { id: 'poster', icon: '🖼️', name: '新年设计师', desc: '生成一张本地海报' },
     { id: 'firework', icon: '🎇', name: '烟花设计师', desc: '在掌心烟花放出一朵烟花' },
     { id: 'lantern', icon: '🏮', name: '许愿点灯人', desc: '在烟花许愿墙放上一个愿望' },
+    { id: 'party', icon: '🎉', name: '派对发起人', desc: '完成一局跨年一起玩' },
     { id: 'share', icon: '📮', name: '海风邮差', desc: '保存海报或复制邀请' },
     { id: 'shards', icon: '💎', name: '五光齐聚', desc: '集齐五片海光碎片' },
     { id: 'all', icon: '🏝️', name: '昕屿守夜人', desc: '获得其余全部纪念章' },
@@ -405,6 +406,7 @@
   }
   function closeRoot() {
     stopLoops();
+    partySession = null;
     if (root) { root.hidden = true; root.dataset.page = ''; }
     de.removeAttribute('data-ny-countdown-open');
     if (ready) { data.lastSeenAt = now(); save(); }
@@ -478,7 +480,7 @@
 
   function renderHome() {
     page.replaceChildren();
-    page.append(pageHead('HAI FENG COUNTDOWN', phase() === 'newyear' ? '2027，新年快乐' : (isYearEndDay(now()) ? '2026 最后一天 · 一起跨年' : '一起点亮昕屿'), '新玩法：烟花许愿墙 · 写下愿望变成孔明灯升空；全部在本机完成。'));
+    page.append(pageHead('HAI FENG COUNTDOWN', phase() === 'newyear' ? '2027，新年快乐' : (isYearEndDay(now()) ? '2026 最后一天 · 一起跨年' : '一起点亮昕屿'), '新玩法：烟花许愿墙 + 跨年一起玩；全部在本机完成。'));
     const nyPh = phase();
     const hero = el('section', 'ny-hero glass ny-hero--festive');
     const tag = el('div', 'ny-hero-tag', nyPh === 'newyear' ? '🎊 2027 新年快乐' : (isYearEndDay(now()) ? '🧧 2026 最后一天' : '🏮 海风跨年季'));
@@ -514,6 +516,7 @@
       actionTile('quiz', '🧭', '昕屿答题', '30 题题库 · 10 秒一题'),
       actionTile('rhythm', '💡', '节奏点灯塔', '踩准 500ms 节拍'),
       actionTile('match', '🤝', '双人默契题', '同一手机轮流作答'),
+      actionTile('party', '🎉', '跨年一起玩', '2–6 人传手机抽卡派对'),
       actionTile('wish', '💌', '愿望时间胶囊', '写给 30 天后的自己'),
       actionTile('sign', '🌊', '新年灵感签', '40 条祝福与小行动'),
       actionTile('poster', '🖼️', '新年海报', '本地生成 · 保存相册'),
@@ -1606,11 +1609,238 @@
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   }
 
+  /* v3.9.2 跨年一起玩：2–6 人一机传阅抽卡派对（纯本机，零新接口） */
+  const PARTY_DEFAULT_NAMES = ['我', '朋友A', '朋友B', '朋友C', '朋友D', '朋友E'];
+  const PARTY_MAX = 6, PARTY_MIN = 2, PARTY_TURNS = 2;
+  const PARTY_TYPES = {
+    truth: { icon: '💬', label: '真心话' }, dare: { icon: '🔥', label: '大冒险' },
+    group: { icon: '🎊', label: '全员行动' }, vote: { icon: '🗳️', label: '默契投票' },
+  };
+  const PARTY_DECK = [
+    { type: 'truth', text: '2026 年最开心的一天是哪一天？发生了什么？' },
+    { type: 'truth', text: '2026 年你最想感谢的人是谁？想对 TA 说什么？' },
+    { type: 'truth', text: '2027 年最想实现的一个愿望是什么？' },
+    { type: 'truth', text: '你今年做过最勇敢的一件事是什么？' },
+    { type: 'truth', text: '手机相册里最近一张照片拍了什么？说说它的故事' },
+    { type: 'truth', text: '最近单曲循环的一首歌是什么？为什么喜欢它？' },
+    { type: 'truth', text: '2026 年学会的一个新技能或小本领是什么？' },
+    { type: 'truth', text: '你最喜欢自己身上的哪一个优点？' },
+    { type: 'truth', text: '如果明天突然放假一天，你最想做什么？' },
+    { type: 'truth', text: '今年最想重来一次的事情是什么？' },
+    { type: 'truth', text: '说一件最近让你偷偷开心的小事' },
+    { type: 'truth', text: '2027 年你最想和谁一起完成什么心愿？' },
+    { type: 'dare', text: '用最夸张的语气对大家说一句：新年快乐！' },
+    { type: 'dare', text: '学一声小猫叫，并说：喵，2027 请多关照' },
+    { type: 'dare', text: '单脚站立 10 秒，成功就算完成' },
+    { type: 'dare', text: '夸在场每一位玩家一句真心话' },
+    { type: 'dare', text: '唱出最近最洗脑的一句歌词' },
+    { type: 'dare', text: '模仿一个动物或表情包，让大家猜是什么' },
+    { type: 'dare', text: '用播音腔念出今天的日期和天气' },
+    { type: 'dare', text: '给大家表演一个 5 秒的舞蹈动作' },
+    { type: 'dare', text: '对旁边的人说：2027 也要一起玩！' },
+    { type: 'dare', text: '闭眼 5 秒后说出你现在最想吃的东西' },
+    { type: 'dare', text: '用最搞笑的语气说一遍：新年快乐，万事顺意' },
+    { type: 'dare', text: '做一个你觉得最酷的表情，保持 3 秒' },
+    { type: 'group', text: '全场一起倒数：5、4、3、2、1 —— 新年快乐！🎉' },
+    { type: 'group', text: '每个人说一个 2027 的新年愿望，说完一起鼓掌' },
+    { type: 'group', text: '所有人同时比一个爱心，定格 3 秒 📸' },
+    { type: 'group', text: '每人说一句对 2026 的告别语' },
+    { type: 'group', text: '全员一起喊：2027，我们来了！' },
+    { type: 'group', text: '每个人夸右手边的人一句' },
+    { type: 'group', text: '所有人一起深呼吸 3 次，把 2026 的烦恼呼出去' },
+    { type: 'group', text: '全场一起比「耶」，拍一张跨年合照' },
+    { type: 'vote', text: '2027 年谁最可能暴富？' },
+    { type: 'vote', text: '谁最有可能成为大明星？' },
+    { type: 'vote', text: '谁最可能是熬夜冠军？' },
+    { type: 'vote', text: '谁最会讲冷笑话？' },
+    { type: 'vote', text: '谁最有可能环游世界？' },
+    { type: 'vote', text: '谁最会安慰人？' },
+    { type: 'vote', text: '谁最可能成为学霸？' },
+    { type: 'vote', text: '谁最可能是隐藏的吃货？' },
+  ];
+  let partySession = null;
+  let partyNames = PARTY_DEFAULT_NAMES.slice(0, 3);
+  let partyEditing = false;
+  function partyOwnerIndex(s) { return s.turn % s.players.length; }
+  function partyRoster() {
+    const out = [];
+    for (let i = 0; i < partyNames.length; i++) out.push(String(partyNames[i] || '').trim() || ('玩家 ' + (i + 1)));
+    return out;
+  }
+  function renderParty() {
+    if (partySession && partySession.stage !== 'done') { renderPartyStage(); return; }
+    partySession = null;
+    renderPartySetup();
+  }
+  function renderPartySetup() {
+    partyEditing = false;
+    page.replaceChildren(pageHead('NEW YEAR PARTY · 一机多人', '跨年一起玩', '2–6 个人，一部手机轮流抽卡：真心话 · 大冒险 · 全员行动 · 默契投票，玩完出「跨年派对战绩」。'));
+    const sec = section('玩家名单', PARTY_MIN + '–' + PARTY_MAX + ' 人 · 按名单顺序轮流抽卡');
+    const list = el('div', 'ny-party-names'); list.id = 'nyPartyNames';
+    const drawNames = () => {
+      list.replaceChildren();
+      partyNames.forEach((name, i) => {
+        const row = el('div', 'ny-party-namerow');
+        row.append(el('span', 'ny-party-num', String(i + 1)));
+        const input = el('input', 'ny-party-name');
+        input.type = 'text'; input.maxLength = 8; input.value = name; input.readOnly = !partyEditing;
+        input.setAttribute('aria-label', '第 ' + (i + 1) + ' 位玩家昵称');
+        input.placeholder = '玩家 ' + (i + 1);
+        input.addEventListener('input', () => { partyNames[i] = input.value.slice(0, 8); });
+        row.append(input); list.append(row);
+      });
+    };
+    drawNames();
+    const tools = el('div', 'ny-inline-actions ny-party-tools');
+    const add = btn('＋ 加人', 'ny-ghost'); add.disabled = partyNames.length >= PARTY_MAX;
+    const del = btn('－ 减人', 'ny-ghost'); del.disabled = partyNames.length <= PARTY_MIN;
+    const syncCount = () => { add.disabled = partyNames.length >= PARTY_MAX; del.disabled = partyNames.length <= PARTY_MIN; };
+    add.addEventListener('click', throttled(() => {
+      if (partyNames.length >= PARTY_MAX) { notice('最多 6 个人一起玩'); return; }
+      partyNames.push(PARTY_DEFAULT_NAMES[partyNames.length] || ('朋友' + partyNames.length));
+      drawNames(); syncCount();
+    }));
+    del.addEventListener('click', throttled(() => {
+      if (partyNames.length <= PARTY_MIN) { notice('至少 2 个人才能开派对'); return; }
+      partyNames.pop(); drawNames(); syncCount();
+    }));
+    const edit = btn('✏️ 改名字', 'ny-ghost');
+    edit.addEventListener('click', throttled(() => {
+      partyEditing = !partyEditing; drawNames();
+      edit.textContent = partyEditing ? '✔️ 改好了' : '✏️ 改名字';
+      if (partyEditing) { const inp = list.querySelector('input'); if (inp) { inp.readOnly = false; inp.focus(); } }
+    }));
+    tools.append(add, del, edit);
+    sec.append(list, tools);
+    page.append(sec);
+    const go = btn('🎉 开始派对', 'ny-primary');
+    go.addEventListener('click', throttled(() => startParty()));
+    page.append(go);
+    page.append(el('p', 'ny-privacy', '玩法：每人轮流抽 ' + PARTY_TURNS + ' 张卡；真心话 / 大冒险 / 全员行动 完成后 +1 分，默契投票 被投到的人 +1 分。全部在这台手机里进行，不联网、不上传。'));
+  }
+  function startParty(roster) {
+    const names = Array.isArray(roster) && roster.length >= PARTY_MIN ? roster.slice(0, PARTY_MAX) : partyRoster();
+    (partyNames = names);
+    partySession = {
+      players: names.map((n) => ({ name: n, score: 0 })), turn: 0, total: names.length * PARTY_TURNS,
+      stage: 'hand', card: null, used: {}, completed: 0, lastVote: -1, ranked: null,
+    };
+    renderPartyStage();
+  }
+  function drawPartyCard() {
+    const s = partySession; if (!s || s.stage !== 'hand') return;
+    if (Object.keys(s.used).length >= PARTY_DECK.length) s.used = {};
+    let idx = randomIndex(PARTY_DECK.length), guard = 0;
+    while (s.used[idx] && guard++ < 200) idx = randomIndex(PARTY_DECK.length);
+    s.used[idx] = 1;
+    const c = PARTY_DECK[idx];
+    s.card = { type: c.type, text: c.text };
+    s.stage = 'card';
+    renderPartyStage();
+  }
+  function partyNextTurn() {
+    const s = partySession; if (!s) return;
+    s.turn += 1; s.card = null; s.lastVote = -1;
+    if (s.turn >= s.total) { finishParty(); return; }
+    s.stage = 'hand'; renderPartyStage();
+  }
+  function partyDone() {
+    const s = partySession; if (!s || s.stage !== 'card' || !s.card || s.card.type === 'vote') return;
+    if (s.card.type === 'group') s.players.forEach((p) => { p.score += 1; });
+    else s.players[partyOwnerIndex(s)].score += 1;
+    s.completed += 1;
+    partyNextTurn();
+  }
+  function partySkip() {
+    const s = partySession; if (!s || s.stage !== 'card') return;
+    partyNextTurn();
+  }
+  function partyVote(target) {
+    const s = partySession; if (!s || s.stage !== 'card' || !s.card || s.card.type !== 'vote') return;
+    if (!(target >= 0 && target < s.players.length) || target === partyOwnerIndex(s)) return;
+    s.players[target].score += 1; s.lastVote = target; s.completed += 1; s.stage = 'voteresult';
+    renderPartyStage();
+  }
+  function finishParty() {
+    const s = partySession; if (!s) return;
+    s.stage = 'done'; s.at = now();
+    const ranked = s.players.map((p, i) => ({ name: p.name, score: p.score, i })).sort((a, b) => b.score - a.score || a.i - b.i);
+    s.ranked = ranked;
+    data.party = { at: s.at, players: s.players.length, cards: s.completed, top: ranked[0] ? ranked[0].name : '', names: s.players.map((p) => p.name) };
+    save();
+    unlock('party');
+    renderPartyResult(s);
+  }
+  function renderPartyStage() {
+    const s = partySession; if (!s) { renderPartySetup(); return; }
+    if (s.stage === 'done') { renderPartyResult(s); return; }
+    const owner = s.players[partyOwnerIndex(s)];
+    if (s.stage === 'hand') {
+      page.replaceChildren(pageHead('TURN ' + (s.turn + 1) + ' / ' + s.total, '请把手机交给 ' + owner.name, '轮到 ' + owner.name + ' 抽一张跨年卡；其他人先转开视线，不许偷看答案。'));
+      const scores = el('div', 'ny-party-scores');
+      s.players.forEach((p, i) => { const c = el('span', 'ny-party-chip' + (i === partyOwnerIndex(s) ? ' is-now' : '')); c.append(el('b', '', p.name), el('i', '', p.score + ' 分')); scores.append(c); });
+      const draw = btn('🎴 抽一张跨年卡', 'ny-primary');
+      draw.addEventListener('click', throttled(drawPartyCard));
+      page.append(scores, draw);
+      return;
+    }
+    if (s.stage === 'voteresult') {
+      const target = s.players[s.lastVote] || owner;
+      page.replaceChildren(pageHead('VOTE IN', '这一票投给了 ' + target.name, target.name + ' +1 分，跨年默契值 +1。'));
+      const next = btn('下一位 →', 'ny-primary');
+      next.addEventListener('click', throttled(partyNextTurn));
+      page.append(next); return;
+    }
+    const c = s.card || PARTY_DECK[0], meta = PARTY_TYPES[c.type] || PARTY_TYPES.truth;
+    page.replaceChildren(pageHead('CARD ' + (s.turn + 1) + ' / ' + s.total, meta.icon + ' ' + meta.label, '轮到 ' + owner.name + ' · 已完成 ' + s.completed + ' 张'));
+    const cardEl = el('section', 'ny-party-card ny-party-t-' + c.type);
+    cardEl.append(el('span', 'ny-party-badge', meta.icon + ' ' + meta.label), el('p', 'ny-party-text', c.text), el('small', '', '抽卡人：' + owner.name));
+    page.append(cardEl);
+    if (c.type === 'vote') {
+      page.append(el('p', 'ny-party-hint', owner.name + ' 来选一个：谁最符合上面这句话？'));
+      const wrap = el('div', 'ny-party-votes');
+      s.players.forEach((p, i) => {
+        if (i === partyOwnerIndex(s)) return;
+        const b = btn(p.name, 'ny-party-vote'); b.dataset.voter = String(i);
+        b.addEventListener('click', throttled(() => partyVote(i)));
+        wrap.append(b);
+      });
+      page.append(wrap);
+    } else {
+      const row = el('div', 'ny-inline-actions');
+      const skip = btn('跳过这张', 'ny-ghost'); skip.addEventListener('click', throttled(partySkip));
+      const ok = btn(c.type === 'group' ? '全员完成 ✓ 每人 +1' : '完成了 ✓ +1 分', 'ny-primary'); ok.addEventListener('click', throttled(partyDone));
+      row.append(skip, ok); page.append(row);
+    }
+    page.append(el('p', 'ny-privacy', '本机进行中 · 关闭跨年活动后本局清空'));
+  }
+  function renderPartyResult(s) {
+    const ranked = s.ranked || [];
+    const topScore = ranked.length ? ranked[0].score : 0;
+    page.replaceChildren(pageHead('PARTY OVER', '跨年派对战绩', '一共完成 ' + s.completed + ' 张跨年卡，' + s.players.length + ' 位玩家一起跨进 2027。'));
+    const card = el('section', 'ny-party-result glass');
+    card.append(el('div', 'ny-party-crown', '👑'));
+    card.append(el('b', 'ny-party-top', ranked[0] ? ranked[0].name : '跨年派对王'), el('span', 'ny-party-topmeta', '最高分 ' + topScore + ' 分 · 跨年派对王'));
+    const rank = el('div', 'ny-party-rank');
+    ranked.forEach((r, i) => {
+      const row = el('div', 'ny-party-rankrow' + (i === 0 ? ' is-top' : ''));
+      row.append(el('span', 'ny-party-medal', i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1)), el('b', '', r.name), el('i', '', r.score + ' 分'));
+      rank.append(row);
+    });
+    card.append(rank, el('small', 'ny-party-date', '战绩只存在这台手机 · 新纪念章「派对发起人」已点亮'));
+    page.append(card);
+    const row = el('div', 'ny-inline-actions');
+    const other = btn('👥 换人再开', 'ny-ghost'); other.addEventListener('click', throttled(() => { partySession = null; renderPartySetup(); }));
+    const again = btn('🔁 原班人马再来一局', 'ny-primary'); again.addEventListener('click', throttled(() => startParty(s.players.map((p) => p.name))));
+    row.append(other, again); page.append(row);
+  }
+
   const PAGES = {
     home: renderHome, countdown: renderCountdown, catch: renderCatch, bubbles: renderBubbles,
     blindbox: renderBlindbox, quiz: renderQuiz, rhythm: renderRhythm, match: renderMatch,
     wish: renderWish, sign: renderSign, poster: renderPoster, report: renderReport,
     badges: renderBadges, invite: renderInvite, firework: renderFirework, wall: renderWall,
+    party: renderParty,
   };
   const ACTIONS = {
     open: () => openRoot('home'), close: closeRoot, home: goHome,
@@ -1626,12 +1856,13 @@
     skin: () => { data.commemorativeBubble = !data.commemorativeBubble; save(); applyActivityVisibility(); renderHome(); },
     reset: (b) => {
       if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = '再点一次，确认清空本机活动'; resetTimer = setTimeout(() => { b.dataset.confirm = ''; b.textContent = '重置本机活动'; }, 3000); return; }
-      const fresh = freshData(); data = fresh; save(); revokePoster(); notice('当前账号的本机活动进度已重置'); renderHome();
+      const fresh = freshData(); data = fresh; save(); revokePoster(); partySession = null; notice('当前账号的本机活动进度已重置'); renderHome();
     },
     'hidden-poster': () => { setPage('poster'); generatePoster('hidden'); },
     'invite-poster': () => { setPage('poster'); generatePoster('invite'); },
     firework: () => setPage('firework'),
     wall: () => setPage('wall'), 'wall-launch': wallLaunch, 'wall-light': (b) => wallLight(b),
+    party: () => setPage('party'),
     'fw-pattern': (b) => { if (!fwSession) return; fwSession.pattern = b.dataset.fwPattern || 'peony'; $$('[data-fw-pattern]', root).forEach((x) => x.classList.toggle('is-on', x === b)); },
     'fw-palette': (b) => { if (!fwSession) return; fwSession.palette = Math.max(0, FW_PALETTES.findIndex((p) => p.id === b.dataset.fwPalette)); $$('[data-fw-palette]', root).forEach((x) => x.classList.toggle('is-on', x === b)); },
     'fw-text': fwLaunchText, 'fw-show': fwStartShow, 'fw-save': fwSaveImage,
@@ -1662,7 +1893,7 @@
   window.addEventListener('xy:auth-hidden', () => {
     stopLoops();
     if (root) { root.hidden = true; root.dataset.page = ''; }
-    ready = false; data = null; dataKey = ''; reportCache = null;
+    ready = false; data = null; dataKey = ''; reportCache = null; partySession = null;
     de.removeAttribute('data-ny-active'); de.removeAttribute('data-ny-bubble'); de.removeAttribute('data-ny-countdown-open');
     if (headButton) headButton.hidden = true; if (sideButton) sideButton.hidden = true;
     revokePoster();
@@ -1673,6 +1904,7 @@
     open: () => openRoot('home'), close: closeRoot,
     isZeroQuiet: zeroQuiet,
     wallInfo: () => (wallSession ? { running: !!wallRaf, lanterns: wallSession.lanterns.length, parts: wallSession.parts.length, wishes: data ? data.wall.length : 0, reduced: wallSession.reduced, ys: wallSession.lanterns.map((l) => Math.round(l.y)) } : null),
+    partyInfo: () => (partySession ? { stage: partySession.stage, turn: partySession.turn, total: partySession.total, completed: partySession.completed, type: partySession.card ? partySession.card.type : '', players: partySession.players.map((p) => ({ name: p.name, score: p.score })), ranked: partySession.ranked ? partySession.ranked.map((r) => r.name + ':' + r.score) : null, saved: !!(data && data.party) } : null),
     fireworkInfo: () => (fwSession ? { running: !!fwRaf, rockets: fwSession.rockets.length, particles: fwSession.parts.length, pattern: fwSession.pattern, palette: (FW_PALETTES[fwSession.palette] || FW_PALETTES[0]).id, show: fwSession.showUntil > 0, bursts: fwSession.bursts, sound: fwSession.sound, badges: data ? data.badges.length : 0 } : null),
     getDiagnostics: () => ({ mounted, ready, enabled: runtimeEnabled, active: activeAt(), phase: phase(), rootOpen: !!(root && !root.hidden), particles: particles.length, fxRunning: !!fxRaf, gameRunning: !!gameRaf, quizTimer: !!quizTimer, dataKeyPrefix: PREFIX, localOnly: true }),
     // 仅供本地自动化验收：通过 Playwright 固定系统时钟，不提供服务器或账号测试后门。

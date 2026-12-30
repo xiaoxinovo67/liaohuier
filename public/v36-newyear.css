@@ -108,3 +108,41 @@ html[data-ny-countdown-open] #composer{visibility:hidden}
 .ny-wall-light:active{transform:scale(.96)}
 .ny-wall-empty{margin:4px 0;text-align:center;font-size:12px;color:rgba(233,248,255,.62)}
 @media(max-width:370px){.ny-wall-item{padding:10px}.ny-wall-copy p{font-size:12px}}
+
+/* v3.9.2 跨年一起玩：2–6 人传手机抽卡派对（手机端优先，保留液态玻璃） */
+.ny-party-names{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}
+.ny-party-namerow{display:flex;align-items:center;gap:9px}
+.ny-party-num{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(255,217,138,.16);color:#ffe3b4;font:700 12px/1 inherit}
+.ny-party-name{flex:1;min-width:0;min-height:42px;padding:8px 12px;border:1px solid rgba(255,255,255,.2);border-radius:14px;background:rgba(255,255,255,.08);color:#f2fbff;font:600 14px/1.2 inherit}
+.ny-party-name:focus{outline:none;border-color:rgba(255,217,138,.7);box-shadow:0 0 0 2px rgba(255,217,138,.18)}
+.ny-party-tools{flex-wrap:wrap;gap:8px}
+.ny-party-tools .ny-btn{min-height:40px;padding:7px 13px;font-size:12.5px}
+.ny-party-scores{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 12px}
+.ny-party-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:1px solid rgba(255,255,255,.16);border-radius:99px;background:rgba(255,255,255,.08);font-size:11.5px;color:#dff2ff}
+.ny-party-chip b{font-weight:700;color:#fff}
+.ny-party-chip i{font-style:normal;color:#ffd98a;font-weight:700}
+.ny-party-chip.is-now{border-color:rgba(255,217,138,.62);background:rgba(255,217,138,.18)}
+.ny-party-card{position:relative;margin:4px 0 14px;padding:20px 16px 16px;border:1px solid rgba(255,217,138,.4);border-radius:24px;background:linear-gradient(155deg,rgba(255,120,100,.24),rgba(255,217,138,.12) 48%,rgba(80,140,220,.22));box-shadow:0 12px 28px rgba(4,16,40,.3),inset 0 1px 0 rgba(255,255,255,.2);text-align:center}
+.ny-party-badge{display:inline-flex;padding:4px 12px;border-radius:99px;background:rgba(10,18,44,.4);color:#ffe9bd;font-size:11px;font-weight:700;letter-spacing:1px}
+.ny-party-text{margin:12px 0 8px;font-size:18px;line-height:1.55;font-weight:700;color:#fff;word-break:break-word}
+.ny-party-card small{font-size:11px;color:rgba(226,243,255,.68)}
+.ny-party-card.ny-party-t-truth{border-color:rgba(120,200,255,.46);background:linear-gradient(155deg,rgba(60,120,220,.34),rgba(120,200,255,.12) 55%,rgba(255,255,255,.06))}
+.ny-party-card.ny-party-t-dare{border-color:rgba(255,150,110,.5);background:linear-gradient(155deg,rgba(230,90,70,.34),rgba(255,160,90,.14) 55%,rgba(255,255,255,.06))}
+.ny-party-card.ny-party-t-group{border-color:rgba(155,240,200,.46);background:linear-gradient(155deg,rgba(60,170,130,.3),rgba(155,240,200,.12) 55%,rgba(255,255,255,.06))}
+.ny-party-card.ny-party-t-vote{border-color:rgba(198,184,255,.5);background:linear-gradient(155deg,rgba(120,100,220,.34),rgba(198,184,255,.14) 55%,rgba(255,255,255,.06))}
+.ny-party-votes{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+.ny-party-vote{min-height:44px;padding:8px 14px;border:1px solid rgba(198,184,255,.5);border-radius:14px;background:rgba(198,184,255,.14);color:#f2fbff;font:700 13px/1.2 inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ny-party-vote:active{transform:scale(.96);opacity:.82}
+.ny-party-hint{margin:2px 0 8px;font-size:12.5px;color:#ffe3b4}
+.ny-party-result{padding:18px 14px 14px;border:1px solid rgba(255,217,138,.34);border-radius:24px;text-align:center;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.05))}
+.ny-party-crown{font-size:30px;line-height:1}
+.ny-party-top{display:block;margin:6px 0 2px;font-size:20px;font-weight:800;color:#ffe6a8}
+.ny-party-topmeta{display:block;font-size:11.5px;color:rgba(255,236,200,.82)}
+.ny-party-rank{display:flex;flex-direction:column;gap:6px;margin:14px 0 10px;text-align:left}
+.ny-party-rankrow{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(255,255,255,.06)}
+.ny-party-rankrow.is-top{border-color:rgba(255,217,138,.55);background:rgba(255,217,138,.14)}
+.ny-party-medal{flex:none;width:26px;text-align:center;font-size:15px;font-weight:700;color:#ffe3b4}
+.ny-party-rankrow b{flex:1;min-width:0;font-size:13.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ny-party-rankrow i{flex:none;font-style:normal;font-weight:800;font-size:13px;color:#ffd98a;font-variant-numeric:tabular-nums}
+.ny-party-date{display:block;font-size:10.5px;color:rgba(226,243,255,.6)}
+@media(max-width:370px){.ny-party-text{font-size:16px}.ny-party-result{padding:14px 10px 12px}}
