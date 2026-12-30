@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.4';
+  const APP_VERSION = '3.9.5';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.4';
+      l.href = 'liquid-dock.css?v=3.9.5';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.4';
+    s.src = 'liquid-dock.js?v=3.9.5';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -4011,11 +4011,13 @@
     if (!peer || !peer.id) return;
     state.dmPeer = { id: peer.id, name: peer.name || '好友', avatar: peer.avatar || '', online: !!peer.online };
     state.dmMessages = [];
+    state.aiCurrent = null; state.aiMessages = [];
     if (state.view !== 'messages') setView('messages');
-    const list = $('#msgListPane'), pane = $('#msgChatPane'), gpane = $('#msgGroupPane');
+    const list = $('#msgListPane'), pane = $('#msgChatPane'), gpane = $('#msgGroupPane'), apane = $('#msgAiPane');
     if (list) list.hidden = true;
     if (pane) pane.hidden = false;
     if (gpane) gpane.hidden = true;
+    if (apane) apane.hidden = true;
     state.groupCurrent = null; state.groupMessages = [];
     $('#dmPeerName').textContent = state.dmPeer.name;
     $('#dmPeerState').textContent = state.dmPeer.online ? '在线' : '离线';
@@ -5306,14 +5308,19 @@
   }
   function renderAiMessages() {
     const box = $('#aiMessages'); if (!box) return;
-    if (!state.aiMessages.length) { box.replaceChildren(el('div', 'dm-empty', '还没有聊天记录，发一句试试看（点右上角「面板」能改人设、换模型、设谁能 @ 它）。')); return; }
+    const comp = !!(state.aiCurrent && aiCompOn(state.aiCurrent));
+    if (!state.aiMessages.length) {
+      box.replaceChildren(el('div', 'dm-empty' + (comp ? ' ai-comp-empty' : ''), comp ? ('和「' + state.aiCurrent.name + '」的悄悄话还没开始，先说句“在吗”吧～') : '还没有聊天记录，发一句试试看（点右上角「面板」能改人设、换模型、设谁能 @ 它）。'));
+      aiCompApply();
+      return;
+    }
     const frag = document.createDocumentFragment();
     let lastDay = '';
     state.aiMessages.forEach((m) => {
       const dk = dayKey(m.ts);
-      if (dk !== lastDay) { lastDay = dk; frag.appendChild(el('div', 'day-sep dm-day-sep', fmtDay(m.ts))); }
-      const row = el('div', 'dm-msg' + (m.role === 'user' ? ' is-me' : ' ai-msg'));
-      if (m.role !== 'user' && state.aiCurrent) row.appendChild(el('span', 'grp-msg-name', state.aiCurrent.name + ' · AI'));
+      if (dk !== lastDay) { lastDay = dk; frag.appendChild(el('div', 'day-sep dm-day-sep' + (comp ? ' ai-comp-day' : ''), comp ? ('♥ ' + fmtDay(m.ts)) : fmtDay(m.ts))); }
+      const row = el('div', 'dm-msg' + (m.role === 'user' ? ' is-me' : ' ai-msg') + (comp ? ' is-comp' : ''));
+      if (m.role !== 'user' && state.aiCurrent) row.appendChild(el('span', 'grp-msg-name', comp ? (state.aiCurrent.name + ' ♥') : (state.aiCurrent.name + ' · AI')));
       row.appendChild(el('div', 'dm-msg-bubble', m.text));
       if (m.failed) {
         const acts = el('div', 'ai-fail-acts');
@@ -5327,7 +5334,99 @@
       frag.appendChild(row);
     });
     box.replaceChildren(frag);
+    aiCompApply();
     box.scrollTop = box.scrollHeight;
+  }
+  /* ===== v3.9.5（NY-6）AI 伴侣私聊形态 v1：界面 + 本机数据，零新接口 =====
+     默认对每个 AI 好友生效（xy_ai_comp_<id> 里 off:true 才关掉，关掉即原样普通 AI 私聊）。
+     亲密度 / 在一起天数 / 心情都由本机聊天记录 + 时间算出来；NY-7 会把亲密度升级成每日累计。 */
+  const AI_COMP_PREFIX = 'xy_ai_comp_';
+  const AI_COMP_LEVELS = [[0, '初见'], [20, '熟悉'], [40, '亲近'], [60, '暧昧'], [80, '恋人'], [100, '灵魂伴侣']];
+  const AI_COMP_SAYS = [['抱抱 🤗', '🤗 抱抱'], ['亲亲 😘', '😘 亲亲'], ['想你了 💭', '💭 想你了']];
+  function aiCompCfg(aiId) { try { const o = JSON.parse(localStorage.getItem(AI_COMP_PREFIX + aiId) || 'null'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } }
+  function aiCompSave(aiId, cfg) { try { localStorage.setItem(AI_COMP_PREFIX + aiId, JSON.stringify(cfg || {})); } catch {} }
+  function aiCompOn(ai) { return !!(ai && aiCompCfg(ai.id).off !== true); }
+  function aiCompSetOn(ai, on) { if (!ai) return; const c = aiCompCfg(ai.id); c.off = !on; aiCompSave(ai.id, c); }
+  function aiCompDayStart(ts) { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
+  function aiCompStats(ai) {
+    const chat = ((state.aiCurrent && state.aiCurrent.id === ai.id) ? state.aiMessages : aiLoadChat(ai.id)) || [];
+    const real = chat.filter((m) => m && !m.typing);
+    const msgs = real.length;
+    let firstTs = 0;
+    real.forEach((m) => { if (m.ts && (!firstTs || m.ts < firstTs)) firstTs = m.ts; });
+    const cfg = aiCompCfg(ai.id);
+    let sinceTs = Number(cfg.since) || firstTs || 0;
+    if (!sinceTs) { sinceTs = Date.now(); cfg.since = sinceTs; aiCompSave(ai.id, cfg); }
+    const days = Math.max(1, Math.round((aiCompDayStart(Date.now()) - aiCompDayStart(sinceTs)) / 86400000) + 1);
+    const pct = Math.max(8, Math.min(100, Math.round(8 + msgs * 1.2 + (days - 1) * 2)));
+    let lv = AI_COMP_LEVELS[0][1];
+    AI_COMP_LEVELS.forEach(([k, n]) => { if (pct >= k) lv = n; });
+    return { msgs, days, pct, lv };
+  }
+  function aiCompMood(ai) {
+    const chat = ((state.aiCurrent && state.aiCurrent.id === ai.id) ? state.aiMessages : aiLoadChat(ai.id)) || [];
+    let lastUserTs = 0;
+    chat.forEach((m) => { if (m && !m.typing && m.role === 'user' && m.ts > lastUserTs) lastUserTs = m.ts; });
+    if (lastUserTs && Date.now() - lastUserTs < 5 * 60 * 1000) return { state: '正在陪你', mood: '有点小开心', emoji: '🥰' };
+    const h = new Date().getHours();
+    if (h >= 5 && h < 9) return { state: '刚睡醒', mood: '迷迷糊糊', emoji: '😴' };
+    if (h >= 9 && h < 12) return { state: '在线', mood: '元气满满', emoji: '☀️' };
+    if (h >= 12 && h < 14) return { state: '在线', mood: '有点犯困', emoji: '😪' };
+    if (h >= 14 && h < 18) return { state: '在线', mood: '在想你', emoji: '💭' };
+    if (h >= 18 && h < 23) return { state: '在线', mood: '陪你聊天', emoji: '🥰' };
+    return { state: '还没睡', mood: '舍不得睡', emoji: '🌙' };
+  }
+  function aiCompRenderCard() {
+    const card = $('#aiCompCard'); if (!card) return;
+    const ai = state.aiCurrent; if (!ai) { card.hidden = true; return; }
+    const on = aiCompOn(ai), chips = $('#aiCompChips');
+    if (chips) {
+      const frag = document.createDocumentFragment();
+      if (on) {
+        AI_COMP_SAYS.forEach(([say, label]) => { const b = el('button', 'ai-comp-chip', label); b.type = 'button'; b.dataset.aiCompSay = say; frag.appendChild(b); });
+        const t = el('button', 'ai-comp-chip is-off', '♥ 伴侣'); t.type = 'button'; t.dataset.aiCompToggle = '1'; t.setAttribute('aria-label', '伴侣模式已开，点一下关闭，恢复普通 AI 私聊'); frag.appendChild(t);
+      } else {
+        const t = el('button', 'ai-comp-chip is-on', '♥ 开启伴侣模式'); t.type = 'button'; t.dataset.aiCompToggle = '1'; frag.appendChild(t);
+      }
+      chips.replaceChildren(frag); chips.hidden = false;
+    }
+    if (!on) { card.hidden = true; card.replaceChildren(); return; }
+    const s = aiCompStats(ai), m = aiCompMood(ai);
+    const av = el('div', 'ai-comp-av', String(ai.name || 'AI').trim().slice(0, 1) || 'A'); av.appendChild(el('i', 'ai-comp-heart', '♥'));
+    const main = el('div', 'ai-comp-main');
+    const top = el('div', 'ai-comp-top');
+    top.appendChild(el('b', 'ai-comp-name', ai.name));
+    top.appendChild(el('span', 'ai-comp-lv', '♥ ' + s.lv));
+    top.appendChild(el('span', 'ai-comp-pct', '亲密 ' + s.pct + '%'));
+    main.appendChild(top);
+    main.appendChild(el('div', 'ai-comp-sub', s.msgs ? ('在一起第 ' + s.days + ' 天 · 聊了 ' + s.msgs + ' 句') : '今天刚遇见 · 先说句话吧'));
+    const bar = el('div', 'ai-comp-bar'); const fill = el('i'); fill.style.width = s.pct + '%'; bar.appendChild(fill); main.appendChild(bar);
+    main.appendChild(el('div', 'ai-comp-mood', m.emoji + ' ' + m.state + ' · ' + m.mood));
+    card.replaceChildren(av, main); card.hidden = false;
+  }
+  function aiCompApply() {
+    const ai = state.aiCurrent, on = !!(ai && aiCompOn(ai));
+    const pane = $('#msgAiPane'); if (pane) pane.classList.toggle('is-comp', on);
+    const aura = $('#aiCompAura'); if (aura) aura.hidden = !on;
+    const inp = $('#aiInput'); if (inp) inp.placeholder = on ? '和 ta 说点什么…' : '和 AI 说点什么…';
+    aiCompRenderCard();
+  }
+  function aiCompToggle() { const ai = state.aiCurrent; if (!ai) return; aiCompSetOn(ai, !aiCompOn(ai)); renderAiMessages(); }
+  function aiCompInfo() {
+    const ai = state.aiCurrent; if (!ai) return null;
+    const card = $('#aiCompCard'), s = aiCompStats(ai), m = aiCompMood(ai);
+    const chips = $('#aiCompChips');
+    return {
+      aiId: ai.id, on: aiCompOn(ai), lv: s.lv, pct: s.pct, days: s.days, msgs: s.msgs,
+      state: m.state, mood: m.mood, emoji: m.emoji,
+      cardShown: !!(card && !card.hidden), cardText: card && !card.hidden ? (card.innerText || '') : '',
+      aura: !!($('#aiCompAura') && !$('#aiCompAura').hidden),
+      chips: chips ? [...chips.querySelectorAll('.ai-comp-chip')].map((b) => b.textContent) : [],
+      placeholder: ($('#aiInput') || {}).placeholder || '',
+      paneComp: !!($('#msgAiPane') && $('#msgAiPane').classList.contains('is-comp')),
+      daySep: [...document.querySelectorAll('#aiMessages .dm-day-sep')].map((d) => d.textContent),
+      bubbles: [...document.querySelectorAll('#aiMessages .dm-msg')].map((d) => ({ cls: d.className, name: (d.querySelector('.grp-msg-name') || {}).textContent || '' })),
+    };
   }
   function aiBuildSystemPrompt(ai) {
     let sp = '你是聊天室里的 AI 好友「' + ai.name + '」。';
@@ -5865,7 +5964,7 @@
     if (!ok) return;
     try {
       await api('/api/ai-friends/' + encodeURIComponent(aiEditingId) + '/delete', { method: 'POST', body: {} });
-      try { localStorage.removeItem(AI_CFG_PREFIX + aiEditingId); localStorage.removeItem(AI_CHAT_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_TS_PREFIX + aiEditingId); } catch {}
+      try { localStorage.removeItem(AI_CFG_PREFIX + aiEditingId); localStorage.removeItem(AI_CHAT_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_TS_PREFIX + aiEditingId); localStorage.removeItem(AI_COMP_PREFIX + aiEditingId); } catch {}
       if (state.aiCurrent && state.aiCurrent.id === aiEditingId) closeDM();
       closeAiModals(); await loadAiFriends(false); toast('已删除');
     } catch (err) { toast((err && err.message) || '删除失败', 'warn'); }
@@ -6031,6 +6130,14 @@
   $('#btnAiPanelClose') && $('#btnAiPanelClose').addEventListener('click', closeAiModals);
   $('#aiPanelScrim') && $('#aiPanelScrim').addEventListener('click', closeAiModals);
   $('#aiForm') && $('#aiForm').addEventListener('submit', (e) => { e.preventDefault(); const inp = $('#aiInput'); const text = (inp.value || '').trim(); if (!text) return; inp.value = ''; sendAiMessage(text); });
+  /* v3.9.5 NY-6 伴侣私聊：快捷互动条（抱抱/亲亲/想你了）+ 伴侣模式开关 */
+  $('#aiCompChips') && $('#aiCompChips').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-ai-comp-say],[data-ai-comp-toggle]'); if (!t || !state.aiCurrent) return;
+    if (t.dataset.aiCompToggle != null) { aiCompToggle(); return; }
+    const say = t.dataset.aiCompSay; if (!say) return;
+    if (state.aiMessages.some((m) => m && m.typing)) { toast('ta 还在回复中，等一下下～'); return; }
+    sendAiMessage(say);
+  });
   $('#btnAiSave') && $('#btnAiSave').addEventListener('click', saveAiPanel);
   $('#btnAiFetchModels') && $('#btnAiFetchModels').addEventListener('click', () => aiPanelFetchModels(false));
   $('#btnAiTest') && $('#btnAiTest').addEventListener('click', aiPanelTest);
@@ -8913,7 +9020,7 @@
   window.xyApp = {
     state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles, showMessages, openDM, closeDM, openGroup, loadGroups, closeGroupModals,
     openAiChat, loadAiFriends, openAiPanel, aiArchiveTick, aiSaveCfg, aiLoadCfg, aiLoadChat, sendAiMessage, closeAiModals, openRoomAiModal,
-    openAiPhone, closeAiPhone, aiPhoneInfo,
+    openAiPhone, closeAiPhone, aiPhoneInfo, aiCompInfo, aiCompToggle, aiCompOn, aiCompStats, aiCompMood,
     ocRefresh, ocInstall, ocRender,
     isWeb: IS_WEB, APP_VERSION: APP_VERSION, autoRetryFailed,
     deliverDmMessage, deliverGroupMessage, openQuickSheet, closeQuickSheet, quickGetList,

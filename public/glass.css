@@ -1241,3 +1241,68 @@ html[data-fx-off] .aiph{transition:none!important}
 @keyframes aiphLineIn{from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none}}
 .aiph-call-hang{width:70px; height:70px; border-radius:50%; border:0; background:#ff5a6a; color:#fff; font-size:12.5px; font-weight:700; cursor:pointer; margin:8px auto 4px; display:block; box-shadow:0 10px 24px -8px rgba(255,90,106,.6); font-family:inherit}
 html[data-fx-off] .aiph-call-av, html[data-fx-off] .aiph-busy-dots, html[data-fx-off] .aiph-call-line{animation:none!important}
+
+/* ================= v3.9.5（NY-6）AI 伴侣私聊形态 v1：顶部伴侣卡 / 甜蜜气泡 / 快捷互动 / 氛围飘心（保留液态玻璃，只作用于 AI 私聊 #msgAiPane） ================= */
+#msgAiPane{position:relative}
+#msgAiPane.is-comp .msg-chat-head{background:linear-gradient(90deg,rgba(255,214,228,.62),var(--panel) 66%)}
+html.xy-dark #msgAiPane.is-comp .msg-chat-head{background:linear-gradient(90deg,rgba(122,52,88,.5),var(--panel) 66%)}
+#msgAiPane.is-comp .dm-messages{position:relative; z-index:1; background:linear-gradient(180deg,rgba(255,196,214,.30),rgba(255,232,196,.16) 38%,transparent 80%)}
+html.xy-dark #msgAiPane.is-comp .dm-messages{background:linear-gradient(180deg,rgba(140,62,102,.30),rgba(120,72,60,.12) 38%,transparent 80%)}
+.ai-comp-aura{position:absolute; left:0; right:0; top:54px; bottom:110px; z-index:0; pointer-events:none; overflow:hidden}
+.ai-comp-aura[hidden]{display:none}
+.ai-comp-aura i{position:absolute; bottom:-16px; left:var(--x,10%); font-style:normal; font-size:var(--s,14px); line-height:1; color:#ff8fb3; opacity:0; animation:aiCompFloat var(--t,9s) linear infinite; animation-delay:var(--d,0s); text-shadow:0 0 8px rgba(255,143,179,.55)}
+.ai-comp-aura i:nth-child(1){--x:8%; --s:14px; --t:9s; --d:0s}
+.ai-comp-aura i:nth-child(2){--x:28%; --s:11px; --t:11s; --d:2.2s}
+.ai-comp-aura i:nth-child(3){--x:52%; --s:16px; --t:10s; --d:4.4s}
+.ai-comp-aura i:nth-child(4){--x:74%; --s:12px; --t:12s; --d:1.2s}
+.ai-comp-aura i:nth-child(5){--x:90%; --s:13px; --t:9.5s; --d:5.6s}
+@keyframes aiCompFloat{0%{opacity:0; transform:translate3d(0,0,0) rotate(-12deg)} 12%{opacity:.55} 60%{opacity:.42} 100%{opacity:0; transform:translate3d(-22px,-62vh,0) rotate(16deg)}}
+.ai-comp-card{position:relative; z-index:2; display:flex; align-items:center; gap:10px; margin:8px 12px 0; padding:10px 12px; border-radius:18px; border:1px solid rgba(255,148,182,.42); background:linear-gradient(135deg,rgba(255,216,230,.60),rgba(255,240,214,.42) 52%,rgba(255,255,255,.30)); -webkit-backdrop-filter:blur(14px) saturate(1.35); backdrop-filter:blur(14px) saturate(1.35); box-shadow:0 8px 22px rgba(255,110,150,.16), inset 0 1px 0 rgba(255,255,255,.6)}
+.ai-comp-card[hidden]{display:none}
+html.xy-dark .ai-comp-card{background:linear-gradient(135deg,rgba(126,52,90,.56),rgba(86,46,98,.48) 52%,rgba(40,32,64,.42)); border-color:rgba(255,150,190,.34); box-shadow:0 8px 22px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.14)}
+.ai-comp-av{position:relative; flex:none; width:46px; height:46px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; color:#fff; font-weight:800; font-size:19px; background:linear-gradient(140deg,#ff9ab8,#c97bff 58%,#7aa8ff); box-shadow:0 4px 12px rgba(255,120,170,.35)}
+.ai-comp-heart{position:absolute; right:-3px; bottom:-3px; width:18px; height:18px; border-radius:50%; background:#fff; color:#ff4f86; font-style:normal; font-size:10px; line-height:1; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 6px rgba(0,0,0,.16)}
+.ai-comp-main{flex:1; min-width:0}
+.ai-comp-top{display:flex; align-items:center; gap:6px; min-width:0}
+.ai-comp-name{flex:0 1 auto; min-width:0; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ai-comp-lv{flex:none; font-size:10px; font-weight:800; padding:2px 8px; border-radius:999px; color:#b91c5c; background:rgba(255,143,179,.26); border:1px solid rgba(255,143,179,.5); white-space:nowrap}
+html.xy-dark .ai-comp-lv{color:#ffc9da; background:rgba(255,143,179,.18); border-color:rgba(255,143,179,.4)}
+.ai-comp-pct{flex:none; margin-left:auto; font-size:10.5px; font-weight:700; color:#b73a65; white-space:nowrap}
+html.xy-dark .ai-comp-pct{color:#ffb3c9}
+.ai-comp-sub{margin-top:2px; font-size:11px; color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-comp-bar{margin-top:5px; height:6px; border-radius:999px; background:rgba(255,143,179,.20); overflow:hidden}
+.ai-comp-bar i{display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#ff8fb3,#ffb86b); transition:width .35s ease}
+.ai-comp-mood{margin-top:4px; font-size:11px; color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+#msgAiPane.is-comp .dm-msg.ai-msg .dm-msg-bubble{border-radius:16px 16px 16px 6px; border:1px solid rgba(255,143,179,.36); background:rgba(255,255,255,.66); -webkit-backdrop-filter:blur(10px) saturate(1.2); backdrop-filter:blur(10px) saturate(1.2); box-shadow:0 4px 12px rgba(255,120,160,.10)}
+html.xy-dark #msgAiPane.is-comp .dm-msg.ai-msg .dm-msg-bubble{background:rgba(255,255,255,.10); border-color:rgba(255,160,195,.30); color:#f8eef2}
+#msgAiPane.is-comp .dm-msg.is-me .dm-msg-bubble{border-radius:16px 16px 6px 16px; background:linear-gradient(135deg,#e0336e,#cf3f55); border-color:transparent; color:#fff; box-shadow:0 4px 12px rgba(224,51,110,.28)}
+html.xy-dark #msgAiPane.is-comp .dm-msg.is-me .dm-msg-bubble{background:linear-gradient(135deg,#c22c62,#a83348)}
+#msgAiPane.is-comp .dm-msg.ai-msg .grp-msg-name{color:#c2557f; font-weight:700}
+html.xy-dark #msgAiPane.is-comp .dm-msg.ai-msg .grp-msg-name{color:#ffb3c9}
+#msgAiPane.is-comp .dm-msg time{color:rgba(170,80,110,.72)}
+html.xy-dark #msgAiPane.is-comp .dm-msg time{color:rgba(255,190,210,.55)}
+#msgAiPane.is-comp .dm-day-sep.ai-comp-day{margin:8px auto 4px; padding:3px 12px; border-radius:999px; font-weight:700; color:#a8406a; background:rgba(255,255,255,.55); border:1px solid rgba(255,143,179,.32); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); text-shadow:none}
+#msgAiPane.is-comp .dm-day-sep.ai-comp-day::before,#msgAiPane.is-comp .dm-day-sep.ai-comp-day::after{display:none}
+html.xy-dark #msgAiPane.is-comp .dm-day-sep.ai-comp-day{color:#ffc4d8; background:rgba(255,255,255,.09); border-color:rgba(255,160,195,.28)}
+.ai-comp-chips{position:relative; z-index:2; display:flex; align-items:center; gap:6px; padding:8px 12px 0; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch}
+.ai-comp-chips[hidden]{display:none}
+.ai-comp-chips::-webkit-scrollbar{display:none}
+.ai-comp-chip{flex:none; min-height:38px; padding:0 12px; border-radius:999px; border:1px solid rgba(255,143,179,.5); background:rgba(255,214,228,.5); color:#b2255a; font-size:12.5px; font-weight:700; white-space:nowrap; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .12s}
+.ai-comp-chip:active{transform:scale(.96)}
+.ai-comp-chip.is-off{margin-left:auto; border-style:dashed; border-color:rgba(255,143,179,.42); background:rgba(255,255,255,.34); color:#a8537a; opacity:.86}
+.ai-comp-chip.is-on{border-style:dashed}
+html.xy-dark .ai-comp-chip{background:rgba(255,143,179,.16); color:#ffc9da; border-color:rgba(255,143,179,.4)}
+html.xy-dark .ai-comp-chip.is-off{background:rgba(255,255,255,.08); color:#ffbcd2}
+#msgAiPane.is-comp .dm-empty.ai-comp-empty{color:#a8537a; line-height:1.7}
+html.xy-dark #msgAiPane.is-comp .dm-empty.ai-comp-empty{color:rgba(255,196,214,.8)}
+#msgAiPane.is-comp .dm-form{border-top-color:rgba(255,143,179,.28)}
+#msgAiPane.is-comp .dm-form button{background:linear-gradient(135deg,#e0336e,#cf3f55); color:#fff}
+@media (prefers-reduced-motion:reduce){ .ai-comp-aura{display:none} .ai-comp-bar i{transition:none} .ai-comp-chip{transition:none} }
+html[data-fx-off] .ai-comp-aura{display:none}
+@media (max-height:700px){
+  .ai-comp-card{padding:8px 10px; gap:8px; margin-top:6px; border-radius:16px}
+  .ai-comp-av{width:40px; height:40px; font-size:16px}
+  .ai-comp-sub, .ai-comp-mood{font-size:10.5px; margin-top:1px}
+  .ai-comp-bar{margin-top:3px; height:5px}
+  .ai-comp-chips{padding-top:6px}
+}
