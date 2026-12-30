@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.8.5 · 正式版 1.0 · 双版本包 + 海风跨年季提前开场）
+# 昕屿 XIN ISLE · 聊天室（v3.8.6 · 正式版 1.0 · 双版本包 + 体验细节补完）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,17 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.8.6（失败重试 / 图片缩放 / 跨零点刷新 / 快捷短语 / 对比度）
+
+- **私聊 / 群聊发送失败「重试」**：`deliverDmMessage` / `deliverGroupMessage` 先把消息留在对话里（`.is-pending` 半透明 → 失败变 `.is-failed` 虚线 + 时间位显示「未发送」+ 下方「发送失败 · 重试」按钮 `[data-dm-retry]` / `[data-grp-retry]`），点重试原样重发；成功后再替换成服务器消息。零新接口（复用原 `/api/dm/:id/messages`、`/api/groups/:id/messages`）。
+- **图片查看器双指缩放**：`initViewerSwipe()` 重写——双指捏合 1~4 倍（以两指中点锚定）、放大后单指拖动看图（限位不拖飞）、双击放大 2.5 倍 / 再双击复原、放大时左右滑不误切图；切图 / 重新打开自动归位（`window.xyViewerResetZoom`）。`glass.css`：`.viewer-body{touch-action:none}` 防止手势被页面滚动抢走。
+- **跨零点自动刷新**：`checkDayRollover()`（本机 60s 定时，页面不可见 / 未登录时直接跳过，零接口）跨过 00:00 后自动重绘频道消息、私聊、群聊、AI 私聊和会话列表，把「今天」变「昨天」。
+- **快捷短语**：＋ 面板新增 ⚡ 快捷短语（`#quickMask` 底部弹层，`attach-grid` 改 5 列），默认 3 条常用语一键填进输入框，可加 / 删（最多 8 条，一条 60 字），存本机 `localStorage` 的 `xy_quick_phrases_v1`，不占服务器。
+- **对比度抽查（F7）**：浅色/蜜桃主题次要文字原来只有 3.5~3.8:1（低于小字 4.5:1 AA），`glass.css` 令牌加深：mist `--ink-3 #8398AE→#5F748C`、`--sub-ink rgba(60,86,114,.74)→rgba(50,80,108,.86)`；peach `--ink-2 #8B6671→#84596A`、`--ink-3 #B79AA4→#856071`、`--sub-ink rgba(110,72,88,.76)→rgba(96,56,72,.86)`；深色主题已 ≥5.3:1 未动。液态玻璃、背景模糊全部保留。
+- **抽查结论（无需改代码）**：F8 输入框 @ 列表——`AndroidManifest.xml` 已是 `windowSoftInputMode="adjustResize"`，键盘弹起 WebView 整体缩高，`.mention-pop` 贴 `.composer` 上方（`bottom:calc(100% + 6px)`、`max-height:min(44dvh,260px)`），不会被键盘挡住；S1 XSS——全站渲染走 `el()` 的 `textContent`，唯一 `innerHTML`（房间密码弹窗 `LHPromptPassword`）对 `title`/`desc` 做了 `&lt;`/`&quot;` 转义，无 `eval`/`new Function`/`srcdoc`；S2 SSE 重连——`openEventStream` 为指数退避 0.8s→1.6s→3.2s→6.4s→12.8s→15s 封顶 + 随机抖动，45s 无数据看门狗主动断开重连。
+- **测试**：`scripts/audit-v36.cjs` 79→85 条；新增 `.testdata/probe-v386.cjs`（19 查：跨零点、快捷短语 6 项、查看器缩放 5 项、私聊/群聊失败重试 4 项、0 页面报错）；全量回归 probe-v381-oc / v372-ai / v371-groups / v37a、e2e-newyear / login-restore / local-archive、perf-mobile。
+- 版本：versionCode 48 / versionName 3.8.6，UA `XinyuApp/3.8.6`；`public/index.html` 25 处 `3.8.6`；`update.json` 3.8.6 notes 置顶并保留旧版 notes。
 
 ## v3.8.5（海风跨年季提前开场）
 

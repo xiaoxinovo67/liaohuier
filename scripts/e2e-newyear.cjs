@@ -11,7 +11,7 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const EVD = path.join(ROOT, 'dist/v3.8.5-test-evidence');
+const EVD = path.join(ROOT, 'dist/v3.8.6-test-evidence');
 const DATA_DIR = path.join(ROOT, '.testdata/e2e-newyear');
 const CHROME = process.env.XY_CHROME || '/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome';
 const PASS = 'Test123456';
@@ -134,7 +134,7 @@ function fakeTimeScript({ offset }) {
     check('活动未开始页无 pageerror', errs1.length === 0, errs1.join(' | ').slice(0, 200));
     await ctx1.close();
 
-    // ===== 1b) v3.8.5 提前开场：12-30 22:00 进入就是已开场（入口显示 + 第一时间自动弹邀请） =====
+    // ===== 1b) v3.8.6 提前开场：12-30 22:00 进入就是已开场（入口显示 + 第一时间自动弹邀请） =====
     const ctx1b = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     await ctx1b.addInitScript(fakeTimeScript, { offset: Date.parse('2026-12-30T22:00:00+08:00') - Date.now() });
     const p1b = await ctx1b.newPage(); const errs1b = []; p1b.on('pageerror', (e) => errs1b.push(String(e)));

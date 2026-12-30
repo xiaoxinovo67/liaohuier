@@ -7,7 +7,7 @@
   --accent:#0A84FF; --accent-2:#0070E0; --accent-soft:rgba(10,132,255,.14); --accent-ink:#FFFFFF;
   --bg:#DCEAFB; --bg-tint:#F4FAFF;
   --panel:rgba(255,255,255,.72); --panel-2:rgba(255,255,255,.5); --panel-3:rgba(10,132,255,.08);
-  --ink:#1C2B3A; --ink-2:#51667C; --ink-3:#8398AE;
+  --ink:#1C2B3A; --ink-2:#51667C; --ink-3:#5F748C;
   --line:rgba(255,255,255,.82); --line-2:rgba(255,255,255,.5);
   --chip:rgba(255,255,255,.58); --tag:rgba(10,132,255,.12);
   --self:linear-gradient(158deg,#188EFF,#0070E0); --self-ink:#FFFFFF; --other:rgba(255,255,255,.72);
@@ -15,14 +15,14 @@
   --warn:#A9662E; --warn-soft:rgba(255,244,230,.88);
   --shadow:0 14px 34px -22px rgba(24,66,116,.5);
   --wall:url("wallpapers/wall-blue.webp");
-  --top-ink:#1B2938; --sub-ink:rgba(60,86,114,.74);
+  --top-ink:#1B2938; --sub-ink:rgba(50,80,108,.86);
   --glass-line:rgba(255,255,255,.84);
 }
 [data-theme="peach"]{
   --accent:#F4679A; --accent-2:#E24C84; --accent-soft:rgba(244,103,154,.14); --accent-ink:#FFFFFF;
   --bg:#FFE6EE; --bg-tint:#FFF7FA;
   --panel:rgba(255,255,255,.74); --panel-2:rgba(255,255,255,.52); --panel-3:rgba(244,103,154,.1);
-  --ink:#472A33; --ink-2:#8B6671; --ink-3:#B79AA4;
+  --ink:#472A33; --ink-2:#84596A; --ink-3:#856071;
   --line:rgba(255,255,255,.86); --line-2:rgba(255,255,255,.55);
   --chip:rgba(255,255,255,.6); --tag:rgba(244,103,154,.14);
   --self:linear-gradient(158deg,#FF86AE,#E9518C); --self-ink:#FFFFFF; --other:rgba(255,255,255,.74);
@@ -30,7 +30,7 @@
   --warn:#B16A35; --warn-soft:rgba(255,244,232,.9);
   --shadow:0 14px 34px -22px rgba(150,50,90,.45);
   --wall:url("wallpapers/wall-pink.webp");
-  --top-ink:#3A2530; --sub-ink:rgba(110,72,88,.76);
+  --top-ink:#3A2530; --sub-ink:rgba(96,56,72,.86);
   --glass-line:rgba(255,255,255,.86);
 }
 html,body{background:var(--bg)}
@@ -1072,3 +1072,48 @@ html.xy-dark .ai-panel-btn { border-color:rgba(142,200,255,.45) !important; back
 .ai-fail-btn { border:1px solid rgba(61,126,191,.5); background:rgba(61,126,191,.12); color:#2f6fb3; border-radius:999px; padding:4px 11px; font-size:11.5px; font-weight:700; cursor:pointer; }
 .ai-fail-btn:active { transform:scale(.97); }
 html.xy-dark .ai-fail-btn { border-color:rgba(142,200,255,.45); background:rgba(142,200,255,.12); color:#a9d4ff; }
+
+/* ================= v3.8.6（顺手优化 4 件：失败重试气泡 / 图片查看器缩放 / 快捷短语 / 跨零点日期刷新） ================= */
+/* 附件面板改成 5 列，放下「⚡ 快捷短语」 */
+.attach-grid{grid-template-columns:repeat(5,1fr)}
+.attach-ico.quick{background:linear-gradient(155deg,#FFD37A 0%,#FF9D4D 55%,#F07A2E 100%); font-size:20px; line-height:1}
+[data-theme="peach"] .attach-ico.quick{background:linear-gradient(155deg,#FFC58A,#FF9A7B 55%,#F2735E)}
+/* 私聊 / 群聊：发送中 & 发送失败气泡 + 重试 */
+.dm-msg.is-pending .dm-msg-bubble{opacity:.62}
+.dm-msg.is-failed .dm-msg-bubble{opacity:.78; border-style:dashed}
+.dm-msg.is-failed time{color:#d15a4a}
+.dm-fail-row{display:flex; align-items:center; gap:6px; margin-top:2px; font-size:10.5px; color:#c9513f}
+.dm-retry{min-height:28px; padding:2px 12px; border-radius:999px; border:1px solid rgba(201,81,63,.5); background:rgba(255,255,255,.6); color:#b3422f; font-size:11px; font-weight:700; cursor:pointer}
+.dm-retry:active{background:rgba(201,81,63,.14)}
+html.xy-dark .dm-msg.is-failed .dm-msg-bubble{border-color:rgba(255,140,120,.5)}
+html.xy-dark .dm-fail-row{color:#ff9c8c}
+html.xy-dark .dm-retry{background:rgba(255,255,255,.08); border-color:rgba(255,150,130,.55); color:#ffb1a3}
+/* 图片查看器：放大后禁止页面滚动 / 原生选择，缩放时淡入 */
+.viewer-body{touch-action:none}
+.viewer-body img.viewer-img{will-change:transform; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none}
+/* 快捷短语底部弹层（复用消息长按菜单的玻璃风格） */
+.quick-mask{position:fixed; inset:0; z-index:420; display:flex; align-items:flex-end; justify-content:center; background:rgba(15,30,50,.38); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); animation:msgSheetFade .16s ease both}
+.quick-sheet{width:min(440px,100%); box-sizing:border-box; max-height:72dvh; display:flex; flex-direction:column; padding:12px 14px calc(14px + env(safe-area-inset-bottom,0px)); border-radius:24px 24px 0 0; background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(240,247,255,.95)); border:1px solid rgba(255,255,255,.9); border-bottom:0; box-shadow:0 -18px 44px -22px rgba(12,44,92,.55),inset 0 1px 0 #fff; animation:msgSheetUp .2s ease both}
+.quick-head{display:flex; align-items:baseline; gap:8px; padding:2px 2px 8px; border-bottom:1px solid rgba(120,150,190,.18); min-width:0}
+.quick-head b{flex:none; font-size:14.5px; color:var(--ink); font-weight:800}
+.quick-head span{flex:1; min-width:0; font-size:10.5px; color:var(--ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.quick-close{flex:none; width:30px; height:30px; border-radius:10px; border:0; background:rgba(120,150,190,.14); color:var(--ink-2); font-size:19px; line-height:1; cursor:pointer}
+.quick-list{display:flex; flex-direction:column; gap:7px; padding:10px 0 6px; overflow-y:auto; scrollbar-width:thin}
+.quick-row{display:flex; align-items:center; gap:6px}
+.quick-item{flex:1; min-width:0; min-height:44px; padding:8px 14px; border-radius:15px; border:1px solid rgba(120,150,190,.22); background:rgba(255,255,255,.72); color:var(--ink); font-size:14px; font-weight:600; text-align:left; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; -webkit-tap-highlight-color:transparent}
+.quick-item:active{background:var(--accent-soft, rgba(10,132,255,.12)); border-color:var(--accent)}
+.quick-del{flex:none; width:38px; height:38px; border-radius:12px; border:0; background:rgba(201,81,63,.12); color:#c9513f; font-size:18px; line-height:1; cursor:pointer}
+.quick-empty{padding:12px 4px; font-size:12px; color:var(--ink-3); text-align:center}
+.quick-add{display:flex; align-items:center; gap:8px; padding-top:10px; border-top:1px dashed rgba(120,150,190,.3)}
+.quick-add input{flex:1; min-width:0; height:42px; box-sizing:border-box; padding:0 12px; border-radius:13px; border:1px solid var(--line, rgba(120,150,190,.35)); background:var(--panel-2, rgba(255,255,255,.7)); font-size:14px; color:var(--ink); outline:none}
+.quick-add input:focus{border-color:var(--accent); box-shadow:none}
+.quick-add button{flex:none; height:42px; padding:0 16px; border-radius:13px; border:0; background:var(--accent, #248aff); color:var(--accent-ink, #fff); font-size:13px; font-weight:700; cursor:pointer}
+html.xy-dark .quick-sheet{background:linear-gradient(180deg,rgba(27,42,62,.97),rgba(20,33,50,.96)); border-color:rgba(255,255,255,.12)}
+html.xy-dark .quick-head b{color:#eaf2fb}
+html.xy-dark .quick-head span{color:rgba(200,220,240,.62)}
+html.xy-dark .quick-item{background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.14); color:#eaf2fb}
+html.xy-dark .quick-close{background:rgba(255,255,255,.1); color:#cfe0f2}
+html.xy-dark .quick-add input{background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.16); color:#eaf2fb}
+html.xy-dark .quick-del{background:rgba(255,140,120,.16); color:#ffb1a3}
+@media (max-width:720px){ .quick-sheet{padding-left:12px; padding-right:12px} }
+html[data-fx-off] .quick-mask,html[data-fx-off] .quick-sheet{animation:none!important}

@@ -9,20 +9,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https: http:; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.8.5" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.8.5">
-<link rel="stylesheet" href="glass.css?v=3.8.5">
-<link rel="stylesheet" href="wallpapers.css?v=3.8.5">
-<link rel="stylesheet" href="games-online.css?v=3.8.5">
-<link rel="stylesheet" href="voice-hall.css?v=3.8.5">
-<link rel="stylesheet" href="listen-room.css?v=3.8.5">
-<link rel="stylesheet" href="points.css?v=3.8.5">
-<link rel="stylesheet" href="dress.css?v=3.8.5">
-<link rel="stylesheet" href="v32.css?v=3.8.5">
-<link rel="stylesheet" href="v33.css?v=3.8.5">
-<link rel="stylesheet" href="v34.css?v=3.8.5">
-<link rel="stylesheet" href="v35.css?v=3.8.5">
-<link rel="stylesheet" href="v36-newyear.css?v=3.8.5">
+<link rel="icon" href="favicon.svg?v=3.8.6" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.8.6">
+<link rel="stylesheet" href="glass.css?v=3.8.6">
+<link rel="stylesheet" href="wallpapers.css?v=3.8.6">
+<link rel="stylesheet" href="games-online.css?v=3.8.6">
+<link rel="stylesheet" href="voice-hall.css?v=3.8.6">
+<link rel="stylesheet" href="listen-room.css?v=3.8.6">
+<link rel="stylesheet" href="points.css?v=3.8.6">
+<link rel="stylesheet" href="dress.css?v=3.8.6">
+<link rel="stylesheet" href="v32.css?v=3.8.6">
+<link rel="stylesheet" href="v33.css?v=3.8.6">
+<link rel="stylesheet" href="v34.css?v=3.8.6">
+<link rel="stylesheet" href="v35.css?v=3.8.6">
+<link rel="stylesheet" href="v36-newyear.css?v=3.8.6">
 </head>
 <body>
 
@@ -346,6 +346,10 @@
             <button class="attach-item" type="button" data-attach="voice">
               <span class="attach-ico voice"><svg class="ico"><use href="#i-mic"/></svg></span>
               <b>语音</b><em>按住说话</em>
+            </button>
+            <button class="attach-item" type="button" data-attach="quick">
+              <span class="attach-ico quick" aria-hidden="true">⚡</span>
+              <b>快捷短语</b><em>常用语一键填</em>
             </button>
           </div>
           <div class="attach-foot">图片自动压缩 · 支持粘贴 / 拖拽发图 · 视频最长 10 秒</div>
@@ -760,7 +764,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.8.5 · 进入软件时优先提醒新版本</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.8.6 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -1026,17 +1030,28 @@
   </div>
 </div>
 
+<div class="quick-mask" id="quickMask" hidden>
+  <div class="quick-sheet" id="quickSheet" role="dialog" aria-modal="true" aria-label="快捷短语">
+    <div class="quick-head"><b>⚡ 快捷短语</b><span>只存在这台手机 · 点一下填进输入框</span><button type="button" class="quick-close" id="quickClose" aria-label="关闭快捷短语">×</button></div>
+    <div class="quick-list" id="quickList"></div>
+    <div class="quick-add">
+      <input type="text" id="quickNew" maxlength="60" placeholder="添加一条常用语，比如：马上到" autocomplete="off" aria-label="新快捷短语">
+      <button type="button" id="quickAdd">添加</button>
+    </div>
+  </div>
+</div>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.8.5"></script>
-<script src="app.js?v=3.8.5" defer></script>
-<script src="games-online.js?v=3.8.5" defer></script>
-<script src="voice-hall.js?v=3.8.5" defer></script>
-<script src="listen-room.js?v=3.8.5" defer></script>
-<script src="points.js?v=3.8.5" defer></script>
-<script src="dress.js?v=3.8.5" defer></script>
-<script src="v34.js?v=3.8.5" defer></script>
-<script src="v35.js?v=3.8.5" defer></script>
-<script src="newyear.js?v=3.8.5" defer></script>
+<script src="config.js?v=3.8.6"></script>
+<script src="app.js?v=3.8.6" defer></script>
+<script src="games-online.js?v=3.8.6" defer></script>
+<script src="voice-hall.js?v=3.8.6" defer></script>
+<script src="listen-room.js?v=3.8.6" defer></script>
+<script src="points.js?v=3.8.6" defer></script>
+<script src="dress.js?v=3.8.6" defer></script>
+<script src="v34.js?v=3.8.6" defer></script>
+<script src="v35.js?v=3.8.6" defer></script>
+<script src="newyear.js?v=3.8.6" defer></script>
 </body>
 </html>

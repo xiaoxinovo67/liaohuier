@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.8.5';
+  const APP_VERSION = '3.8.6';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.8.5';
+      l.href = 'liquid-dock.css?v=3.8.6';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.8.5';
+    s.src = 'liquid-dock.js?v=3.8.6';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -4072,9 +4072,15 @@
     state.dmMessages.forEach((m) => {
       const dk = dayKey(m.ts);
       if (dk !== lastDay) { lastDay = dk; frag.appendChild(el('div', 'day-sep dm-day-sep', fmtDay(m.ts))); }
-      const row = el('div', 'dm-msg' + (m.fromMe ? ' is-me' : ''));
+      const row = el('div', 'dm-msg' + (m.fromMe ? ' is-me' : '') + (m._pending ? ' is-pending' : '') + (m._failed ? ' is-failed' : ''));
       row.appendChild(el('div', 'dm-msg-bubble', m.text));
-      const tm = el('time', '', fmtTime(m.ts)); row.appendChild(tm);
+      const tm = el('time', '', m._failed ? '未发送' : fmtTime(m.ts)); row.appendChild(tm);
+      if (m._failed) {
+        const fr = el('div', 'dm-fail-row');
+        fr.appendChild(el('span', '', '发送失败'));
+        const rb = el('button', 'dm-retry', '重试'); rb.type = 'button'; rb.dataset.dmRetry = m.id;
+        fr.appendChild(rb); row.appendChild(fr);
+      }
       frag.appendChild(row);
     });
     box.replaceChildren(frag);
@@ -4090,17 +4096,43 @@
     const c = state.conversations.find((x) => x.peer && x.peer.id === item.dataset.dmOpen);
     const peer = f || (c && c.peer); if (peer) openDM(peer);
   });
+  /* v3.8.6 F9：私聊发送失败也把消息留在对话里（虚线上标「未发送」），点气泡下面的「重试」再发一次 */
+  async function deliverDmMessage(text) {
+    if (!state.dmPeer || !text) return false;
+    const peerId = state.dmPeer.id;
+    let pend = state.dmMessages.find((x) => x._pending && x.fromMe && x.text === text);
+    if (!pend) { pend = { id: 'tmp_dm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), fromMe: true, text, ts: Date.now(), _pending: true }; state.dmMessages.push(pend); }
+    renderDmMessages();
+    try {
+      const d = await api('/api/dm/' + encodeURIComponent(peerId) + '/messages', { method: 'POST', body: { text } });
+      const i = state.dmMessages.indexOf(pend);
+      if (i >= 0) state.dmMessages.splice(i, 1, ...(d.message ? [d.message] : []));
+      if (state.dmPeer && state.dmPeer.id === peerId) { renderDmMessages(); loadConversations(true).catch(() => {}); }
+      return true;
+    } catch (err) {
+      pend._pending = false; pend._failed = true;
+      if (state.dmPeer && state.dmPeer.id === peerId) renderDmMessages();
+      toast((err && err.message) || '没发出去，点气泡下面的“重试”再发一次', 'warn');
+      return false;
+    }
+  }
   $('#dmForm') && $('#dmForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!state.dmPeer) return;
     const inp = $('#dmInput'); const text = (inp.value || '').trim();
     if (!text) return;
     const btn = $('#dmSend'); btn.disabled = true;
-    try {
-      const d = await api('/api/dm/' + encodeURIComponent(state.dmPeer.id) + '/messages', { method: 'POST', body: { text } });
-      if (d.message) { state.dmMessages.push(d.message); inp.value = ''; renderDmMessages(); loadConversations(true); }
-    } catch (err) { toast(err.message || '发送失败', 'warn'); }
-    finally { btn.disabled = false; inp.focus(); }
+    inp.value = '';
+    try { await deliverDmMessage(text); }
+    finally { btn.disabled = false; if (document.activeElement !== inp) { try { inp.focus(); } catch {} } }
+  });
+  $('#dmMessages') && $('#dmMessages').addEventListener('click', (e) => {
+    const rb = e.target.closest('[data-dm-retry]'); if (!rb) return;
+    const i = state.dmMessages.findIndex((x) => x.id === rb.dataset.dmRetry && x._failed);
+    if (i < 0) return;
+    const text = state.dmMessages[i].text;
+    state.dmMessages.splice(i, 1);
+    deliverDmMessage(text);
   });
   /* ================= v3.7 ② 群聊（私聊和群聊都在消息中心；频道仍是公开频道） ================= */
   async function loadGroups(silent) {
@@ -4174,10 +4206,16 @@
     state.groupMessages.forEach((m) => {
       const dk = dayKey(m.ts);
       if (dk !== lastDay) { lastDay = dk; frag.appendChild(el('div', 'day-sep dm-day-sep', fmtDay(m.ts))); }
-      const row = el('div', 'dm-msg' + (m.fromMe ? ' is-me' : ''));
+      const row = el('div', 'dm-msg' + (m.fromMe ? ' is-me' : '') + (m._pending ? ' is-pending' : '') + (m._failed ? ' is-failed' : ''));
       if (!m.fromMe) row.appendChild(el('span', 'grp-msg-name', m.name || '群友'));
       row.appendChild(el('div', 'dm-msg-bubble', m.text));
-      row.appendChild(el('time', '', fmtTime(m.ts)));
+      row.appendChild(el('time', '', m._failed ? '未发送' : fmtTime(m.ts)));
+      if (m._failed) {
+        const fr = el('div', 'dm-fail-row');
+        fr.appendChild(el('span', '', '发送失败'));
+        const rb = el('button', 'dm-retry', '重试'); rb.type = 'button'; rb.dataset.grpRetry = m.id;
+        fr.appendChild(rb); row.appendChild(fr);
+      }
       frag.appendChild(row);
     });
     box.replaceChildren(frag);
@@ -4354,16 +4392,46 @@
     const item = e.target.closest('[data-grp-open]'); if (!item) return;
     const g = state.groups.find((x) => x.id === item.dataset.grpOpen); if (g) openGroup(g);
   });
+  /* v3.8.6 F9：群聊发送失败同私聊——留在对话里 + 「重试」按钮 */
+  async function deliverGroupMessage(text) {
+    if (!state.groupCurrent || !text) return false;
+    const gid = state.groupCurrent.id;
+    let pend = state.groupMessages.find((x) => x._pending && x.fromMe && x.text === text);
+    if (!pend) { pend = { id: 'tmp_grp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), fromMe: true, name: (state.me && state.me.nickname) || '我', text, ts: Date.now(), _pending: true }; state.groupMessages.push(pend); }
+    renderGroupMessages();
+    try {
+      const d = await api('/api/groups/' + encodeURIComponent(gid) + '/messages', { method: 'POST', body: { text } });
+      const i = state.groupMessages.indexOf(pend);
+      if (i >= 0) state.groupMessages.splice(i, 1);
+      if (d.message && !state.groupMessages.some((m) => m.id === d.message.id)) state.groupMessages.push(d.message);
+      if (state.groupCurrent && state.groupCurrent.id === gid) {
+        renderGroupMessages(); loadGroups(true).catch(() => {});
+        try { if (d.message) aiTriggerInGroup(state.groupCurrent, { ...d.message, fromMe: true, userId: state.me && state.me.id }); } catch {}
+      }
+      return true;
+    } catch (err) {
+      pend._pending = false; pend._failed = true;
+      if (state.groupCurrent && state.groupCurrent.id === gid) renderGroupMessages();
+      toast((err && err.message) || '没发出去，点气泡下面的“重试”再发一次', 'warn');
+      return false;
+    }
+  }
   $('#grpForm') && $('#grpForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!state.groupCurrent) return;
     const inp = $('#grpInput'); const text = (inp.value || '').trim(); if (!text) return;
     const btn = $('#grpSend'); if (btn) btn.disabled = true;
-    try {
-      const d = await api('/api/groups/' + encodeURIComponent(state.groupCurrent.id) + '/messages', { method: 'POST', body: { text } });
-      if (d.message) { if (!state.groupMessages.some((m) => m.id === d.message.id)) state.groupMessages.push(d.message); inp.value = ''; renderGroupMessages(); loadGroups(true); try { aiTriggerInGroup(state.groupCurrent, { ...d.message, fromMe: true, userId: state.me && state.me.id }); } catch {} }
-    } catch (err) { toast(err.message || '发送失败', 'warn'); }
-    finally { if (btn) btn.disabled = false; inp.focus(); }
+    inp.value = '';
+    try { await deliverGroupMessage(text); }
+    finally { if (btn) btn.disabled = false; if (document.activeElement !== inp) { try { inp.focus(); } catch {} } }
+  });
+  $('#grpMessages') && $('#grpMessages').addEventListener('click', (e) => {
+    const rb = e.target.closest('[data-grp-retry]'); if (!rb) return;
+    const i = state.groupMessages.findIndex((x) => x.id === rb.dataset.grpRetry && x._failed);
+    if (i < 0) return;
+    const text = state.groupMessages[i].text;
+    state.groupMessages.splice(i, 1);
+    deliverGroupMessage(text);
   });
   $('#btnNewGroup') && $('#btnNewGroup').addEventListener('click', openGroupCreateModal);
   $('#btnGrpCreateClose') && $('#btnGrpCreateClose').addEventListener('click', closeGroupCreateModal);
@@ -6920,6 +6988,7 @@
   async function renderViewerCurrent() {
     const body = $('#viewerBody'), cap = $('#viewerCap');
     if (!body) return;
+    try { if (window.xyViewerResetZoom) window.xyViewerResetZoom(); } catch {}
     stopViewerMedia();
     const m = state.viewerMsg;
     const items = state.viewerItems || [];
@@ -6966,17 +7035,91 @@
   }
   const viewerPrevBtn = $('#viewerPrev'); if (viewerPrevBtn) viewerPrevBtn.addEventListener('click', () => stepViewer(-1));
   const viewerNextBtn = $('#viewerNext'); if (viewerNextBtn) viewerNextBtn.addEventListener('click', () => stepViewer(1));
+  /* v3.8.6 F5：图片查看器双指缩放（1~4 倍）+ 双击放大/复原 + 放大后拖动；没放大时左右滑仍然切图 */
   (function initViewerSwipe() {
     const body = $('#viewerBody'); if (!body) return;
-    let sx = 0, sy = 0;
-    body.addEventListener('touchstart', (e) => { if (!e.touches || e.touches.length !== 1) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-    body.addEventListener('touchend', (e) => {
-      if (!e.changedTouches || !e.changedTouches.length) return;
-      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) stepViewer(dx < 0 ? 1 : -1);
+    const vz = { scale: 1, x: 0, y: 0 };
+    function vzImg() { return body.querySelector('img.viewer-img'); }
+    function vzApply(smooth) {
+      const img = vzImg(); if (!img) return;
+      img.style.transition = smooth ? 'transform .18s ease' : 'none';
+      img.style.transform = vz.scale <= 1.001 ? '' : 'translate(' + vz.x.toFixed(1) + 'px,' + vz.y.toFixed(1) + 'px) scale(' + vz.scale.toFixed(3) + ')';
+      img.classList.toggle('is-zoomed', vz.scale > 1.001);
+    }
+    function vzClamp() {
+      if (vz.scale <= 1.001) { vz.scale = 1; vz.x = 0; vz.y = 0; return; }
+      const img = vzImg(); if (!img) { vz.scale = 1; vz.x = 0; vz.y = 0; return; }
+      const mx = Math.max(0, img.clientWidth * (vz.scale - 1) / 2), my = Math.max(0, img.clientHeight * (vz.scale - 1) / 2);
+      vz.x = Math.min(mx, Math.max(-mx, vz.x)); vz.y = Math.min(my, Math.max(-my, vz.y));
+    }
+    function vzReset() { vz.scale = 1; vz.x = 0; vz.y = 0; }
+    window.xyViewerResetZoom = vzReset;
+    let sx = 0, sy = 0, moved = false, pinch = null, pan = null, lastTapAt = 0, lastTapX = 0;
+    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const midOf = (t) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+    const centerOf = () => { const r = body.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    body.addEventListener('touchstart', (e) => {
+      if (!vzImg()) return;
+      if (e.touches.length === 2) {
+        pinch = { d: Math.max(1, dist(e.touches)), m: midOf(e.touches), s: vz.scale, x: vz.x, y: vz.y };
+        pan = null; moved = true; lastTapAt = 0;
+        return;
+      }
+      if (e.touches.length === 1) {
+        sx = e.touches[0].clientX; sy = e.touches[0].clientY; moved = false;
+        pan = vz.scale > 1.001 ? { x: vz.x, y: vz.y, sx, sy } : null;
+      }
     }, { passive: true });
+    body.addEventListener('touchmove', (e) => {
+      if (!vzImg()) return;
+      if (e.touches.length === 2 && pinch) {
+        e.preventDefault();
+        const d = Math.max(1, dist(e.touches)), m = midOf(e.touches), c = centerOf();
+        const ns = Math.min(4, Math.max(1, pinch.s * (d / pinch.d)));
+        const p0 = { x: pinch.m.x - c.x, y: pinch.m.y - c.y }, p1 = { x: m.x - c.x, y: m.y - c.y };
+        const k = ns / pinch.s;
+        vz.scale = ns; vz.x = p1.x - (p0.x - pinch.x) * k; vz.y = p1.y - (p0.y - pinch.y) * k;
+        vzClamp(); vzApply(false); moved = true;
+        return;
+      }
+      if (e.touches.length === 1 && pan) {
+        e.preventDefault();
+        const dx = e.touches[0].clientX - pan.sx, dy = e.touches[0].clientY - pan.sy;
+        vz.x = pan.x + dx; vz.y = pan.y + dy; vzClamp(); vzApply(false);
+        if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+      }
+    }, { passive: false });
+    body.addEventListener('touchend', (e) => {
+      if (e.touches && e.touches.length > 0) return;
+      const wasPinch = !!pinch;
+      if (pinch) { pinch = null; if (vz.scale <= 1.02) { vz.scale = 1; vz.x = 0; vz.y = 0; vzClamp(); vzApply(true); } }
+      pan = null;
+      if (wasPinch) { moved = false; return; }
+      if (moved) { moved = false; return; }
+      const t = e.changedTouches && e.changedTouches[0]; if (!t || !vzImg()) return;
+      const dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) { if (vz.scale <= 1.001) stepViewer(dx < 0 ? 1 : -1); lastTapAt = 0; return; }
+      const now = Date.now();
+      if (now - lastTapAt < 320 && Math.abs(t.clientX - lastTapX) < 40) {
+        lastTapAt = 0;
+        if (vz.scale > 1.001) { vz.scale = 1; vz.x = 0; vz.y = 0; }
+        else {
+          const c = centerOf(), px = t.clientX - c.x, py = t.clientY - c.y, ns = 2.5;
+          vz.scale = ns; vz.x = px - (px - vz.x) * ns; vz.y = py - (py - vz.y) * ns; vzClamp();
+        }
+        vzApply(true);
+      } else { lastTapAt = now; lastTapX = t.clientX; }
+    }, { passive: true });
+    body.addEventListener('touchcancel', () => { pinch = null; pan = null; moved = false; });
     let wheelLock = 0;
-    body.addEventListener('wheel', (e) => { if (Math.abs(e.deltaX) > 30 && Date.now() > wheelLock) { wheelLock = Date.now() + 350; stepViewer(e.deltaX > 0 ? 1 : -1); } }, { passive: true });
+    body.addEventListener('wheel', (e) => {
+      if (e.ctrlKey) {
+        e.preventDefault();
+        const ns = Math.min(4, Math.max(1, vz.scale * (e.deltaY < 0 ? 1.12 : 0.9)));
+        vz.scale = ns; vzClamp(); vzApply(false); return;
+      }
+      if (Math.abs(e.deltaX) > 30 && Date.now() > wheelLock && vz.scale <= 1.001) { wheelLock = Date.now() + 350; stepViewer(e.deltaX > 0 ? 1 : -1); }
+    }, { passive: false });
   })();
   function blobToBase64(blob) {
     return new Promise((resolve, reject) => {
@@ -7512,6 +7655,7 @@
       else if (kind === 'gallery') { const f = $('#inputImage'); if (f) { f.value = ''; f.click(); } }
       else if (kind === 'video') { const f = $('#inputVideo'); if (f) { f.value = ''; f.click(); } }
       else if (kind === 'voice') { enterVoiceMode(true); }
+      else if (kind === 'quick') { openQuickSheet(); }
     });
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#attachPanel') && !e.target.closest('#btnPlus') && !e.target.closest('#btnVoicePlus')) closeAttachPanel();
@@ -7829,11 +7973,91 @@
   window.addEventListener('online', () => { setTimeout(() => { autoRetryFailed(); }, 500); });
   setInterval(() => { if (state.me && !document.hidden && navigator.onLine && (state.failedRetries.size || state.failedMedia.size || state.failedGroup.size)) autoRetryFailed(); }, 20000);
 
+  /* v3.8.6 F6：跨过零点自动刷新「今天 / 昨天」日期分隔和会话时间——只在页面可见时每分钟看一眼，日期没变就完全不碰 DOM */
+  let lastDayKey = dayKey(Date.now());
+  function checkDayRollover() {
+    if (document.hidden || !state.me) return false;
+    const dk = dayKey(Date.now());
+    if (dk === lastDayKey) return false;
+    lastDayKey = dk;
+    try { if (state.view === 'chat' && state.currentRoomId) renderMessages({ keepScroll: true }); } catch {}
+    try { if (state.dmPeer) renderDmMessages(); } catch {}
+    try { if (state.groupCurrent) renderGroupMessages(); } catch {}
+    try { if (state.aiCurrent) renderAiMessages(); } catch {}
+    try { renderDmConversations(); renderGroupList(); renderAiList(); } catch {}
+    return true;
+  }
+  setInterval(checkDayRollover, 60000);
+
+  /* ===== v3.8.6 F10：快捷短语（只存本机 localStorage，最多 8 条；聊天输入区 ＋ 面板 →「快捷短语」打开） ===== */
+  const QUICK_KEY = 'xy_quick_phrases_v1', QUICK_MAX = 8;
+  const QUICK_DEFAULT = ['收到！', '稍等一下，我马上来', '哈哈哈笑死我了'];
+  function quickGetList() {
+    try {
+      const raw = store.get(QUICK_KEY, '');
+      if (raw) { const a = JSON.parse(raw); if (Array.isArray(a)) return a.filter((x) => typeof x === 'string' && x.trim()).slice(0, QUICK_MAX); }
+    } catch {}
+    return QUICK_DEFAULT.slice();
+  }
+  function quickSaveList(list) { store.set(QUICK_KEY, JSON.stringify(list.slice(0, QUICK_MAX))); }
+  function renderQuickList() {
+    const box = $('#quickList'); if (!box) return;
+    const list = quickGetList(); const frag = document.createDocumentFragment();
+    if (!list.length) frag.appendChild(el('div', 'quick-empty', '还没有快捷语，下面加一条吧'));
+    list.forEach((t, i) => {
+      const row = el('div', 'quick-row');
+      const b = el('button', 'quick-item'); b.type = 'button'; b.dataset.quickUse = String(i); b.textContent = t;
+      const del = el('button', 'quick-del', '×'); del.type = 'button'; del.dataset.quickDel = String(i); del.setAttribute('aria-label', '删除这条快捷语');
+      row.appendChild(b); row.appendChild(del); frag.appendChild(row);
+    });
+    box.replaceChildren(frag);
+  }
+  function closeQuickSheet() { const m = $('#quickMask'); if (m) m.hidden = true; }
+  function openQuickSheet() {
+    const m = $('#quickMask'); if (!m) return;
+    closeAttachPanel(); closeEmojiPop();
+    const ni = $('#quickNew'); if (ni) ni.value = '';
+    renderQuickList(); m.hidden = false;
+  }
+  function quickInsertPhrase(text) {
+    const inp = inputEl; if (!inp) { closeQuickSheet(); return; }
+    let cur = inp.value || '';
+    let cur2 = cur.replace(/\s+$/, '');
+    let out = cur2 ? cur2 + ' ' + text : text;
+    if (out.length > 2000) { toast('输入框快满了，先发一条吧', 'warn'); return; }
+    inp.value = out; closeQuickSheet();
+    try { inp.dispatchEvent(new Event('input', { bubbles: true })); } catch {}
+    try { inp.focus(); const n = inp.value.length; inp.setSelectionRange(n, n); } catch {}
+  }
+  (function bindQuickSheet() {
+    const mask = $('#quickMask'); if (!mask) return;
+    mask.addEventListener('click', (e) => {
+      if (e.target === mask || e.target.closest('#quickClose')) { closeQuickSheet(); return; }
+      const use = e.target.closest('[data-quick-use]');
+      if (use) { const list = quickGetList(); const t = list[Number(use.dataset.quickUse)]; if (t) quickInsertPhrase(t); return; }
+      const del = e.target.closest('[data-quick-del]');
+      if (del) { const list = quickGetList(); list.splice(Number(del.dataset.quickDel), 1); quickSaveList(list); renderQuickList(); return; }
+      if (e.target.closest('#quickAdd')) {
+        const ni = $('#quickNew'); const t = ((ni && ni.value) || '').trim();
+        if (!t) { toast('先输入一条快捷语', 'warn'); return; }
+        const list = quickGetList();
+        if (list.includes(t)) { toast('这条已经有了'); return; }
+        if (list.length >= QUICK_MAX) { toast('最多存 ' + QUICK_MAX + ' 条，先删一条再加', 'warn'); return; }
+        list.push(t.slice(0, 60)); quickSaveList(list); if (ni) ni.value = ''; renderQuickList();
+      }
+    });
+    const ni = $('#quickNew');
+    if (ni) ni.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#quickAdd'); if (b) b.click(); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mask && !mask.hidden) closeQuickSheet(); });
+  })();
+
   window.xyApp = {
     state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles, showMessages, openDM, closeDM, openGroup, loadGroups, closeGroupModals,
     openAiChat, loadAiFriends, openAiPanel, aiArchiveTick, aiSaveCfg, aiLoadCfg, aiLoadChat, sendAiMessage, closeAiModals, openRoomAiModal,
     ocRefresh, ocInstall, ocRender,
     isWeb: IS_WEB, APP_VERSION: APP_VERSION, autoRetryFailed,
+    deliverDmMessage, deliverGroupMessage, openQuickSheet, closeQuickSheet, quickGetList,
+    openViewer, checkDayRollover,
     archiveRecent, archiveGetRoom, archiveStats, exportLocalArchive, importLocalArchive, loadOlderMessages,
     sendText: deliverTextMessage
   };
