@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.8.7 · 正式版 1.0 · 双版本包 + 跨年「掌心烟花」+ AI 好友「小手机」）
+# 昕屿 XIN ISLE · 聊天室（v3.8.8 · 正式版 1.0 · 双版本包 + 跨年「掌心烟花」+ AI 好友「小手机」v2）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,20 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.8.8（AI 好友「小手机」v2：真·角色小手机）
+
+- **重做「小手机」**：`public/app.js` v3.8.7 的静态本机模板整段换成 v3.8.8 角色小手机（`AI_PHONE_APPS` 8 个 app：消息 `sms` / 通话 `call` / 朋友圈 `moments` / 博客 `blog` / 树洞 `tree` / 备忘录 `memo` / 相册 `gallery` / 设置 `settings`；天气改成桌面天气条 `aiph-wstrip` 点进天气页，首页 widget 预览今日朋友圈）
+- **内容由 ta 自己的模型写**：新增 `aiPhoneAsk(ai, prompt)`（复用 `aiChatCompletion(ai, messages)`：OpenCode 走本机引擎 `ocGenerate`，自定义 API 走 `aiRawChat`；25s 超时 Promise.race）+ `aiPhonePrompt(ai, d, kind)`（拼「小手机写作规则 + 今天日期 + 世界观城市/地点 + 天气 + 最近 4 条聊天 + 2 条树洞留言 + 4 条记忆」）；朋友圈要 `{items:[{t,emoji,c1,c2,likes,comments}]}`、博客 `{title,body}`、备忘录 `{items}`、树洞 `{text}`、通话 `{lines:[5句]}`；`aiPhoneParseJson` 容错 code fence / 截取花括号；评论和树洞回复走 `aiPhoneReplyText` 返回纯文本
+- **断线不白屏**：`aiPhoneEnsure(kind, force)` 当天首次进 app 自动生成一次，失败写 `src:'local'` 本机模板并显示「ta 的模型这会儿没接上（原因），先用本机随记顶上」；`aiPhoneSrcTag` 标「ta 亲笔」/「本机随记」；按天缓存 `d.cache.{moments,blog,memo,tree,call}` 不重复调模型，「↻ 刷新 / 重写」可强制重写
+- **能互动**：朋友圈点赞（本地切换 `liked`）、朋友圈/博客留言（我发的留下 + 调模型以 ta 口吻回，`who: ai.name, ai:true`）；树洞塞纸条 `{t,ts,r,ai}` 由模型回；`aiPhoneRemember` 记进 `memory`（≤20）；通话 `aiPhoneStartCall` 生成 5 句后 `aiPhoneCallTick` 每 1700ms 逐句显示（单 setTimeout 链，`aiPhoneStopCallTimer` 清），挂断 `aiPhoneEndCall` 存 `cache.call` + `callLog`（≤6）并立即重渲染
+- **消息 app 变真的**：`aiPhoneSendSms` 读 `aiLoadChat` → 追加 user → 同步 `state.aiMessages` + `renderAiMessages()` → 调模型得回复再存 → `aiPhoneRemember` → `aiArchiveTick()`；失败行内 `smsError`；`aiPhone.sending` 显示「ta 正在输入…」；输入框回车可发送（`aiphSmsInput` / `aiphBlogInput` / `aiphMcInputN` 的 keydown 委托）
+- **设置页「ta 怎么说话」**：`aiPhoneVoiceLine(ai)` 显示「本机 OpenCode 引擎 · model」或「自定义 API · model」；相册可换一组；清缓存 / 清树洞留言 / 一键打开 AI 面板
+- **纯本机**：`xy_ai_phone_v1_<aiId>` 新增 `cache / memory / callLog`，兼容旧数据；零新接口、零 fetch（网络只走 AI 好友已有模型配置）、不读 token；Escape / 安卓返回键先收小手机不连带关 AI 私聊
+- **样式**：`public/glass.css` 追加 `.aiph-headbtn/.aiph-wstrip/.aiph-moment*/.aiph-mhead/.aiph-mav/.aiph-mwho/.aiph-src/.aiph-mtext/.aiph-mphoto/.aiph-mfoot/.aiph-mlike/.aiph-mcomment/.aiph-mform/.aiph-input/.aiph-smsform/.aiph-typing/.aiph-err/.aiph-busy*/.aiph-blog*/.aiph-memo*/.aiph-call*` 等（含 `html[data-fx-off]` 降级）；`.aiph-apps` 改 4 列 × 2 行；液态玻璃保留
+- **测试**：`scripts/audit-v36.cjs` 93→94 条（小手机段改为 v3.8.8：8 app / aiPhoneEnsure+aiPhonePrompt+aiPhoneReplyText+aiPhoneStartCall+aiPhoneSendSms / 零 fetch 零 token / v2 样式）；新增 `.testdata/probe-v388-phone.cjs` 28 查（本地 mock 模型：朋友圈 ta 亲笔 + 点赞 + 评论 ta 回复 + 刷新 +1 次、博客、备忘录、树洞 + 留言模型回 + 记忆、通话接通计时 + 逐句 + 挂断最近一通、消息真发真回并写进 `xy_ai_chat_`、相册、天气、设置「自定义 API · mock-model」、壁纸、刷新后缓存/评论/壁纸/留言/通话记录仍在且不重复调模型、AI 断线自动退回本机随记、全程零昕屿服务器 API 请求、Escape 只收小手机、0 报错）；旧 `probe-v387-phone.cjs` 已被替代（改名 `.superseded`）
+- **验证**：audit 94/94、`--release` 99/99；e2e-newyear 20/20、e2e-local-archive 19/19、e2e-login-restore 5/5；probe-v388-phone 28/28、probe-v381-oc 26/26、probe-v372-ai 54/54、probe-v371-groups 25/25、probe-v37a 19/19、probe-v386 19/19、probe-v387-fw 15/15；perf-after-v388 fps 59.3 / jank 2.1% / bootMs 398 / tabMeMs 52 / sendMs 77 / pageErrors 0
+- 版本：versionCode 50 / versionName 3.8.8，UA `XinyuApp/3.8.8`；`public/index.html` 26 处 `3.8.8`；`update.json` 3.8.8 notes 置顶并保留旧版 notes；双包 full `https://aka.doubaocdn.com/s/WZfmPBYUuL`（155,182,569B，sha256 `4f351690…`，sha 文件 `https://aka.doubaocdn.com/s/smaOqE4vqV`）/ lite `https://aka.doubaocdn.com/s/uZIRejMqVq`（26,021,650B，sha256 `109ebc26…`，sha 文件 `https://aka.doubaocdn.com/s/Pia0IMQaaD`）
 
 ## v3.8.7（跨年「掌心烟花」+ AI 好友「小手机」）
 

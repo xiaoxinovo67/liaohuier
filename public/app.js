@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.8.7';
+  const APP_VERSION = '3.8.8';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.8.7';
+      l.href = 'liquid-dock.css?v=3.8.8';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.8.7';
+    s.src = 'liquid-dock.js?v=3.8.8';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -4523,7 +4523,9 @@
     });
     box.replaceChildren(frag);
   }
-  /* ----- v3.8.7 AI 好友「小手机」：纯本机桌面（桌面/短信/树洞/相册/天气/设置），零新接口、零新定时任务 ----- */
+  /* ----- v3.8.8 AI 好友「小手机」v2：真·角色小手机（消息 / 通话 / 朋友圈 / 博客 / 树洞 / 备忘录 / 相册 / 设置）
+     内容优先由 ta 自己的模型（本机 OpenCode 或用户自定义 API）按人设+世界观+记忆生成并当日缓存；连不上自动退回本机随记。
+     纯前端 localStorage（xy_ai_phone_v1_<aiId>），零新接口、零新服务器请求（AI 调用走用户已配置的模型通道）。 ----- */
   const AI_PHONE_KEY = 'xy_ai_phone_v1_';
   const AI_PHONE_THEMES = [
     { id: 'sea', name: '海风蓝', bg: 'linear-gradient(165deg,#0f2f55 0%,#1d5c8a 46%,#49a7c7 100%)', ink: '#eaf6ff', sub: 'rgba(226,244,255,.68)', card: 'rgba(255,255,255,.13)', line: 'rgba(255,255,255,.18)', accent: '#8fe3ff' },
@@ -4532,10 +4534,13 @@
     { id: 'aurora', name: '极光紫', bg: 'linear-gradient(165deg,#1b1440 0%,#3d2a78 46%,#7a5fd0 78%,#4fd7c4 100%)', ink: '#f2eeff', sub: 'rgba(232,226,255,.7)', card: 'rgba(255,255,255,.13)', line: 'rgba(255,255,255,.18)', accent: '#b9a6ff' }
   ];
   const AI_PHONE_APPS = [
-    { id: 'sms', icon: '💬', name: '短信' },
+    { id: 'sms', icon: '💬', name: '消息' },
+    { id: 'call', icon: '📞', name: '通话' },
+    { id: 'moments', icon: '🌈', name: '朋友圈' },
+    { id: 'blog', icon: '📖', name: '博客' },
     { id: 'tree', icon: '🌳', name: '树洞' },
+    { id: 'memo', icon: '📝', name: '备忘录' },
     { id: 'gallery', icon: '🖼️', name: '相册' },
-    { id: 'weather', icon: '⛅', name: '天气' },
     { id: 'settings', icon: '⚙️', name: '设置' }
   ];
   const AI_PHONE_WEATHERS = [
@@ -4580,7 +4585,8 @@
     '「{name}」想了想，回你：不管怎样，我这边一直给你留着位置。',
     '「{name}」在纸条背面画了个小小的笑脸：收到，我已经记住了。'
   ];
-  let aiPhone = { ai: null, data: null, app: 'home' };
+  const AI_PHONE_SRC_LABEL = { ai: 'ta 亲笔', local: '本机随记' };
+  let aiPhone = { ai: null, data: null, app: 'home', busy: '', sending: false, smsError: '', call: null, callTimer: 0 };
   function aiPhoneHash(s) { let h = 2166136261; s = String(s || ''); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function aiPhoneRand(seed) { let t = (seed >>> 0) + 0x6D2B79F5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }
   function aiPhoneLoad(aiId) {
@@ -4591,21 +4597,33 @@
           theme: AI_PHONE_THEMES.some((t) => t.id === j.theme) ? j.theme : 'sea',
           notes: Array.isArray(j.notes) ? j.notes.filter((n) => n && typeof n.t === 'string').slice(-30) : [],
           seed: Math.max(1, Math.round(Number(j.seed) || 1)),
-          seenDay: typeof j.seenDay === 'string' ? j.seenDay : ''
+          seenDay: typeof j.seenDay === 'string' ? j.seenDay : '',
+          seen: j.seen && typeof j.seen === 'object' ? j.seen : {},
+          cache: j.cache && typeof j.cache === 'object' ? j.cache : {},
+          memory: Array.isArray(j.memory) ? j.memory.filter((m) => m && typeof m.t === 'string').slice(-20) : [],
+          callLog: Array.isArray(j.callLog) ? j.callLog.slice(-6) : []
         };
       }
     } catch (e) {}
-    return { theme: 'sea', notes: [], seed: 1, seenDay: '' };
+    return { theme: 'sea', notes: [], seed: 1, seenDay: '', seen: {}, cache: {}, memory: [], callLog: [] };
   }
-  function aiPhoneSave() { if (!aiPhone.ai || !aiPhone.data) return; try { localStorage.setItem(AI_PHONE_KEY + aiPhone.ai.id, JSON.stringify(aiPhone.data)); } catch (e) {} }
+  function aiPhoneSave() {
+    if (!aiPhone.ai || !aiPhone.data) return;
+    const d = aiPhone.data;
+    try { localStorage.setItem(AI_PHONE_KEY + aiPhone.ai.id, JSON.stringify({ theme: d.theme, notes: d.notes, seed: d.seed, seenDay: d.seenDay, seen: d.seen, cache: d.cache, memory: d.memory, callLog: d.callLog })); } catch (e) {}
+  }
+  function aiPhoneRemember(d, text) {
+    if (!d || !text) return;
+    d.memory = (d.memory || []).concat([{ t: String(text).slice(0, 140), ts: Date.now() }]).slice(-20);
+  }
   function aiPhoneTheme() { const d = aiPhone.data || { theme: 'sea' }; return AI_PHONE_THEMES.find((t) => t.id === d.theme) || AI_PHONE_THEMES[0]; }
   function aiPhoneWorld(ai) {
     const t = ((ai && ai.world) || '') + ' ' + ((ai && ai.persona) || '');
-    if (/武侠|江湖|剑客|侠客|门派|武林/.test(t)) return { city: '江湖城', spot: '客栈檐下', vibe: '檐角的风铃响了一整天' };
-    if (/修仙|修真|仙门|灵气|宗门/.test(t)) return { city: '灵气山', spot: '云海之上', vibe: '山门外的云今天格外低' };
-    if (/校园|学校|教室|社团|学长|学姐|期末|操场/.test(t)) return { city: '梧桐校区', spot: '教学楼天台', vibe: '操场的晚风刚好不冷' };
-    if (/海|岛|慢生活|灯塔|海风/.test(t)) return { city: '海风岛', spot: '灯塔旁边', vibe: '潮声比昨天轻一点' };
-    return { city: '未名小城', spot: '街角窗边', vibe: '窗外的光刚好落在桌上' };
+    if (/武侠|江湖|剑客|侠客|门派|武林/.test(t)) return { city: '江湖城', spot: '客栈檐下', vibe: '檐角的风铃响了一整天', friends: ['阿青', '沈掌柜', '小师妹'] };
+    if (/修仙|修真|仙门|灵气|宗门/.test(t)) return { city: '灵气山', spot: '云海之上', vibe: '山门外的云今天格外低', friends: ['云师姐', '守山师兄', '小灵鹤'] };
+    if (/校园|学校|教室|社团|学长|学姐|期末|操场/.test(t)) return { city: '梧桐校区', spot: '教学楼天台', vibe: '操场的晚风刚好不冷', friends: ['同桌小满', '社团学姐', '篮球队长'] };
+    if (/海|岛|慢生活|灯塔|海风/.test(t)) return { city: '海风岛', spot: '灯塔旁边', vibe: '潮声比昨天轻一点', friends: ['灯塔爷爷', '卖鱼的阿海', '隔壁小橘'] };
+    return { city: '未名小城', spot: '街角窗边', vibe: '窗外的光刚好落在桌上', friends: ['阿青', '楼下的猫', '老同学'] };
   }
   function aiPhonePhotos(ai, seed) {
     const base = (aiPhoneHash((ai && ai.id) || 'ai') + (Number(seed) || 1) * 977) >>> 0;
@@ -4617,17 +4635,277 @@
     const h = aiPhoneHash(dayKey(Date.now()) + '|' + ((ai && ai.id) || 'ai'));
     return { wt: AI_PHONE_WEATHERS[h % AI_PHONE_WEATHERS.length], temp: 12 + ((h >>> 5) % 14), wind: 1 + ((h >>> 9) % 5), hum: 42 + ((h >>> 13) % 45) };
   }
-  function aiPhoneTreeLine(ai, w) {
+  function aiPhoneTreeFallback(ai) {
+    const w = aiPhoneWorld(ai);
     const h = aiPhoneHash(dayKey(Date.now()) + '#' + ((ai && ai.id) || 'ai'));
     return AI_PHONE_TREE[h % AI_PHONE_TREE.length].replace(/\{spot\}/g, w.spot).replace(/\{city\}/g, w.city).replace(/\{name\}/g, ai.name);
   }
-  function aiPhoneBackHead(title, sub) {
+  function aiPhoneVoiceLine(ai) {
+    const cfg = aiLoadCfg(ai.id);
+    if (ai.kind === 'opencode') return '本机 OpenCode 引擎 · ' + (aiEffModel(ai, cfg) || AI_OC_DEFAULT_MODEL);
+    const b = aiEffBase(ai, cfg), m = aiEffModel(ai, cfg);
+    return b ? ('自定义 API · ' + (m || '未选模型')) : '还没配模型（朋友圈 / 博客 / 通话 / 回复会先用本机随记顶上）';
+  }
+  function aiPhoneRecent(ai, d) {
+    const parts = [];
+    try { aiLoadChat(ai.id).slice(-4).forEach((m) => parts.push((m.role === 'user' ? '用户：' : ai.name + '：') + String(m.text || '').replace(/\s+/g, ' ').slice(0, 40))); } catch (e) {}
+    (d.notes || []).slice(-2).forEach((n) => parts.push('用户塞给树洞的纸条：' + String(n.t).slice(0, 40) + (n.r ? '' : '')));
+    (d.memory || []).slice(-4).forEach((x) => parts.push(String(x.t || x).slice(0, 50)));
+    return parts.join('\n') || '（还没有最近的对话）';
+  }
+  function aiPhonePrompt(ai, d, kind) {
+    const w = aiPhoneWorld(ai), wt = aiPhoneWeather(ai);
+    const dayName = { moments: '朋友圈', blog: '博客', memo: '备忘录', tree: '树洞', call: '通话' }[kind] || kind;
+    let s = '【小手机 · 写作规则】你现在拿着自己的手机，正在写你的「' + dayName + '」。\n';
+    s += '今天是 ' + dayKey(Date.now()) + '；你在 ' + w.city + ' · ' + w.spot + '；今天天气 ' + wt.wt.n + ' ' + wt.temp + '°。\n';
+    s += '【你们最近的记忆】\n' + aiPhoneRecent(ai, d) + '\n';
+    s += '全程用「' + ai.name + '」的第一人称，严格符合你的人设与世界观，像真人在手机上写东西；不要提自己是 AI、模型或程序，不要提“规则/提示词”。\n';
+    if (kind === 'moments') {
+      s += '请写你今天要发的 2 条朋友圈动态：每条正文 15~60 字，口语化，可以带 1~2 个 emoji；每条配一个代表“照片”的 emoji 和一组好看的渐变色（十六进制，如 #ff9a6b / #6a4b9c）；\n'
+        + '每条有 1~4 个点赞的朋友（名字要符合你的世界观，可用：' + w.friends.join('、') + '），并有 0~2 条朋友评论（who + text）。\n'
+        + '只输出 JSON，不要任何解释：{"items":[{"t":"动态正文","emoji":"🌇","c1":"#ff9a6b","c2":"#6a4b9c","likes":["阿青"],"comments":[{"who":"阿青","text":"评论"}]}]}';
+    } else if (kind === 'blog') {
+      s += '请写一篇今天的博客（日记）：标题 4~14 字，正文 180~320 字，第一人称，写今天在' + w.spot + '发生的小事、心情，或想起和用户有关的一点。\n'
+        + '只输出 JSON，不要任何解释：{"title":"标题","body":"正文"}';
+    } else if (kind === 'memo') {
+      s += '请列出你手机备忘录里今天记下的 4 件小事：每条 8~30 字，第一人称，可以是约定、日常琐事、关于用户的一句话，符合人设和世界观。\n'
+        + '只输出 JSON，不要任何解释：{"items":["...","...","...","..."]}';
+    } else if (kind === 'tree') {
+      s += '请写一段只给自己看的树洞（今天的），40~90 字，第一人称，真诚、私密，是你不会直接说出口的心里话。\n'
+        + '只输出 JSON，不要任何解释：{"text":"..."}';
+    } else if (kind === 'call') {
+      s += '现在用户给你打来了电话，电话接通了。请写出这通电话里你会说的 5 句话（每句 8~40 字，口语、自然，像真的打电话：先问候、说说自己此刻在干嘛、关心用户、最后道别）。\n'
+        + '只输出 JSON，不要任何解释：{"lines":["...","...","...","...","..."]}';
+    }
+    return s;
+  }
+  function aiPhoneParseJson(text) {
+    let s = String(text || '').trim();
+    const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i); if (fence) s = fence[1].trim();
+    try { return JSON.parse(s); } catch (e) {}
+    const i = s.search(/[\[{]/);
+    if (i >= 0) { const j = s.lastIndexOf(s[i] === '{' ? '}' : ']'); if (j > i) { try { return JSON.parse(s.slice(i, j + 1)); } catch (e2) {} } }
+    throw new Error('AI 返回的格式看不懂');
+  }
+  async function aiPhoneAsk(ai, prompt) {
+    const messages = [{ role: 'system', content: aiBuildSystemPrompt(ai) }, { role: 'user', content: prompt }];
+    const p = aiChatCompletion(ai, messages);
+    return await Promise.race([p, new Promise((_, rej) => { const t = setTimeout(() => rej(new Error('AI 超时了，稍后再试')), 25000); p.then(() => clearTimeout(t), () => clearTimeout(t)); })]);
+  }
+  function aiPhoneNormMoment(it, i) {
+    it = it || {};
+    const okC = (x, d) => (/^#[0-9a-f]{3,8}$/i.test(String(x || '')) ? String(x) : d);
+    const text = String(it.t || it.text || '').trim().slice(0, 220);
+    if (!text) return null;
+    return {
+      t: text, emoji: String(it.emoji || '✨').slice(0, 6), c1: okC(it.c1, '#5b8def'), c2: okC(it.c2, '#1d2b64'),
+      ts: Date.now() - i * 5400000, liked: false,
+      likes: (Array.isArray(it.likes) ? it.likes : []).map((x) => String(x || '').slice(0, 12)).filter(Boolean).slice(0, 5),
+      comments: (Array.isArray(it.comments) ? it.comments : []).filter((c) => c && (c.text || c.t)).map((c) => ({ who: String(c.who || '路人').slice(0, 12), text: String(c.text || c.t).slice(0, 90) })).slice(0, 3)
+    };
+  }
+  function aiPhoneLocalMoments(ai, d) {
+    const w = aiPhoneWorld(ai), h = aiPhoneHash(dayKey(Date.now()) + '@' + ai.id);
+    const p1 = AI_PHONE_PHOTOS[(h >>> 3) % AI_PHONE_PHOTOS.length], p2 = AI_PHONE_PHOTOS[(h >>> 7) % AI_PHONE_PHOTOS.length];
+    const t1 = AI_PHONE_NOTI[h % AI_PHONE_NOTI.length];
+    const t2 = aiPhoneTreeFallback(ai).slice(0, 52);
+    const f = w.friends;
+    return [
+      { t: t1, emoji: p1.e, c1: p1.c1, c2: p1.c2, ts: Date.now() - 3600000, liked: false, likes: [f[0], f[1]].filter(Boolean).slice(0, 2), comments: [{ who: f[0], text: '说得我都想去了。' }] },
+      { t: t2, emoji: p2.e, c1: p2.c1, c2: p2.c2, ts: Date.now() - 8400000, liked: false, likes: [f[1] || f[0]].filter(Boolean), comments: [] }
+    ];
+  }
+  function aiPhoneLocalBlog(ai, d) {
+    const w = aiPhoneWorld(ai);
+    return '今天在' + w.spot + '待了很久，' + w.vibe + '。\n\n'
+      + AI_PHONE_NOTI[aiPhoneHash(dayKey(Date.now()) + '$' + ai.id) % AI_PHONE_NOTI.length] + '\n\n'
+      + '（本机随记：这会儿连不上 ta 的模型，先用本机随记顶上；点右上角「重写」可以再让 ta 写一篇。）';
+  }
+  function aiPhoneLocalMemo(ai, d) {
+    const w = aiPhoneWorld(ai), h = aiPhoneHash(dayKey(Date.now()) + '%' + ai.id);
+    return [
+      '记得 ' + w.city + ' 今天' + aiPhoneWeather(ai).wt.n + '，出门带伞',
+      '晚点去' + w.spot + '看看',
+      (w.friends[h % w.friends.length] || '阿青') + ' 说晚点来找我',
+      '别忘了回用户的消息'
+    ];
+  }
+  function aiPhoneLocalCall(ai, d) {
+    const w = aiPhoneWorld(ai);
+    return [
+      '喂？是我，你终于打过来啦。',
+      '我现在在' + w.spot + '，' + w.vibe + '。',
+      '你那边怎么样？今天过得还好吗？',
+      '别太累了，记得好好吃饭，有事就跟我说。',
+      '好，那先这样，回头再聊，我等你消息。'
+    ];
+  }
+  function aiPhoneLocalReply(ai, d, text) {
+    const h = aiPhoneHash(String(text || '') + '|' + ai.id + '|' + ((d.notes || []).length));
+    return AI_PHONE_REPLIES[h % AI_PHONE_REPLIES.length].replace(/\{name\}/g, ai.name);
+  }
+  function aiPhoneEnsure(kind, force) {
+    const ai = aiPhone.ai, d = aiPhone.data; if (!ai || !d) return;
+    const dk = dayKey(Date.now());
+    const c = d.cache[kind];
+    const hasToday = c && c.day === dk && (kind !== 'moments' || (Array.isArray(c.items) && c.items.length));
+    if (!force && hasToday) return;
+    if (aiPhone.busy) return;
+    aiPhone.busy = kind; aiPhoneRender();
+    const aiId = ai.id;
+    aiPhoneAsk(ai, aiPhonePrompt(ai, d, kind)).then((txt) => {
+      if (!aiPhone.ai || aiPhone.ai.id !== aiId) return;
+      const js = aiPhoneParseJson(txt), dd = aiPhone.data;
+      if (kind === 'moments') {
+        const items = (Array.isArray(js.items) ? js.items : []).map(aiPhoneNormMoment).filter(Boolean).slice(0, 3);
+        if (!items.length) throw new Error('空动态');
+        dd.cache.moments = { day: dk, at: Date.now(), src: 'ai', items };
+      } else if (kind === 'blog') {
+        const title = String(js.title || '').trim().slice(0, 40), body = String(js.body || '').trim().slice(0, 900);
+        if (!body) throw new Error('空博客');
+        dd.cache.blog = { day: dk, at: Date.now(), src: 'ai', title: title || (ai.name + ' 的日记'), body, comments: (dd.cache.blog && Array.isArray(dd.cache.blog.comments) ? dd.cache.blog.comments : []) };
+      } else if (kind === 'memo') {
+        const items = (Array.isArray(js.items) ? js.items : []).map((x) => String(x || '').trim().slice(0, 60)).filter(Boolean).slice(0, 6);
+        if (!items.length) throw new Error('空备忘录');
+        dd.cache.memo = { day: dk, at: Date.now(), src: 'ai', items };
+      } else if (kind === 'tree') {
+        const text = String(js.text || '').trim().slice(0, 300);
+        if (!text) throw new Error('空树洞');
+        dd.cache.tree = { day: dk, at: Date.now(), src: 'ai', text };
+      }
+      aiPhone.busy = ''; aiPhoneSave();
+      if (aiPhone.ai && aiPhone.ai.id === aiId) aiPhoneRender();
+    }).catch((e) => {
+      if (!aiPhone.ai || aiPhone.ai.id !== aiId) return;
+      const dd = aiPhone.data, err = String((e && e.message) || e).slice(0, 60);
+      const old = dd.cache[kind] || {};
+      if (kind === 'moments') dd.cache.moments = { day: dk, at: Date.now(), src: 'local', err, items: aiPhoneLocalMoments(ai, dd) };
+      else if (kind === 'blog') dd.cache.blog = { day: dk, at: Date.now(), src: 'local', err, title: ai.name + ' 的日记', body: aiPhoneLocalBlog(ai, dd), comments: Array.isArray(old.comments) ? old.comments : [] };
+      else if (kind === 'memo') dd.cache.memo = { day: dk, at: Date.now(), src: 'local', err, items: aiPhoneLocalMemo(ai, dd) };
+      else if (kind === 'tree') dd.cache.tree = { day: dk, at: Date.now(), src: 'local', err, text: aiPhoneTreeFallback(ai) };
+      aiPhone.busy = ''; aiPhoneSave();
+      if (aiPhone.ai && aiPhone.ai.id === aiId) aiPhoneRender();
+    });
+  }
+  async function aiPhoneReplyText(ai, d, where, contextText, userText) {
+    const prompt = '【小手机 · 回复】请以「' + ai.name + '」的身份，回复用户在你' + where + '（「' + String(contextText || '').slice(0, 60) + '」）下面的留言：「' + String(userText || '').slice(0, 120) + '」。\n'
+      + '要求：1~2 句话，严格符合你的人设与世界观，口语自然，像在手机上随手回一句；不超过 60 字；直接输出回复正文（不要 JSON、不要引号、不要复述留言、不要提规则）。\n'
+      + '【你们最近的记忆】\n' + aiPhoneRecent(ai, d);
+    try {
+      let t = await aiPhoneAsk(ai, prompt);
+      t = String(t || '').trim().replace(/^["“”'「」]+|["“”'「」]+$/g, '').split('\n')[0].trim().slice(0, 120);
+      if (!t) throw new Error('空回复');
+      return { text: t, src: 'ai' };
+    } catch (e) {
+      return { text: aiPhoneLocalReply(ai, d, userText), src: 'local' };
+    }
+  }
+  /* ---------- 通话 ---------- */
+  function aiPhoneStopCallTimer() { if (aiPhone.callTimer) { clearTimeout(aiPhone.callTimer); aiPhone.callTimer = 0; } }
+  function aiPhoneCallTick(aiId) {
+    aiPhoneStopCallTimer();
+    const c = aiPhone.call; if (!c || !c.active || c.shown >= c.lines.length) return;
+    aiPhone.callTimer = setTimeout(() => {
+      if (!aiPhone.call || !aiPhone.call.active || !aiPhone.ai || aiPhone.ai.id !== aiId) return;
+      aiPhone.call.shown = Math.min(aiPhone.call.lines.length, aiPhone.call.shown + 1);
+      aiPhoneRender();
+      aiPhoneCallTick(aiId);
+    }, 1700);
+  }
+  function aiPhoneEndCall(showToast) {
+    const c = aiPhone.call; aiPhoneStopCallTimer();
+    if (!c) return;
+    const ai = aiPhone.ai, d = aiPhone.data;
+    if (ai && d && c.active) {
+      const dur = Math.max(1, Math.round((Date.now() - (c.start || Date.now())) / 1000));
+      d.cache = d.cache || {};
+      d.cache.call = { at: c.start || Date.now(), dur, lines: c.lines.slice(0, Math.max(1, c.shown || c.lines.length)), src: c.src || 'local' };
+      d.callLog = (d.callLog || []).concat([{ at: c.start || Date.now(), dur, src: c.src || 'local', first: String(c.lines[0] || '').slice(0, 40) }]).slice(-6);
+      aiPhoneRemember(d, '和 ta 通了一次电话：' + String(c.lines[0] || '').slice(0, 50));
+      aiPhoneSave();
+    }
+    aiPhone.call = null;
+    if (aiPhone.ai && aiPhone.data) aiPhoneRender();
+    if (showToast) toast('通话已结束');
+  }
+  async function aiPhoneStartCall() {
+    const ai = aiPhone.ai, d = aiPhone.data; if (!ai || !d) return;
+    if (aiPhone.busy) return;
+    aiPhoneEndCall(false);
+    aiPhone.busy = 'call'; aiPhone.app = 'call'; aiPhoneRender();
+    const aiId = ai.id;
+    let lines = [], src = 'ai';
+    try {
+      const txt = await aiPhoneAsk(ai, aiPhonePrompt(ai, d, 'call'));
+      if (!aiPhone.ai || aiPhone.ai.id !== aiId) return;
+      const js = aiPhoneParseJson(txt);
+      lines = (Array.isArray(js.lines) ? js.lines : []).map((x) => String(x || '').trim().slice(0, 90)).filter(Boolean).slice(0, 6);
+      if (!lines.length) throw new Error('空通话');
+    } catch (e) {
+      if (!aiPhone.ai || aiPhone.ai.id !== aiId) return;
+      src = 'local'; lines = aiPhoneLocalCall(ai, aiPhone.data);
+    }
+    aiPhone.busy = '';
+    aiPhone.call = { active: true, lines, shown: 1, start: Date.now(), src, aiId };
+    aiPhoneRender();
+    aiPhoneCallTick(aiId);
+  }
+  function aiPhoneCallDur(c) {
+    const s = Math.max(1, Math.round((Date.now() - (c.start || Date.now())) / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+  /* ---------- 消息（小手机里的短信：和 AI 私聊共用记录，真 AI 回复） ---------- */
+  async function aiPhoneSendSms() {
+    const ai = aiPhone.ai, d = aiPhone.data; if (!ai || !d || aiPhone.sending) return;
+    const inp = $('#aiphSmsInput'); const text = inp ? String(inp.value || '').trim().slice(0, 2000) : '';
+    if (!text) { toast('先写点什么再发'); return; }
+    if (ai.banned) { toast('这个 AI 已被管理员封禁', 'warn'); return; }
+    if (ai.disabled) { toast('这个 AI 已在你这边停用，点「面板」可重新启用', 'warn'); return; }
+    const prior = aiLoadChat(ai.id);
+    const now = Date.now();
+    const list = prior.concat([{ role: 'user', text, ts: now }]);
+    aiSaveChat(ai.id, list);
+    if (state.aiCurrent && state.aiCurrent.id === ai.id) { state.aiMessages = list; try { renderAiMessages(); } catch (e) {} }
+    aiPhone.sending = true; aiPhone.smsError = ''; aiPhoneRender();
+    const aiId = ai.id;
+    try {
+      const sysText = aiBuildSystemPrompt(ai);
+      const messages = [{ role: 'system', content: sysText }, ...aiTrimHistory(ai, prior, sysText, text), { role: 'user', content: text }];
+      const reply = await aiChatCompletion(ai, messages);
+      const latest = aiLoadChat(aiId).concat([{ role: 'assistant', text: reply, ts: Date.now() }]);
+      aiSaveChat(aiId, latest);
+      if (state.aiCurrent && state.aiCurrent.id === aiId) { state.aiMessages = latest; try { renderAiMessages(); } catch (e) {} }
+      try { aiArchiveTick(); } catch (e) {}
+      if (!aiPhone.ai || aiPhone.ai.id !== aiId) return;
+      aiPhoneRemember(aiPhone.data, '我对 ta 说：' + text.slice(0, 40) + ' / ta 说：' + reply.slice(0, 50));
+      aiPhone.sending = false; aiPhoneSave();
+      if (aiPhone.app === 'sms') aiPhoneRender();
+    } catch (err) {
+      if (!aiPhone.ai || aiPhone.ai.id !== aiId) return;
+      aiPhone.sending = false;
+      aiPhone.smsError = (err && err.message) || '网络错误';
+      if (aiPhone.app === 'sms') aiPhoneRender();
+    }
+  }
+  /* ---------- 渲染 ---------- */
+  function aiPhoneHead(title, sub, act) {
     const head = el('div', 'aiph-pagehead');
     const back = el('button', 'aiph-back', '‹'); back.type = 'button'; back.setAttribute('aria-label', '回到桌面'); back.dataset.aiphAct = 'home';
     head.appendChild(back);
     head.appendChild(el('b', '', title));
     if (sub) head.appendChild(el('span', '', sub));
+    if (act) { const b = el('button', 'aiph-headbtn', act.label); b.type = 'button'; b.dataset.aiphAct = act.id; if (act.idx !== undefined) b.dataset.idx = String(act.idx); head.appendChild(b); }
     return head;
+  }
+  function aiPhoneSrcTag(src) {
+    const s = el('span', 'aiph-src' + (src === 'local' ? ' is-local' : ''), AI_PHONE_SRC_LABEL[src] || '本机随记');
+    return s;
+  }
+  function aiPhoneBusyCard(text) {
+    const b = el('div', 'aiph-card aiph-busy');
+    b.appendChild(el('span', 'aiph-busy-dots', '● ● ●'));
+    b.appendChild(el('span', '', text));
+    return b;
   }
   function aiPhoneRender() {
     const scr = $('#aiphScreen'), body = $('#aiphBody'), root = $('#aiPhoneModal');
@@ -4642,28 +4920,137 @@
     if (ck) { const n = new Date(); ck.textContent = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); }
     const frag = document.createDocumentFragment();
     const chat = aiLoadChat(ai.id);
-    if (aiPhone.app === 'sms') {
-      frag.appendChild(aiPhoneBackHead('短信', ai.name));
-      const box = el('div', 'aiph-sms');
-      if (!chat.length) box.appendChild(el('div', 'aiph-hint', '还没有短信。去聊天框和 ' + ai.name + ' 说句话，这里就能看到啦。'));
-      chat.slice(-8).forEach((m) => {
+    const app = aiPhone.app;
+    if (app === 'sms') {
+      frag.appendChild(aiPhoneHead('消息', ai.name));
+      const box = el('div', 'aiph-sms'); box.id = 'aiphSmsList';
+      if (!chat.length) box.appendChild(el('div', 'aiph-hint', '还没有消息。在下面发一句，ta 会用自己模型的口吻回你（记录和 AI 私聊同步）。'));
+      chat.slice(-30).forEach((m) => {
         const row = el('div', 'aiph-sms-row' + (m.role === 'user' ? ' is-me' : ''));
         row.appendChild(el('div', 'aiph-bub', m.text));
         row.appendChild(el('time', '', fmtTime(m.ts)));
         box.appendChild(row);
       });
+      if (aiPhone.sending) { const row = el('div', 'aiph-sms-row'); row.appendChild(el('div', 'aiph-bub aiph-typing', 'ta 正在输入…')); box.appendChild(row); }
       frag.appendChild(box);
-      const go = el('button', 'aiph-btn is-primary', '打开和 ' + ai.name + ' 的聊天'); go.type = 'button'; go.dataset.aiphAct = 'chat'; frag.appendChild(go);
-    } else if (aiPhone.app === 'tree') {
-      frag.appendChild(aiPhoneBackHead('树洞', '只有你和 ta'));
+      if (aiPhone.smsError) frag.appendChild(el('div', 'aiph-hint aiph-err', '没发出去：' + aiPhone.smsError));
+      const form = el('div', 'aiph-smsform');
+      const inp = el('input', 'aiph-input'); inp.id = 'aiphSmsInput'; inp.type = 'text'; inp.maxLength = 2000; inp.placeholder = '和 ' + ai.name + ' 说点什么…'; inp.autocomplete = 'off'; inp.disabled = aiPhone.sending; inp.value = '';
+      const send = el('button', 'aiph-mini-btn', aiPhone.sending ? '…' : '发送'); send.type = 'button'; send.dataset.aiphAct = 'sms-send'; if (aiPhone.sending) send.disabled = true;
+      form.appendChild(inp); form.appendChild(send); frag.appendChild(form);
+      frag.appendChild(el('div', 'aiph-hint', '小手机里的消息 = 和 ta 的 AI 私聊（存在本机、不上传昕屿服务器）'));
+    } else if (app === 'call') {
+      frag.appendChild(aiPhoneHead('通话', ai.name));
+      const c = aiPhone.call;
+      if (c && c.active) {
+        const box = el('div', 'aiph-callbox');
+        const av = el('div', 'aiph-call-av', ai.name.slice(0, 1)); box.appendChild(av);
+        box.appendChild(el('b', 'aiph-call-name', ai.name));
+        box.appendChild(el('div', 'aiph-call-stat', '通话中 · ' + aiPhoneCallDur(c)));
+        const lines = el('div', 'aiph-call-lines');
+        c.lines.slice(0, c.shown).forEach((ln, i) => { lines.appendChild(el('div', 'aiph-call-line' + (i === c.shown - 1 ? ' is-new' : ''), '“' + ln + '”')); });
+        const wait = el('div', 'aiph-hint', c.shown < c.lines.length ? 'ta 正在说…' : '说完了，点「挂断」结束通话');
+        box.appendChild(lines); box.appendChild(wait);
+        const hang = el('button', 'aiph-call-hang', '挂断'); hang.type = 'button'; hang.dataset.aiphAct = 'call-hangup';
+        frag.appendChild(box); frag.appendChild(hang);
+      } else if (aiPhone.busy === 'call') {
+        const box = el('div', 'aiph-callbox');
+        box.appendChild(el('div', 'aiph-call-av is-ringing', ai.name.slice(0, 1)));
+        box.appendChild(el('b', 'aiph-call-name', '正在接通 ' + ai.name + '…'));
+        box.appendChild(el('div', 'aiph-hint', 'ta 接起电话了，正按自己的口吻说话…'));
+        frag.appendChild(box);
+      } else {
+        const card = el('div', 'aiph-card');
+        card.appendChild(el('span', 'aiph-title', '打个电话'));
+        card.appendChild(el('p', 'aiph-tree-line', '接通后 ta 会用自己的口吻和你说话：先问候、说说此刻在干嘛、再关心你两句。通话内容由 ta 的模型生成，不经过昕屿服务器。'));
+        frag.appendChild(card);
+        const callBtn = el('button', 'aiph-btn is-primary', '📞 打给 ' + ai.name); callBtn.type = 'button'; callBtn.dataset.aiphAct = 'call-start'; frag.appendChild(callBtn);
+        const log = d.cache && d.cache.call;
+        if (log && log.lines && log.lines.length) {
+          const lc = el('div', 'aiph-card');
+          lc.appendChild(el('span', 'aiph-title', '最近一通 · ' + fmtTime(log.at) + ' · 通话 ' + log.dur + ' 秒 · ' + (AI_PHONE_SRC_LABEL[log.src] || '本机随记')));
+          lc.appendChild(el('p', 'aiph-tree-line', log.lines[0]));
+          frag.appendChild(lc);
+        }
+        frag.appendChild(el('div', 'aiph-hint', '通话为文字对白（本机 AI 生成），不会真的拨号，也不产生话费。'));
+      }
+    } else if (app === 'moments') {
+      frag.appendChild(aiPhoneHead('朋友圈', ai.name, { id: 'moments-refresh', label: '↻ 刷新' }));
+      const cm = d.cache.moments;
+      if (aiPhone.busy === 'moments' || !cm) {
+        frag.appendChild(aiPhoneBusyCard('ta 正在想今天发什么…'));
+        if (!cm && !aiPhone.busy) frag.appendChild(el('div', 'aiph-hint', '如果 ta 的模型这会儿连不上，会自动换成本机随记。'));
+      } else {
+        if (cm.src === 'local' && cm.err) frag.appendChild(el('div', 'aiph-hint aiph-err', 'ta 的模型这会儿没接上（' + cm.err + '），先用本机随记顶上'));
+        (cm.items || []).forEach((it, i) => {
+          const card = el('div', 'aiph-moment');
+          const head = el('div', 'aiph-mhead');
+          const av = el('span', 'aiph-mav', ai.name.slice(0, 1));
+          const who = el('div', 'aiph-mwho'); who.appendChild(el('b', '', ai.name)); who.appendChild(el('span', '', fmtTime(it.ts) + ' · ' + w.city));
+          head.appendChild(av); head.appendChild(who); head.appendChild(aiPhoneSrcTag(cm.src));
+          card.appendChild(head);
+          card.appendChild(el('p', 'aiph-mtext', it.t));
+          const ph = el('div', 'aiph-mphoto'); ph.style.background = 'linear-gradient(145deg,' + it.c1 + ',' + it.c2 + ')'; ph.appendChild(el('i', '', it.emoji)); card.appendChild(ph);
+          const foot = el('div', 'aiph-mfoot');
+          const like = el('button', 'aiph-mlike' + (it.liked ? ' is-on' : ''), (it.liked ? '♥' : '♡') + ' ' + ((it.likes || []).length + (it.liked ? 1 : 0)) + ' 人赞过' + ((it.likes || []).length ? ' · ' + it.likes.slice(0, 3).join('、') : ''));
+          like.type = 'button'; like.dataset.aiphAct = 'moments-like'; like.dataset.idx = String(i); foot.appendChild(like);
+          card.appendChild(foot);
+          (it.comments || []).forEach((c) => {
+            const row = el('div', 'aiph-mcomment' + (c.who === '我' ? ' is-me' : ''));
+            row.appendChild(el('b', '', c.who + '：')); row.appendChild(el('span', '', c.text));
+            if (c.ai !== undefined) row.appendChild(el('em', 'aiph-src' + (c.ai ? '' : ' is-local'), c.ai ? 'ta 亲笔' : '本机随记'));
+            card.appendChild(row);
+          });
+          if (aiPhone.busy === 'mc-' + i) card.appendChild(el('div', 'aiph-hint', 'ta 正在回复你的评论…'));
+          const form = el('div', 'aiph-mform');
+          const inp = el('input', 'aiph-input'); inp.id = 'aiphMcInput' + i; inp.type = 'text'; inp.maxLength = 120; inp.placeholder = '评论 ta 的朋友圈…'; inp.autocomplete = 'off'; inp.disabled = aiPhone.busy === 'mc-' + i;
+          const send = el('button', 'aiph-mini-btn', '发送'); send.type = 'button'; send.dataset.aiphAct = 'moments-comment'; send.dataset.idx = String(i);
+          form.appendChild(inp); form.appendChild(send); card.appendChild(form);
+          frag.appendChild(card);
+        });
+        frag.appendChild(el('div', 'aiph-hint', '朋友圈由 ta 自己的模型按人设、世界观和你们的记忆写，每天自动更新一次；评论 ta 会亲自回。'));
+      }
+    } else if (app === 'blog') {
+      frag.appendChild(aiPhoneHead('博客', ai.name, { id: 'blog-refresh', label: '↻ 重写' }));
+      const cb = d.cache.blog;
+      if (aiPhone.busy === 'blog' || !cb) {
+        frag.appendChild(aiPhoneBusyCard('ta 正在写今天的博客…'));
+      } else {
+        if (cb.src === 'local' && cb.err) frag.appendChild(el('div', 'aiph-hint aiph-err', 'ta 的模型这会儿没接上（' + cb.err + '），先用本机随记顶上'));
+        const card = el('div', 'aiph-card aiph-blog');
+        const ttl = el('div', 'aiph-bloghead'); ttl.appendChild(el('b', '', cb.title || (ai.name + ' 的日记'))); ttl.appendChild(aiPhoneSrcTag(cb.src)); card.appendChild(ttl);
+        card.appendChild(el('span', 'aiph-title', ai.name + ' · ' + fmtTime(cb.at) + ' · ' + w.city));
+        card.appendChild(el('p', 'aiph-blog-body', cb.body));
+        frag.appendChild(card);
+        (cb.comments || []).forEach((c) => {
+          const row = el('div', 'aiph-mcomment' + (c.who === '我' ? ' is-me' : ''));
+          row.appendChild(el('b', '', c.who + '：')); row.appendChild(el('span', '', c.text));
+          if (c.ai !== undefined) row.appendChild(el('em', 'aiph-src' + (c.ai ? '' : ' is-local'), c.ai ? 'ta 亲笔' : '本机随记'));
+          const wrap = el('div', 'aiph-card aiph-blogcm'); wrap.appendChild(row); frag.appendChild(wrap);
+        });
+        if (aiPhone.busy === 'bc') frag.appendChild(el('div', 'aiph-hint', 'ta 正在回复你的评论…'));
+        const form = el('div', 'aiph-mform aiph-blogform');
+        const inp = el('input', 'aiph-input'); inp.id = 'aiphBlogInput'; inp.type = 'text'; inp.maxLength = 120; inp.placeholder = '在 ta 的博客下留言…'; inp.autocomplete = 'off'; inp.disabled = aiPhone.busy === 'bc';
+        const send = el('button', 'aiph-mini-btn', '发送'); send.type = 'button'; send.dataset.aiphAct = 'blog-comment';
+        form.appendChild(inp); form.appendChild(send); frag.appendChild(form);
+        frag.appendChild(el('div', 'aiph-hint', '博客由 ta 自己的模型写；「重写」会让 ta 再写一篇（花一次模型调用）。'));
+      }
+    } else if (app === 'tree') {
+      frag.appendChild(aiPhoneHead('树洞', '只有你和 ta', { id: 'tree-refresh', label: '↻ 换一段' }));
+      const ct = d.cache.tree;
       const card = el('div', 'aiph-card');
-      card.appendChild(el('span', 'aiph-title', ai.name + ' 的今日树洞 · ' + fmtDay(Date.now())));
-      card.appendChild(el('p', 'aiph-tree-line', aiPhoneTreeLine(ai, w)));
+      const thead = el('div', 'aiph-bloghead'); thead.appendChild(el('span', 'aiph-title', ai.name + ' 的今日树洞 · ' + fmtDay(Date.now()))); if (ct) thead.appendChild(aiPhoneSrcTag(ct.src)); card.appendChild(thead);
+      if (aiPhone.busy === 'tree' || !ct) card.appendChild(el('span', 'aiph-tree-line', 'ta 正在写今天的树洞…'));
+      else {
+        if (ct.src === 'local' && ct.err) card.appendChild(el('div', 'aiph-hint aiph-err', 'ta 的模型这会儿没接上（' + ct.err + '），先用本机随记顶上'));
+        card.appendChild(el('p', 'aiph-tree-line', ct.text));
+      }
       frag.appendChild(card);
       const form = el('div', 'aiph-note-form');
       const ta = el('textarea'); ta.id = 'aiphNoteInput'; ta.maxLength = 200; ta.rows = 2; ta.placeholder = '写点什么塞进 ta 的树洞…（只存在这台手机）';
-      const send = el('button', 'aiph-mini-btn', '塞进去'); send.type = 'button'; send.dataset.aiphAct = 'note-send';
+      const send = el('button', 'aiph-mini-btn', aiPhone.busy === 'note' ? '…' : '塞进去'); send.type = 'button'; send.dataset.aiphAct = 'note-send'; if (aiPhone.busy === 'note') send.disabled = true;
       form.appendChild(ta); form.appendChild(send); frag.appendChild(form);
+      if (aiPhone.busy === 'note') frag.appendChild(el('div', 'aiph-hint', 'ta 正在读你的纸条…'));
       if (d.notes.length) {
         const list = el('div', 'aiph-notes');
         d.notes.slice().reverse().forEach((nt) => {
@@ -4671,14 +5058,27 @@
           it.appendChild(el('b', '', '我 · ' + fmtTime(nt.ts)));
           it.appendChild(el('p', '', nt.t));
           if (nt.r) it.appendChild(el('div', 'aiph-note-reply', nt.r));
+          else it.appendChild(el('div', 'aiph-note-reply', '（ta 还没回这张纸条）'));
           list.appendChild(it);
         });
         frag.appendChild(list);
       } else {
         frag.appendChild(el('div', 'aiph-hint', '树洞还空着，写第一张纸条吧。留言只保存在这台手机本地。'));
       }
-    } else if (aiPhone.app === 'gallery') {
-      frag.appendChild(aiPhoneBackHead('相册', ai.name + ' 拍的'));
+    } else if (app === 'memo') {
+      frag.appendChild(aiPhoneHead('备忘录', ai.name, { id: 'memo-refresh', label: '↻ 刷新' }));
+      const cm = d.cache.memo;
+      if (aiPhone.busy === 'memo' || !cm) frag.appendChild(aiPhoneBusyCard('ta 正在翻自己的备忘录…'));
+      else {
+        if (cm.src === 'local' && cm.err) frag.appendChild(el('div', 'aiph-hint aiph-err', 'ta 的模型这会儿没接上（' + cm.err + '），先用本机随记顶上'));
+        const card = el('div', 'aiph-card aiph-memo');
+        const mh = el('div', 'aiph-bloghead'); mh.appendChild(el('span', 'aiph-title', 'ta 记下的 ' + (cm.items || []).length + ' 件小事')); mh.appendChild(aiPhoneSrcTag(cm.src)); card.appendChild(mh);
+        (cm.items || []).forEach((x) => { const row = el('div', 'aiph-memo-item'); row.appendChild(el('i', '', '•')); row.appendChild(el('span', '', x)); card.appendChild(row); });
+        frag.appendChild(card);
+        frag.appendChild(el('div', 'aiph-hint', '备忘录由 ta 自己的模型写：ta 记得的约定、日常、关于你的话。'));
+      }
+    } else if (app === 'gallery') {
+      frag.appendChild(aiPhoneHead('相册', ai.name + ' 拍的'));
       const grid = el('div', 'aiph-gallery');
       aiPhonePhotos(ai, d.seed).forEach((p) => {
         const ph = el('div', 'aiph-photo'); ph.style.background = 'linear-gradient(145deg,' + p.c1 + ',' + p.c2 + ')';
@@ -4687,9 +5087,9 @@
       frag.appendChild(grid);
       const next = el('button', 'aiph-btn', '🔄 换一组照片'); next.type = 'button'; next.dataset.aiphAct = 'shuffle'; frag.appendChild(next);
       frag.appendChild(el('div', 'aiph-hint', '相册按 ' + ai.name + ' 的人设本机生成，不占服务器空间。'));
-    } else if (aiPhone.app === 'weather') {
+    } else if (app === 'weather') {
       const ww = aiPhoneWeather(ai);
-      frag.appendChild(aiPhoneBackHead('天气', w.city));
+      frag.appendChild(aiPhoneHead('天气', w.city));
       frag.appendChild(el('div', 'aiph-weather-ic', ww.wt.e));
       frag.appendChild(el('div', 'aiph-weather-temp', ww.temp + '°'));
       frag.appendChild(el('div', 'aiph-weather-sub', ww.wt.n + ' · ' + w.city + ' · ' + w.spot));
@@ -4702,8 +5102,8 @@
       card.appendChild(el('span', 'aiph-title', ai.name + ' 说'));
       card.appendChild(el('p', 'aiph-tree-line', ww.wt.tip));
       frag.appendChild(card);
-    } else if (aiPhone.app === 'settings') {
-      frag.appendChild(aiPhoneBackHead('设置', '小手机'));
+    } else if (app === 'settings') {
+      frag.appendChild(aiPhoneHead('设置', '小手机'));
       const card = el('div', 'aiph-card');
       card.appendChild(el('span', 'aiph-title', '小手机壁纸'));
       const chips = el('div', 'aiph-chips');
@@ -4713,91 +5113,177 @@
         chips.appendChild(b);
       });
       card.appendChild(chips); frag.appendChild(card);
+      const vc = el('div', 'aiph-card');
+      vc.appendChild(el('span', 'aiph-title', 'ta 怎么说话'));
+      vc.appendChild(el('p', 'aiph-tree-line', aiPhoneVoiceLine(ai)));
+      vc.appendChild(el('span', 'aiph-hint', '朋友圈 / 博客 / 树洞 / 通话 / 评论回复，优先让 ta 自己的模型用 ta 的口吻写；连不上自动换成本机随记。'));
+      frag.appendChild(vc);
       const btns = el('div', 'aiph-btns');
       const pb = el('button', 'aiph-btn is-primary', '⚙ 打开 ' + ai.name + ' 的 AI 面板'); pb.type = 'button'; pb.dataset.aiphAct = 'panel'; btns.appendChild(pb);
       const sb = el('button', 'aiph-btn', '🔄 换一组相册照片'); sb.type = 'button'; sb.dataset.aiphAct = 'shuffle'; btns.appendChild(sb);
-      if (d.notes.length) { const cb = el('button', 'aiph-btn', '🧹 清空树洞留言（' + d.notes.length + ' 条）'); cb.type = 'button'; cb.dataset.aiphAct = 'notes-clear'; btns.appendChild(cb); }
+      const cb = el('button', 'aiph-btn', '🧹 清空今日小手机缓存（明天重新写）'); cb.type = 'button'; cb.dataset.aiphAct = 'cache-clear'; btns.appendChild(cb);
+      if (d.notes.length) { const nb = el('button', 'aiph-btn', '🗑 清空树洞留言（' + d.notes.length + ' 条）'); nb.type = 'button'; nb.dataset.aiphAct = 'notes-clear'; btns.appendChild(nb); }
       frag.appendChild(btns);
-      frag.appendChild(el('div', 'aiph-hint', '小手机所有内容只保存在本机，不会上传服务器，也不消耗 AI 额度。'));
+      frag.appendChild(el('div', 'aiph-hint', '小手机所有内容只保存在本机，不会上传昕屿服务器；只有你主动刷新 / 评论 / 拨打电话时才调用一次你自己配置的模型。'));
     } else {
       const n = new Date();
       const wd = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][n.getDay()];
+      const ww = aiPhoneWeather(ai);
       frag.appendChild(el('div', 'aiph-clock', String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0')));
       frag.appendChild(el('div', 'aiph-date', (n.getMonth() + 1) + '月' + n.getDate() + '日 ' + wd + ' · ' + w.city));
-      const wg = el('button', 'aiph-widget'); wg.type = 'button'; wg.dataset.aiphApp = 'tree';
-      wg.appendChild(el('small', '', ai.name + ' 的小手机 · 此刻'));
-      wg.appendChild(el('b', '', w.spot + ' · ' + w.vibe));
-      wg.appendChild(el('span', '', aiPhoneTreeLine(ai, w).slice(0, 44) + '…'));
-      frag.appendChild(wg);
+      const ws = el('button', 'aiph-wstrip'); ws.type = 'button'; ws.dataset.aiphApp = 'weather';
+      ws.appendChild(el('span', '', ww.wt.e + ' ' + ww.wt.n + ' ' + ww.temp + '°'));
+      ws.appendChild(el('span', '', w.spot + ' · ' + ai.name + ' 在' + w.spot));
+      frag.appendChild(ws);
+      const cm = d.cache.moments;
+      const mg = el('button', 'aiph-widget'); mg.type = 'button'; mg.dataset.aiphApp = 'moments';
+      if (cm && cm.items && cm.items.length) {
+        mg.appendChild(el('small', '', ai.name + ' 的朋友圈 · ' + fmtTime(cm.at) + (cm.src === 'ai' ? ' · ta 亲笔' : ' · 本机随记')));
+        mg.appendChild(el('b', '', (cm.items[0].emoji || '✨') + ' ' + cm.items[0].t.slice(0, 34) + (cm.items[0].t.length > 34 ? '…' : '')));
+        mg.appendChild(el('span', '', (cm.items[1] ? cm.items[1].t.slice(0, 44) + '…' : AI_PHONE_NOTI[aiPhoneHash(dk + '@' + ai.id) % AI_PHONE_NOTI.length])));
+      } else {
+        mg.appendChild(el('small', '', ai.name + ' 的朋友圈'));
+        mg.appendChild(el('b', '', '点开看看 ta 今天发了什么'));
+        mg.appendChild(el('span', '', w.spot + ' · ' + w.vibe + ' · 有心情、有朋友评论'));
+      }
+      frag.appendChild(mg);
+      frag.appendChild(el('div', 'aiph-homehint', ''));
       const apps = el('div', 'aiph-apps');
       AI_PHONE_APPS.forEach((a) => {
         const b = el('button', 'aiph-app-btn'); b.type = 'button'; b.dataset.aiphApp = a.id; b.setAttribute('aria-label', a.name + '（' + ai.name + '）');
         const ic = el('span', 'aiph-app-ic', a.icon);
         if (a.id === 'sms' && chat.length) ic.appendChild(el('span', 'aiph-badge', chat.length > 99 ? '99+' : String(chat.length)));
-        if (a.id === 'tree' && d.seenDay !== dk) ic.appendChild(el('span', 'aiph-badge is-dot'));
+        if (a.id === 'tree' && d.seen.tree !== dk) ic.appendChild(el('span', 'aiph-badge is-dot'));
+        if (a.id === 'moments' && d.seen.moments !== dk) ic.appendChild(el('span', 'aiph-badge is-dot'));
         b.appendChild(ic); b.appendChild(el('span', '', a.name)); apps.appendChild(b);
       });
       frag.appendChild(apps);
-      const nh = aiPhoneHash(dk + '@' + ai.id);
-      const nc = el('div', 'aiph-card aiph-noti');
-      nc.appendChild(el('span', 'aiph-title', '通知 · ' + ai.name + ' · 刚刚'));
-      nc.appendChild(el('p', 'aiph-tree-line', AI_PHONE_NOTI[nh % AI_PHONE_NOTI.length]));
-      frag.appendChild(nc);
       const go = el('button', 'aiph-btn is-primary', '💬 去和 ' + ai.name + ' 聊天'); go.type = 'button'; go.dataset.aiphAct = 'chat'; frag.appendChild(go);
-      frag.appendChild(el('div', 'aiph-hint', 'ta 的小手机 · 全部在本机生成，不联网'));
+      frag.appendChild(el('div', 'aiph-hint', 'ta 的小手机 · 内容由 ta 自己的模型写 · 数据只在本机'));
     }
     scr.replaceChildren(frag);
-    scr.scrollTop = 0;
+    const smsBox = $('#aiphSmsList'); if (smsBox) smsBox.scrollTop = smsBox.scrollHeight;
+    if (app === 'sms') scr.scrollTop = scr.scrollHeight;
+    else scr.scrollTop = 0;
   }
+  /* ---------- 进入应用 / 自动生成 ---------- */
+  function aiPhoneEnter(app) {
+    const d = aiPhone.data; if (!d) return;
+    const dk = dayKey(Date.now());
+    aiPhone.app = app;
+    d.seen = d.seen || {};
+    if (app === 'moments' && d.seen.moments !== dk) { d.seen.moments = dk; aiPhoneSave(); }
+    if (app === 'tree' && d.seen.tree !== dk) { d.seen.tree = dk; aiPhoneSave(); }
+    if (app === 'moments' || app === 'blog' || app === 'memo' || app === 'tree') aiPhoneEnsure(app, false);
+    aiPhoneRender();
+  }
+  /* ---------- 交互 ---------- */
   function aiPhoneAct(act, node) {
     const d = aiPhone.data, ai = aiPhone.ai; if (!d || !ai) return;
+    if ((act === 'home' || act === 'app') && aiPhone.call && aiPhone.call.active) aiPhoneEndCall(false);
     if (act === 'home') { aiPhone.app = 'home'; aiPhoneRender(); return; }
-    if (act === 'app') {
-      aiPhone.app = node.dataset.aiphApp || 'home';
-      if (aiPhone.app === 'tree' && d.seenDay !== dayKey(Date.now())) { d.seenDay = dayKey(Date.now()); aiPhoneSave(); }
-      aiPhoneRender(); return;
-    }
+    if (act === 'app') { aiPhoneEnter(node.dataset.aiphApp || 'home'); return; }
     if (act === 'chat') { closeAiPhone(); const inp = $('#aiInput'); if (inp) { try { inp.focus(); } catch (e) {} } return; }
     if (act === 'theme') { d.theme = (node.dataset.aiphTheme || 'sea'); if (!AI_PHONE_THEMES.some((t) => t.id === d.theme)) d.theme = 'sea'; aiPhoneSave(); aiPhoneRender(); toast('小手机换上了「' + aiPhoneTheme().name + '」'); return; }
     if (act === 'shuffle') { d.seed = (Number(d.seed) || 1) + 1; aiPhoneSave(); aiPhone.app = 'gallery'; aiPhoneRender(); toast('相册换了一组新照片'); return; }
     if (act === 'panel') { closeAiPhone(); openAiPanel(ai); return; }
     if (act === 'notes-clear') { d.notes = []; aiPhoneSave(); aiPhoneRender(); toast('树洞留言已清空'); return; }
+    if (act === 'cache-clear') { d.cache = {}; aiPhoneSave(); aiPhone.app = 'home'; aiPhoneRender(); toast('今日缓存清空了，再点开 app 会重新让 ta 写'); return; }
+    if (act === 'moments-refresh') { if (aiPhone.busy) return; aiPhoneEnsure('moments', true); return; }
+    if (act === 'blog-refresh') { if (aiPhone.busy) return; aiPhoneEnsure('blog', true); return; }
+    if (act === 'memo-refresh') { if (aiPhone.busy) return; aiPhoneEnsure('memo', true); return; }
+    if (act === 'tree-refresh') { if (aiPhone.busy) return; aiPhoneEnsure('tree', true); return; }
+    if (act === 'moments-like') {
+      const idx = Number(node.dataset.idx), it = d.cache.moments && d.cache.moments.items && d.cache.moments.items[idx]; if (!it) return;
+      it.liked = !it.liked; aiPhoneSave(); aiPhoneRender(); return;
+    }
+    if (act === 'moments-comment') {
+      const idx = Number(node.dataset.idx); const inp = $('#aiphMcInput' + idx); const text = inp ? String(inp.value || '').trim().slice(0, 120) : '';
+      if (!text) { toast('先写评论再发'); return; }
+      const it = d.cache.moments && d.cache.moments.items && d.cache.moments.items[idx]; if (!it || aiPhone.busy) return;
+      it.comments = it.comments || []; it.comments.push({ who: '我', text });
+      aiPhone.busy = 'mc-' + idx; aiPhoneSave(); aiPhoneRender();
+      const aiId = ai.id, dref = d;
+      aiPhoneReplyText(ai, dref, '朋友圈动态', it.t, text).then((r) => {
+        if (!aiPhone.ai || aiPhone.ai.id !== aiId) return;
+        const it2 = dref.cache.moments && dref.cache.moments.items && dref.cache.moments.items[idx];
+        if (it2) { it2.comments = it2.comments || []; it2.comments.push({ who: ai.name, text: r.text, ai: r.src === 'ai' }); }
+        aiPhoneRemember(dref, '我在 ta 的朋友圈下评论：' + text.slice(0, 30) + '；ta 回：' + r.text.slice(0, 40));
+        aiPhone.busy = ''; aiPhoneSave(); if (aiPhone.ai && aiPhone.ai.id === aiId) aiPhoneRender();
+      });
+      return;
+    }
+    if (act === 'blog-comment') {
+      const inp = $('#aiphBlogInput'); const text = inp ? String(inp.value || '').trim().slice(0, 120) : '';
+      const cb = d.cache.blog; if (!cb) return;
+      if (!text) { toast('先写留言再发'); return; }
+      if (aiPhone.busy) return;
+      cb.comments = Array.isArray(cb.comments) ? cb.comments : []; cb.comments.push({ who: '我', text });
+      aiPhone.busy = 'bc'; aiPhoneSave(); aiPhoneRender();
+      const aiId = ai.id, dref = d;
+      aiPhoneReplyText(ai, dref, '博客', cb.title || cb.body, text).then((r) => {
+        if (!aiPhone.ai || aiPhone.ai.id !== aiId) return;
+        const cb2 = dref.cache.blog; if (cb2) { cb2.comments = Array.isArray(cb2.comments) ? cb2.comments : []; cb2.comments.push({ who: ai.name, text: r.text, ai: r.src === 'ai' }); }
+        aiPhoneRemember(dref, '我在 ta 的博客下留言：' + text.slice(0, 30) + '；ta 回：' + r.text.slice(0, 40));
+        aiPhone.busy = ''; aiPhoneSave(); if (aiPhone.ai && aiPhone.ai.id === aiId) aiPhoneRender();
+      });
+      return;
+    }
+    if (act === 'sms-send') { aiPhoneSendSms(); return; }
+    if (act === 'call-start') { aiPhoneStartCall(); return; }
+    if (act === 'call-hangup') { aiPhoneEndCall(true); return; }
     if (act === 'note-send') {
       const inp = $('#aiphNoteInput'); const text = inp ? String(inp.value || '').trim().slice(0, 200) : '';
       if (!text) { toast('先写点什么再塞进树洞'); return; }
-      const h = aiPhoneHash(text + '|' + ai.id + '|' + d.notes.length);
-      const reply = AI_PHONE_REPLIES[h % AI_PHONE_REPLIES.length].replace(/\{name\}/g, ai.name);
-      d.notes.push({ t: text, ts: Date.now(), r: reply });
+      if (aiPhone.busy) return;
+      d.notes.push({ t: text, ts: Date.now(), r: '' });
       if (d.notes.length > 30) d.notes = d.notes.slice(-30);
-      aiPhoneSave(); aiPhoneRender(); toast('已经塞进 ' + ai.name + ' 的树洞');
-      const sr = $('#aiphScreen'); if (sr) sr.scrollTop = sr.scrollHeight;
+      aiPhone.busy = 'note'; aiPhoneSave(); aiPhoneRender();
+      const aiId = ai.id, dref = d, note = d.notes[d.notes.length - 1];
+      aiPhoneReplyText(ai, dref, '树洞', (dref.cache.tree && dref.cache.tree.text) || '', text).then((r) => {
+        if (!aiPhone.ai || aiPhone.ai.id !== aiId) return;
+        note.r = r.text; note.ai = r.src === 'ai';
+        aiPhoneRemember(dref, '我塞给树洞：' + text.slice(0, 30) + '；ta 回：' + r.text.slice(0, 40));
+        aiPhone.busy = ''; aiPhoneSave(); if (aiPhone.ai && aiPhone.ai.id === aiId) aiPhoneRender();
+        const sr = $('#aiphScreen'); if (sr) sr.scrollTop = sr.scrollHeight;
+      });
       return;
     }
   }
   function openAiPhone(ai) {
     ai = ai || state.aiCurrent; if (!ai) return;
     const m = $('#aiPhoneModal'); if (!m) return;
-    aiPhone = { ai, data: aiPhoneLoad(ai.id), app: 'home' };
+    aiPhoneStopCallTimer();
+    aiPhone = { ai, data: aiPhoneLoad(ai.id), app: 'home', busy: '', sending: false, smsError: '', call: null, callTimer: 0 };
     m.hidden = false;
     const cl = $('#aiPanelModal'); if (cl) cl.hidden = true;
     aiPhoneRender();
   }
-  function closeAiPhone() { const m = $('#aiPhoneModal'); if (m) m.hidden = true; aiPhone = { ai: null, data: null, app: 'home' }; }
+  function closeAiPhone() { aiPhoneStopCallTimer(); const m = $('#aiPhoneModal'); if (m) m.hidden = true; aiPhone = { ai: null, data: null, app: 'home', busy: '', sending: false, smsError: '', call: null, callTimer: 0 }; }
   function aiPhoneInfo() {
     const m = $('#aiPhoneModal'); if (!m || m.hidden || !aiPhone.ai || !aiPhone.data) return null;
     const ai = aiPhone.ai, d = aiPhone.data, w = aiPhoneWorld(ai);
     const scr = $('#aiphScreen');
+    const c = d.cache || {};
     return {
       aiId: ai.id, name: ai.name, app: aiPhone.app, theme: d.theme, city: w.city, spot: w.spot,
-      notes: d.notes.length, seed: d.seed, seenDay: d.seenDay,
+      notes: d.notes.length, seed: d.seed, seen: d.seen, memory: (d.memory || []).length,
+      busy: aiPhone.busy, sending: !!aiPhone.sending, smsError: aiPhone.smsError || '',
+      call: aiPhone.call ? { active: !!aiPhone.call.active, shown: aiPhone.call.shown, total: aiPhone.call.lines.length, lines: aiPhone.call.lines.slice(0, aiPhone.call.shown), src: aiPhone.call.src } : null,
       apps: scr ? scr.querySelectorAll('.aiph-app-btn').length : 0,
       photos: scr ? scr.querySelectorAll('.aiph-photo').length : 0,
       sms: scr ? scr.querySelectorAll('.aiph-sms-row').length : 0,
+      moments: c.moments ? { day: c.moments.day, src: c.moments.src, n: (c.moments.items || []).length, items: (c.moments.items || []).map((x) => ({ t: x.t, liked: !!x.liked, comments: (x.comments || []).length })) } : null,
+      blog: c.blog ? { day: c.blog.day, src: c.blog.src, title: c.blog.title, body: String(c.blog.body || '').slice(0, 80), comments: (c.blog.comments || []).length } : null,
+      memo: c.memo ? { day: c.memo.day, src: c.memo.src, items: c.memo.items || [] } : null,
+      tree: c.tree ? { day: c.tree.day, src: c.tree.src, text: c.tree.text } : null,
+      callLog: c.call ? { dur: c.call.dur, lines: c.call.lines || [] } : null,
       badges: scr ? scr.querySelectorAll('.aiph-badge').length : 0,
       text: scr ? (scr.textContent || '') : '',
       bg: ($('#aiphBody') && $('#aiphBody').style.background) || ''
     };
   }
+
   async function openAiChat(aiOrId) {
     const ai = typeof aiOrId === 'string' ? (state.ais || []).find((x) => x.id === aiOrId) : aiOrId;
     if (!ai) return;
@@ -5454,6 +5940,14 @@
     if (app) { aiPhoneAct('app', app); return; }
     const act = e.target.closest('[data-aiph-act]');
     if (act) aiPhoneAct(act.dataset.aiphAct, act);
+  });
+  $('#aiphScreen') && $('#aiphScreen').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    const t = e.target;
+    if (!t || t.tagName !== 'INPUT') return;
+    if (t.id === 'aiphSmsInput') { e.preventDefault(); aiPhoneSendSms(); }
+    else if (t.id === 'aiphBlogInput') { e.preventDefault(); const b = document.querySelector('#aiphScreen [data-aiph-act="blog-comment"]'); if (b) b.click(); }
+    else if (/^aiphMcInput\d+$/.test(t.id)) { e.preventDefault(); const idx = t.id.replace('aiphMcInput', ''); const b = document.querySelector('#aiphScreen [data-aiph-act="moments-comment"][data-idx="' + idx + '"]'); if (b) b.click(); }
   });
   $('#btnAiPanelClose') && $('#btnAiPanelClose').addEventListener('click', closeAiModals);
   $('#aiPanelScrim') && $('#aiPanelScrim').addEventListener('click', closeAiModals);
