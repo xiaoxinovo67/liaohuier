@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.8.8 · 正式版 1.0 · 双版本包 + 跨年「掌心烟花」+ AI 好友「小手机」v2）
+# 昕屿 XIN ISLE · 聊天室（v3.8.9 · 正式版 1.0 · 双版本包 + 跨年「掌心烟花」+ AI 好友「小手机」v2）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,16 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.8.9（OpenCode 地区限制自动兜底 + 测试连接真回话）
+
+- **问题**：部分 OpenCode 免费模型（Muse/Spark、Beam、contributor 系列等）按 IP 地区限制，不对中国大陆开放；获取模型能看到、测试连接也通，但一发消息网关就返回 `This model is not available in your country`。
+- **修复（不绕过限制，直接改用能用的模型）**：`public/app.js` 识别地区错误（`ocIsRegionErr`：`not available in your country/region`、`RegionError` 等，兼容 403 平铺与 500 嵌套）→ 记入本机黑名单 `xy_oc_region_blocked_v1` → 自动在候选池（默认 Big Pickle + 已缓存模型）里挑一个能用的重试（优先安全模型，最多 6 个），成功后正常回复并 toast 一句「x 在你所在的地区用不了，已自动换用 y 回复」；下次直接跳过它。
+- **全部失败时给中文说明**：告诉用户换模型（推荐 Big Pickle / DeepSeek / GLM / MiMo）或改用自己的 API，不再甩英文报错。
+- **模型下拉与状态行**：受限模型灰色划线 + 后缀「· 本地区不可用」，副标题提示「发消息会自动换用别的模型」；重新点选它会给一次机会；AI 私聊头部状态行同步标「（本地区用不了，会自动换）」。
+- **「测试连接」现在真的让模型回一句**：OpenCode 分支先查 `/api/info`，再真调一次 `ocGenerateWith` 发「你好，请只回复两个字：可用」；成功显示回话内容，地区受限当场识别并提示换模型，其它错误显示原因。
+- **测试**：新增 `.testdata/probe-v389-region.cjs` 12/12（mock opencode 4097：403 平铺 / 500 嵌套 RegionError、测试连接识别、黑名单、下拉标注、状态行、自动换模型+toast、全失败中文说明、0 报错）；`scripts/audit-v36.cjs` 94→95 条；回归 probe-v372-ai 54/54、probe-v381-oc 26/26（单独跑）、e2e-local-archive 19/19；`--release` 100/100。
+- **版本**：versionCode 51 / versionName 3.8.9，UA `XinyuApp/3.8.9`；双包 full `https://aka.doubaocdn.com/s/HWdbZQvTHO`（sha256 `72d64fdc80864fb9fff88b13c5d9eef2c5fbf4ab1f2741f637f17d3f32462ae5`）、lite `https://aka.doubaocdn.com/s/FvH0rC4kUF`（sha256 `1837266466b0d63cefab1ae4d24f1b5a50bb5aa772db5f5d9de0fc804f2c55e5`）。
 
 ## v3.8.8（AI 好友「小手机」v2：真·角色小手机）
 

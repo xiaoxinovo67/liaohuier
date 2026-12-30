@@ -1052,6 +1052,9 @@ html.xy-dark .grp-msg-name{color:rgba(210,228,245,.68)}
 .ai-model-item + .ai-model-item { margin-top: 2px; }
 .ai-model-item:active { background: rgba(37, 99, 235, .10); }
 .ai-model-item.is-sel { background: rgba(37, 99, 235, .13); }
+.ai-model-item.is-region-no { opacity: .66; }
+.ai-model-item.is-region-no .ai-model-name { text-decoration: line-through; text-decoration-color: rgba(220, 70, 90, .55); }
+.ai-model-item.is-region-no .ai-model-sub { color: #b4485a; opacity: .9; }
 .ai-model-name { font-weight: 700; font-size: 13px; }
 .ai-model-sub { font-size: 11px; opacity: .62; font-weight: 500; }
 .ai-model-empty { padding: 9px 10px; font-size: 12px; opacity: .65; }

@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.8.8';
+  const APP_VERSION = '3.8.9';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.8.8';
+      l.href = 'liquid-dock.css?v=3.8.9';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.8.8';
+    s.src = 'liquid-dock.js?v=3.8.9';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -4499,8 +4499,9 @@
     if (ai.banned) return '已被管理员封禁';
     if (ai.disabled) return '已停用（点「面板」可重新启用）';
     const cfg = aiLoadCfg(ai.id);
-    const model = aiEffModel(ai, cfg);
-    return (ai.kind === 'opencode' ? 'OpenCode 本地免费' : '自定义 API') + (model ? ' · ' + model : '');
+    const model = aiEffModel(ai, cfg) || (ai.kind === 'opencode' ? AI_OC_DEFAULT_MODEL : '');
+    const blk = ai.kind === 'opencode' && ocRegionBlockedList().indexOf(model) >= 0;
+    return (ai.kind === 'opencode' ? 'OpenCode 本地免费' : '自定义 API') + (model ? ' · ' + model : '') + (blk ? '（本地区用不了，会自动换）' : '');
   }
   function renderAiList() {
     const box = $('#msgAis'); if (!box) return;
@@ -5439,9 +5440,23 @@
     p += '【现在请你以「' + ((ai && ai.name) || 'AI') + '」的身份，直接回复用户最新这句话（不要带“用户：”或名字前缀，不要复述对话记录）】\n用户：' + String(last.content || '');
     return p;
   }
-  async function ocGenerate(ai, messages) {
-    const cfg = aiLoadCfg(ai.id);
-    const model = aiEffModel(ai, cfg);
+  /* v3.8.9 地区限制兜底：OpenCode 个别免费模型（Beam / Muse 等）不对部分国家/地区开放，
+     发送时会回 "This model is not available in your country"。把这类模型记进本机黑名单，
+     自动改试模型列表里其他可用模型并提示，之后直接跳过它；全部不可用就给出换模型的说明。 */
+  const OC_REGION_BLOCKED_KEY = 'xy_oc_region_blocked_v1';
+  let ocFallbackToastAt = 0;
+  function ocRegionBlockedList() { try { const a = JSON.parse(localStorage.getItem(OC_REGION_BLOCKED_KEY) || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []; } catch { return []; } }
+  function ocRegionBlockedAdd(id) { if (!id) return; const a = ocRegionBlockedList(); if (a.indexOf(id) >= 0) return; a.push(id); try { localStorage.setItem(OC_REGION_BLOCKED_KEY, JSON.stringify(a.slice(-30))); } catch {} }
+  function ocRegionBlockedDel(id) { if (!id) return; const a = ocRegionBlockedList().filter((x) => x !== id); try { localStorage.setItem(OC_REGION_BLOCKED_KEY, JSON.stringify(a)); } catch {} }
+  function ocIsRegionErr(e) {
+    if (!e) return false;
+    let s = String(e.message || '');
+    try { s += ' ' + JSON.stringify(e.data || {}); } catch {}
+    return /not available in your (country|region)|region[_\s-]?blocked|regionerror|not available in (your )?country/i.test(s);
+  }
+  function ocModelShort(id) { const s = String(id || ''); const ix = s.indexOf('/'); return ix >= 0 ? s.slice(ix + 1) : s; }
+  function ocRegionRisky(id) { return /(^|\/)(muse-|beam|iceman|.*contributor|subq-savant)/i.test(String(id || '')); }
+  function ocBuildBody(ai, messages, model) {
     const body = { prompt: ocPromptFromMessages(ai, messages) };
     if (model && model !== AI_OC_DEFAULT_MODEL) {
       const ix = model.indexOf('/');
@@ -5449,18 +5464,59 @@
       const id = ix > 0 ? model.slice(ix + 1) : model;
       if (providerID && id) body.model = { providerID, id };
     }
-    let d;
-    try { d = await ocApiFetch('/api/experimental/generate/text', { method: 'POST', body, timeoutMs: 90000 }); }
+    return body;
+  }
+  async function ocGenerateWith(model, ai, messages) {
+    try { return await ocApiFetch('/api/experimental/generate/text', { method: 'POST', body: ocBuildBody(ai, messages, model), timeoutMs: 90000 }); }
     catch (e) {
+      if (ocIsRegionErr(e)) { const er = new Error('REGION_BLOCKED'); er.regionBlocked = true; er.model = model; throw er; }
       const j = e && e.data;
       if (j && j.reason === 'rate_limit') throw new Error('免费模型这会儿用量到上限了，歇一会儿再聊（OpenCode 官方免费模型有限额）');
       if (j && j._tag === 'ModelNotFoundError') throw new Error('本机引擎里没有模型「' + model + '」，去面板点「获取模型」重新选一个');
       if (e && e.status === 401) throw new Error('本机引擎口令对不上（App 内引擎版本不一致？重装 App 试试）');
       throw e;
     }
-    const text = d && d.data && d.data.text;
-    if (typeof text !== 'string' || !text.trim()) throw new Error('本机 OpenCode 返回了空内容');
-    return text.trim();
+  }
+  async function ocGenerate(ai, messages) {
+    const cfg = aiLoadCfg(ai.id);
+    const want = aiEffModel(ai, cfg) || AI_OC_DEFAULT_MODEL;
+    const okText = (d) => !!(d && d.data && typeof d.data.text === 'string' && d.data.text.trim());
+    let d = null, usedModel = want;
+    if (ocRegionBlockedList().indexOf(want) < 0) {
+      try { d = await ocGenerateWith(want, ai, messages); }
+      catch (e) { if (e && e.regionBlocked) ocRegionBlockedAdd(want); else throw e; }
+    }
+    if (!d) {
+      let cached = ocLoadModelCache().map((o) => o && o.id).filter(Boolean);
+      if (!cached.length) { try { const list = await ocFetchModels({ force: true, timeoutMs: 5000 }); cached = list.map((o) => o.id).filter(Boolean); } catch (e0) {} }
+      const blocked = new Set(ocRegionBlockedList());
+      const pool = [AI_OC_DEFAULT_MODEL].concat(cached).filter((id, i, arr) => id && id !== want && arr.indexOf(id) === i && !blocked.has(id));
+      const safe = pool.filter((id) => !ocRegionRisky(id));
+      const risky = pool.filter((id) => ocRegionRisky(id));
+      const cands = safe.concat(risky).slice(0, 6);
+      for (const m of cands) {
+        try {
+          const dd = await ocGenerateWith(m, ai, messages);
+          if (okText(dd)) { d = dd; usedModel = m; break; }
+        } catch (e2) {
+          if (e2 && e2.regionBlocked) { ocRegionBlockedAdd(m); continue; }
+          const j2 = e2 && e2.data;
+          if (j2 && (j2.reason === 'rate_limit' || j2._tag === 'ModelNotFoundError')) continue;   /* 这个模型限额/下线了，换下一个试试 */
+          break;   /* 网络断了 / 引擎口令不对，换模型也没用 */
+        }
+      }
+    }
+    if (!d) throw new Error('「' + want + '」这个模型在你所在的地区用不了（OpenCode 免费模型的地区限制，比如 Beam / Muse 系列不对中国大陆开放）。点右上角「面板 → 获取模型」换一个别的模型（推荐 Big Pickle / DeepSeek / GLM / MiMo 这些），或者改用自己的 API 就行。');
+    const text = d.data.text;
+    if (!text || !String(text).trim()) throw new Error('本机 OpenCode 返回了空内容');
+    if (usedModel !== want) {
+      try { const st = $('#aiPeerState'); if (st && state.aiCurrent && state.aiCurrent.id === ai.id) st.textContent = aiStateLine(ai); } catch {}
+      if (Date.now() - ocFallbackToastAt > 60000) {
+        ocFallbackToastAt = Date.now();
+        toast('「' + ocModelShort(want) + '」在你所在的地区用不了，已自动换用「' + ocModelShort(usedModel) + '」回复（可在面板里改选它）', 'warn');
+      }
+    }
+    return String(text).trim();
   }
   async function aiChatCompletion(ai, messages) {
     const cfg = aiLoadCfg(ai.id);
@@ -5610,6 +5666,7 @@
     if (o.name) bits.push(o.name);
     if (o.ctx) bits.push('上下文约 ' + aiFmtCtx(o.ctx));
     bits.push(o.id);
+    if (ocRegionBlockedList().indexOf(o.id) >= 0) bits.push('⚠ 你的地区用不了，发消息会自动换别的模型');
     h.hidden = false; h.textContent = bits.join(' · ');
   }
   function aiHideModelMenu() { const box = $('#aiModelMenu'); if (box) box.hidden = true; }
@@ -5624,9 +5681,10 @@
     if (!show.length) { frag.appendChild(el('div', 'ai-model-empty', '没有匹配的模型，可以直接手动填模型名')); }
     else show.forEach((o) => {
       const isSel = o.id === curVal;
-      const b = el('button', 'ai-model-item' + (isSel ? ' is-sel' : '')); b.type = 'button'; b.dataset.modelId = o.id; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', isSel ? 'true' : 'false');
-      b.appendChild(el('span', 'ai-model-name', (o.name || o.id) + (isSel ? ' ✓' : '')));
-      if (o.name || o.ctx) b.appendChild(el('span', 'ai-model-sub', o.id + (o.ctx ? ' · 上下文 ' + aiFmtCtx(o.ctx) : '') + ' · 点一下就选它'));
+      const isBlk = ocRegionBlockedList().indexOf(o.id) >= 0;
+      const b = el('button', 'ai-model-item' + (isSel ? ' is-sel' : '') + (isBlk ? ' is-region-no' : '')); b.type = 'button'; b.dataset.modelId = o.id; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', isSel ? 'true' : 'false');
+      b.appendChild(el('span', 'ai-model-name', (o.name || o.id) + (isBlk ? ' · 本地区不可用' : '') + (isSel ? ' ✓' : '')));
+      if (o.name || o.ctx) b.appendChild(el('span', 'ai-model-sub', o.id + (o.ctx ? ' · 上下文 ' + aiFmtCtx(o.ctx) : '') + (isBlk ? ' · 发消息会自动换用别的模型' : ' · 点一下就选它')));
       frag.appendChild(b);
     });
     box.replaceChildren(frag);
@@ -5638,7 +5696,7 @@
   $('#aiFormModel') && $('#aiFormModel').addEventListener('input', () => { aiUpdateModelHint(); if (aiModelOpts.length) aiRenderModelMenu(); });
   $('#aiModelMenu') && $('#aiModelMenu').addEventListener('click', (e) => {
     const b = e.target.closest('[data-model-id]'); if (!b) return;
-    const inp = $('#aiFormModel'); if (inp) { inp.value = b.dataset.modelId; aiUpdateModelHint(); }
+    const inp = $('#aiFormModel'); if (inp) { inp.value = b.dataset.modelId; ocRegionBlockedDel(b.dataset.modelId); aiUpdateModelHint(); }
     aiHideModelMenu();
   });
   document.addEventListener('click', (e) => {
@@ -5707,8 +5765,29 @@
         const t0 = Date.now();
         const info = await ocApiFetch('/api/info', { timeoutMs: 6000 });
         const n = aiModelOpts.length || ocLoadModelCache().length;
-        aiSetTestState('连接成功 · 本机 OpenCode v' + ((info && info.version) || '?') + ' 在运行（' + Math.max(1, Date.now() - t0) + ' ms）' + (n ? '，已缓存 ' + n + ' 个模型' : '，想选模型就点「获取模型」'), 'ok');
-        toast('测试连接成功：本机 OpenCode 引擎正常');
+        const baseMsg = '连接成功 · 本机 OpenCode v' + ((info && info.version) || '?') + ' 在运行（' + Math.max(1, Date.now() - t0) + ' ms）' + (n ? '，已缓存 ' + n + ' 个模型' : '，想选模型就点「获取模型」');
+        aiSetTestState(baseMsg, 'ok');
+        const curModel = ($('#aiFormModel').value || '').trim() || AI_OC_DEFAULT_MODEL;
+        const blk0 = ocRegionBlockedList().indexOf(curModel) >= 0;
+        if (blk0) { aiSetTestState(baseMsg + '。注意：所选模型「' + ocModelShort(curModel) + '」在你所在地区用不了，发消息时会自动换别的模型', 'ok'); return; }
+        aiSetTestState(baseMsg + '，正在让「' + ocModelShort(curModel) + '」回一句试试…', '');
+        try {
+          const dd = await ocGenerateWith(curModel, { name: '连接测试' }, [{ role: 'user', content: '你好，请只回复两个字：可用' }]);
+          const okTxt = String(dd && dd.data && dd.data.text || '').trim();
+          if (!okTxt) throw new Error('模型返回了空内容');
+          aiSetTestState(baseMsg + ' · 模型「' + ocModelShort(curModel) + '」已回话：' + okTxt.slice(0, 20), 'ok');
+          toast('测试连接成功：模型能正常回复');
+        } catch (e) {
+          if (e && e.regionBlocked) {
+            ocRegionBlockedAdd(curModel);
+            aiSetTestState('引擎在跑，但「' + ocModelShort(curModel) + '」在你所在的地区用不了（OpenCode 地区限制，像 Muse / Beam 系列）。点「获取模型」换一个别的（推荐 Big Pickle / DeepSeek / GLM / MiMo），或改用自己的 API；不换的话发消息时我也会自动换用能用的模型。', 'err');
+            toast('这个模型在你所在地区用不了，换一个吧', 'warn');
+          } else {
+            const em = (e && e.message) || '没回话';
+            aiSetTestState(baseMsg + '，但模型「' + ocModelShort(curModel) + '」没回话：' + em + '。可以点「获取模型」换一个，或改用自己的 API', 'err');
+            toast('引擎在跑，但模型没回话', 'warn');
+          }
+        }
       } catch (e) {
         const msg = '连不上本机引擎（先在「我的 → OpenCode 引擎」点「启动引擎」等它显示「运行中」）';
         aiSetTestState(msg, 'err'); toast(msg, 'warn');
