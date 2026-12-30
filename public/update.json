@@ -1,12 +1,12 @@
 {
-  "version": "3.8.3",
+  "version": "3.8.4",
   "officialName": "昕屿正式版 1.0 纪念版",
-  "apkUrl": "https://aka.doubaocdn.com/s/0VixwC38XU",
+  "apkUrl": "https://aka.doubaocdn.com/s/KuLuRPupKr",
   "sizeText": "轻量版约 26 MB / 内置 OpenCode 版约 155 MB",
   "newYearEnabled": true,
-  "notes": "昕屿 v3.8.3（正式版 1.0 · 双版本包：轻量版 + 内置 OpenCode 版）体验补完：\n· AI 面板选「OpenCode」类型时，「接口地址」和「API Key」两个输入框会自动置灰（不用填），并显示「用的是手机本地引擎，不用填」提示条；改成「自定义 API」会自动恢复可填\n· AI 私聊顶部改成两行显示：名字 + 当前模型（如 OpenCode 本地免费 · opencode/big-pickle），右上角「⚙ 面板」按钮更醒目\n· AI 回复失败时气泡下面会多出可点的「去启动引擎」（OpenCode 类型）和「打开面板」按钮，不用自己找入口\n· 引擎启动后后台自动自检（版本 + 模型数量），「我的 → OpenCode 引擎」状态行会显示「引擎 v2.7.0 · 9 个模型可用 · 自检 21:xx」\n· 其余同 v3.8.2：修好真机 EAI_AGAIN（本机转发代理，不经过昕屿服务器）、玻璃风模型下拉（名字+上下文）、模型缓存秒开和后台预热、双版本包（轻量版约 26MB / 内置 OpenCode 版约 155MB；网站版和轻量版默认没有 OpenCode）",
+  "notes": "昕屿 v3.8.4（正式版 1.0 · 双版本包：轻量版 + 内置 OpenCode 版）顺手优化：\n· 群聊 / 频道里同时 @ 多个 AI 好友时，现在会排队一个个回（上一个回完再轮到下一个），不会一起挤手机和免费模型额度，回复顺序也更自然；失败的仍然用 toast 说明原因\n昕屿 v3.8.3（正式版 1.0 · 双版本包：轻量版 + 内置 OpenCode 版）体验补完：\n· AI 面板选「OpenCode」类型时，「接口地址」和「API Key」两个输入框会自动置灰（不用填），并显示「用的是手机本地引擎，不用填」提示条；改成「自定义 API」会自动恢复可填\n· AI 私聊顶部改成两行显示：名字 + 当前模型（如 OpenCode 本地免费 · opencode/big-pickle），右上角「⚙ 面板」按钮更醒目\n· AI 回复失败时气泡下面会多出可点的「去启动引擎」（OpenCode 类型）和「打开面板」按钮，不用自己找入口\n· 引擎启动后后台自动自检（版本 + 模型数量），「我的 → OpenCode 引擎」状态行会显示「引擎 v2.7.0 · 9 个模型可用 · 自检 21:xx」\n· 其余同 v3.8.2：修好真机 EAI_AGAIN（本机转发代理，不经过昕屿服务器）、玻璃风模型下拉（名字+上下文）、模型缓存秒开和后台预热、双版本包（轻量版约 26MB / 内置 OpenCode 版约 155MB；网站版和轻量版默认没有 OpenCode）",
   "sizeTextLite": "约 26 MB（轻量版，不含 OpenCode）",
   "sizeTextFull": "约 155 MB（内置 OpenCode 版）",
-  "apkUrlFull": "https://aka.doubaocdn.com/s/0VixwC38XU",
-  "apkUrlLite": "https://aka.doubaocdn.com/s/9GYH6xef4e"
+  "apkUrlFull": "https://aka.doubaocdn.com/s/KuLuRPupKr",
+  "apkUrlLite": "https://aka.doubaocdn.com/s/5u7pvPvKv7"
 }

@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.8.3 · 正式版 1.0 · 双版本包 + 内置 OpenCode 体验补完）
+# 昕屿 XIN ISLE · 聊天室（v3.8.4 · 正式版 1.0 · 双版本包 + 内置 OpenCode 体验补完）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,11 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.8.4（群聊 / 频道多个 AI 被同时 @ 时串行排队回复）
+
+- `public/app.js` 新增 `aiReplyChain` + `aiEnqueueReply(fn)`：`aiTriggerInGroup` / `aiTriggerInRoom` 里原本 `mentions.forEach(...)` 同时发多条生成请求，改成 `aiEnqueueReply(() => aiReplyIntoGroup(...))` / `aiEnqueueReply(() => aiReplyIntoRoom(...))` 排队串行；失败仍由原来的 catch toast 说明原因。纯前端零接口，不加重服务器。
+- 版本：versionCode 46 / versionName 3.8.4，UA `XinyuApp/3.8.4`；`scripts/audit-v36.cjs` 78 条（新增：多 AI @ 串行排队），`--release` 83 条全过；`probe-v381-oc` 26/26、`probe-v372-ai` 54/54、`probe-v371-groups` 25/25、`probe-v37a` 19/19；e2e 19/19、18/18、5/5；perf 见 `dist/v3.8.4-test-evidence/perf-after-v384.json`。
 
 ## v3.8.3（内置 OpenCode 体验补完：面板字段置灰 / 私聊失败快捷按钮 / 引擎启动自检）
 

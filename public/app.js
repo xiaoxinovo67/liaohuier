@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.8.3';
+  const APP_VERSION = '3.8.4';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.8.3';
+      l.href = 'liquid-dock.css?v=3.8.4';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.8.3';
+    s.src = 'liquid-dock.js?v=3.8.4';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -4971,6 +4971,8 @@
     if (ai.allowAt === 'list') return Array.isArray(ai.atList) && ai.atList.includes(userId);
     return true;
   }
+  let aiReplyChain = Promise.resolve();
+  function aiEnqueueReply(fn) { aiReplyChain = aiReplyChain.then(fn).catch((err) => { try { console.warn('ai reply queue', err); } catch {} }); return aiReplyChain; }
   function aiFindMentions(text, aiList) {
     const out = [];
     for (const ai of aiList || []) { if (ai && !ai.banned && ai.name && text.includes('@' + ai.name)) out.push(ai); }
@@ -4991,7 +4993,7 @@
       const ai = (state.ais || []).find((x) => x.id === m.id) || m;
       if (ai.ownerId !== meId) return;            /* 只有 AI 主人的手机能跑：配置和额度都只存在主人本机 */
       if (!aiCanAt(ai, senderId)) return;         /* 按主人的「谁能 @ 它」规则 */
-      aiReplyIntoGroup(ai, g.id, message.text);
+      aiEnqueueReply(() => aiReplyIntoGroup(ai, g.id, message.text));   /* 多个 AI 被同时 @ 时排队逐个回，避免一起挤手机和接口额度 */
     });
   }
   async function aiReplyIntoGroup(ai, groupId, triggerText) {
@@ -5017,7 +5019,7 @@
       const ai = (state.ais || []).find((x) => x.id === m.id) || m;
       if (ai.ownerId !== meId) return;
       if (!aiCanAt(ai, senderId)) return;
-      aiReplyIntoRoom(ai, roomId, message.text);
+      aiEnqueueReply(() => aiReplyIntoRoom(ai, roomId, message.text));
     });
   }
   async function aiReplyIntoRoom(ai, roomId, triggerText) {
