@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.8.9';
+  const APP_VERSION = '3.9.0';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.8.9';
+      l.href = 'liquid-dock.css?v=3.9.0';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.8.9';
+    s.src = 'liquid-dock.js?v=3.9.0';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -5440,7 +5440,7 @@
     p += '【现在请你以「' + ((ai && ai.name) || 'AI') + '」的身份，直接回复用户最新这句话（不要带“用户：”或名字前缀，不要复述对话记录）】\n用户：' + String(last.content || '');
     return p;
   }
-  /* v3.8.9 地区限制兜底：OpenCode 个别免费模型（Beam / Muse 等）不对部分国家/地区开放，
+  /* v3.9.0 地区限制兜底：OpenCode 个别免费模型（Beam / Muse 等）不对部分国家/地区开放，
      发送时会回 "This model is not available in your country"。把这类模型记进本机黑名单，
      自动改试模型列表里其他可用模型并提示，之后直接跳过它；全部不可用就给出换模型的说明。 */
   const OC_REGION_BLOCKED_KEY = 'xy_oc_region_blocked_v1';

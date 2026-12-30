@@ -87,6 +87,7 @@
   let page = null;
   let headButton = null;
   let sideButton = null;
+  let topBar = null;
   let tickTimer = 0;
   let phaseTimer = 0;
   let fxRaf = 0;
@@ -230,6 +231,20 @@
     mounted = true;
     root = el('div', 'ny-root'); root.id = 'xyNewYearRoot'; root.hidden = true;
     root.innerHTML = STATIC_MARKUP;
+    if (!reducedMotion()) {
+      const snow = el('div', 'ny-snow'); snow.setAttribute('aria-hidden', 'true');
+      const flakes = lowDevice() ? 10 : 16;
+      for (let i = 0; i < flakes; i++) {
+        const f = document.createElement('i');
+        f.style.left = Math.round((i * 61 + 7) % 100) + '%';
+        f.style.setProperty('--sz', (4 + (i % 3) * 2) + 'px');
+        f.style.setProperty('--dur', (8 + (i % 5) * 1.8).toFixed(1) + 's');
+        f.style.setProperty('--dl', '-' + ((i * 1.3) % 9).toFixed(1) + 's');
+        f.style.setProperty('--drift', ((i % 2 ? 1 : -1) * (14 + (i % 4) * 10)) + 'px');
+        snow.appendChild(f);
+      }
+      root.insertBefore(snow, root.firstChild);
+    }
     document.body.appendChild(root);
     page = $('#nyPage', root);
     root.addEventListener('click', (e) => {
@@ -278,6 +293,19 @@
       sideButton.addEventListener('click', () => openRoot('home'));
       const nav = $('.side-nav'); if (nav && nav.firstChild) nav.insertBefore(sideButton, nav.firstChild);
     }
+    if (!topBar) {
+      const head = $('#chatHead');
+      if (head && head.parentNode) {
+        topBar = el('div', 'ny-topbar'); topBar.id = 'nyTopbar'; topBar.hidden = true;
+        const tx = el('span', 'ny-topbar-text', '🎆 跨年倒计时'); tx.id = 'nyTopbarText';
+        const go = el('button', 'ny-topbar-go', '去跨年'); go.type = 'button';
+        const x = el('button', 'ny-topbar-x', '×'); x.type = 'button'; x.setAttribute('aria-label', '今天不再显示');
+        go.addEventListener('click', () => openRoot('home'));
+        x.addEventListener('click', () => { data.topbarDismissDay = dayKey(); save(); refreshTopbar(); });
+        topBar.append(tx, go, x);
+        head.parentNode.insertBefore(topBar, head.nextSibling);
+      }
+    }
     applyActivityVisibility();
   }
   function applyActivityVisibility() {
@@ -286,7 +314,22 @@
     de.toggleAttribute('data-ny-bubble', !!(show && data && data.commemorativeBubble));
     if (headButton) headButton.hidden = !show;
     if (sideButton) sideButton.hidden = !show;
+    if (root) root.dataset.nyPhase = phase();
+    refreshTopbar();
     if (!show && root && !root.hidden) closeRoot();
+  }
+  function isYearEndDay(t) { const d = new Date(t); return d.getMonth() === 11 && d.getDate() === 31; }
+  function isNewYearDay(t) { const d = new Date(t); return d.getFullYear() === 2027 && d.getMonth() === 0 && d.getDate() === 1; }
+  function topbarText(t) {
+    if (t >= MIDNIGHT) return '2027 新年快乐 · 跨年活动进行中';
+    return '2026 最后一天 · 距 2027 还有 ' + countdownText(MIDNIGHT - t);
+  }
+  function refreshTopbar() {
+    if (!topBar) return;
+    const t = now();
+    const show = !!(runtimeEnabled && activeAt(t) && ready && (isYearEndDay(t) || isNewYearDay(t)) && data.topbarDismissDay !== dayKey());
+    topBar.hidden = !show;
+    if (show) { const n = $('#nyTopbarText', topBar); if (n) n.textContent = topbarText(t); }
   }
   function phase() {
     const t = now();
@@ -317,11 +360,14 @@
   function schedulePhaseTick() {
     clearTimeout(phaseTimer);
     if (document.hidden || !runtimeEnabled || !activeAt()) return;
+    const fast = phase() === 'peak' || !!(topBar && !topBar.hidden);
     phaseTimer = setTimeout(() => {
       phaseTimer = 0; applyActivityVisibility();
+      if (root) root.dataset.nyPhase = phase();
+      refreshTopbar();
       if (root && !root.hidden && root.dataset.page === 'home') tickHome();
       if (activeAt()) schedulePhaseTick();
-    }, phase() === 'peak' ? 1000 : 30000);
+    }, fast ? 1000 : 30000);
   }
   function showInvite(isReturn) {
     if (!root || document.hidden) return;
@@ -347,6 +393,7 @@
     if (!runtimeEnabled || !activeAt()) { toast('海风跨年季暂未开放'); return; }
     $('#nyInvite', root).hidden = true;
     root.hidden = false;
+    if (root) root.dataset.nyPhase = phase();
     setPage(target);
     unlock('arrive');
     if (!data.guideSeen && target === 'home') showGuide();
@@ -357,6 +404,7 @@
     de.removeAttribute('data-ny-countdown-open');
     if (ready) { data.lastSeenAt = now(); save(); }
     revokePoster();
+    if (runtimeEnabled && activeAt() && ready) schedulePhaseTick();
   }
   function goHome() {
     const invite = $('#nyInvite', root); if (invite) invite.hidden = true;
@@ -424,12 +472,19 @@
 
   function renderHome() {
     page.replaceChildren();
-    page.append(pageHead('HAI FENG COUNTDOWN', phase() === 'newyear' ? '2027，新年快乐' : '一起点亮昕屿', '新玩法：掌心烟花 · 点哪炸哪、写名字上天；全部在本机完成。'));
-    const hero = el('section', 'ny-hero glass');
+    page.append(pageHead('HAI FENG COUNTDOWN', phase() === 'newyear' ? '2027，新年快乐' : (isYearEndDay(now()) ? '2026 最后一天 · 一起跨年' : '一起点亮昕屿'), '新玩法：掌心烟花 · 点哪炸哪、写名字上天；全部在本机完成。'));
+    const nyPh = phase();
+    const hero = el('section', 'ny-hero glass ny-hero--festive');
+    const tag = el('div', 'ny-hero-tag', nyPh === 'newyear' ? '🎊 2027 新年快乐' : (isYearEndDay(now()) ? '🧧 2026 最后一天' : '🏮 海风跨年季'));
     const badge = el('span', 'ny-version-badge', '正式版 1.0 纪念版');
-    const time = el('div', 'ny-home-time'); time.id = 'nyHomeTime';
-    const sub = el('p', '', phase() === 'newyear' ? '错过零点也没关系，1 月 1–3 日都能补看烟花、补领纪念章。' : '12 月 31 日 23:55 · 自愿进入全屏倒数');
-    hero.append(badge, time, sub);
+    const time = el('div', 'ny-cd'); time.id = 'nyHomeTime'; time.setAttribute('role', 'timer');
+    time.append(...countdownCells(MIDNIGHT - now()));
+    const year = el('div', 'ny-yearbar');
+    const track = el('div', 'ny-yearbar-track'); const fill = el('div', 'ny-yearbar-fill'); fill.id = 'nyYearFill';
+    track.append(fill); const ytext = el('p', 'ny-yearbar-text'); ytext.id = 'nyYearText';
+    year.append(track, ytext);
+    const sub = el('p', '', nyPh === 'newyear' ? '错过零点也没关系，1 月 1–3 日都能补看烟花、补领纪念章。' : '12 月 31 日 23:55 · 自愿进入全屏倒数');
+    hero.append(tag, badge, time, year, sub);
     const heroActions = el('div', 'ny-inline-actions');
     if (now() >= PEAK) heroActions.append(btn(phase() === 'newyear' ? '补看零点烟花' : '进入海岛倒数', 'ny-primary', 'countdown'));
     heroActions.append(btn('奏响新年', 'ny-ghost', 'music'), btn('加到日历', 'ny-ghost', 'calendar'));
@@ -468,9 +523,49 @@
     page.append(tools);
     tickHome();
   }
+  function countdownCells(ms) {
+    if (ms <= 0) return [el('div', 'ny-cd-done', '2027 · 新年快乐')];
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const vals = [Math.floor(total / 86400), Math.floor(total % 86400 / 3600), Math.floor(total % 3600 / 60), total % 60];
+    const labels = ['天', '时', '分', '秒'];
+    return labels.map((label, i) => {
+      const c = el('div', 'ny-cd-cell'); c.dataset.unit = label;
+      c.append(el('b', '', String(vals[i]).padStart(2, '0')), el('span', '', label));
+      return c;
+    });
+  }
+  function updateYearBar(t) {
+    const fill = $('#nyYearFill', root), tx = $('#nyYearText', root); if (!fill || !tx) return;
+    const Y0 = Date.parse('2026-01-01T00:00:00+08:00'), N1 = Date.parse('2028-01-01T00:00:00+08:00');
+    let pct, label;
+    if (t < MIDNIGHT) {
+      pct = Math.min(100, Math.max(0, (t - Y0) / (MIDNIGHT - Y0) * 100));
+      const left = Math.max(0, MIDNIGHT - t), lh = Math.floor(left / 3600000), lm = Math.floor(left % 3600000 / 60000);
+      label = '2026 年已走过 ' + Math.min(99.9, pct).toFixed(1) + '% · 还剩 ' + lh + ' 小时 ' + lm + ' 分';
+    } else {
+      pct = Math.min(100, Math.max(0, (t - MIDNIGHT) / (N1 - MIDNIGHT) * 100));
+      const hrs = Math.floor((t - MIDNIGHT) / 3600000);
+      label = '2027 已开始 ' + hrs + ' 小时 · 新的一年 ' + pct.toFixed(2) + '%';
+    }
+    fill.style.width = pct.toFixed(2) + '%';
+    tx.textContent = label;
+  }
   function tickHome() {
     if (!root || root.hidden || root.dataset.page !== 'home') return;
-    const n = $('#nyHomeTime', root); if (n) n.textContent = countdownText(now() >= MIDNIGHT ? 0 : MIDNIGHT - now());
+    const box = $('#nyHomeTime', root); if (!box) return;
+    const t = now(), ms = MIDNIGHT - t;
+    if (ms <= 0) {
+      if (!box.querySelector('.ny-cd-done')) box.replaceChildren(...countdownCells(0));
+    } else {
+      const cells = box.querySelectorAll('.ny-cd-cell');
+      if (cells.length !== 4) box.replaceChildren(...countdownCells(ms));
+      else {
+        const total = Math.max(0, Math.ceil(ms / 1000));
+        const vals = [Math.floor(total / 86400), Math.floor(total % 86400 / 3600), Math.floor(total % 3600 / 60), total % 60];
+        cells.forEach((c, i) => { const b = c.querySelector('b'); const v = String(vals[i]).padStart(2, '0'); if (b && b.textContent !== v) b.textContent = v; });
+      }
+    }
+    updateYearBar(t);
   }
 
   function countdownText(ms) {

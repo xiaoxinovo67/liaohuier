@@ -60,3 +60,29 @@ html[data-ny-countdown-open] #composer{visibility:hidden}
 .ny-fw-textrow .ny-btn{flex:none;min-height:44px;padding:10px 14px}
 .ny-fw-acts{gap:8px}
 @media(max-width:370px){.ny-fw-chip{padding:6px 10px;font-size:11px}.ny-fw-hint{font-size:9.5px}}
+
+/* v3.9.0 跨年视觉升级：飘雪 / 红金跨年夜氛围 / 翻牌倒计时 / 年份进度条 / 顶部跨年氛围条（手机端优先，保留液态玻璃） */
+.ny-snow{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+.ny-snow i{position:absolute;top:-14px;width:var(--sz,5px);height:var(--sz,5px);border-radius:50%;background:rgba(255,255,255,.86);box-shadow:0 0 6px rgba(255,255,255,.55);opacity:.72;animation:nyFall var(--dur,9s) linear infinite;animation-delay:var(--dl,0s)}
+@keyframes nyFall{0%{transform:translate3d(0,-12vh,0)}100%{transform:translate3d(var(--drift,20px),112vh,0)}}
+.ny-root[data-ny-phase="festival"] .ny-aurora,.ny-root[data-ny-phase="peak"] .ny-aurora{background:radial-gradient(ellipse at 14% 8%,rgba(255,186,104,.46),transparent 46%),radial-gradient(ellipse at 88% 12%,rgba(255,92,104,.36),transparent 45%),radial-gradient(ellipse at 50% 100%,rgba(120,200,255,.4),transparent 62%),linear-gradient(160deg,#1b0f38 0%,#3d173f 46%,#103a6c 100%)}
+.ny-root[data-ny-phase="newyear"] .ny-aurora{background:radial-gradient(ellipse at 16% 10%,rgba(255,214,120,.5),transparent 46%),radial-gradient(ellipse at 86% 14%,rgba(255,110,120,.34),transparent 44%),radial-gradient(ellipse at 50% 100%,rgba(120,200,255,.42),transparent 62%),linear-gradient(160deg,#28102f 0%,#521d3a 45%,#0f3b6c 100%)}
+.ny-hero--festive{background:linear-gradient(160deg,rgba(255,160,96,.2),rgba(255,255,255,.1) 46%,rgba(120,200,255,.16))}
+.ny-hero .ny-hero-tag{display:inline-flex;margin:0 auto 10px;padding:4px 12px;border:1px solid rgba(255,217,138,.46);border-radius:99px;background:rgba(255,120,100,.18);color:#ffe3b4;font-size:11px;font-weight:700;letter-spacing:1px}
+.ny-hero .ny-version-badge{display:inline-flex;margin:0 auto}
+.ny-cd{display:flex;justify-content:center;gap:8px;margin:16px 0 10px}
+.ny-cd-cell{flex:1;max-width:84px;min-width:0;padding:10px 4px 8px;border:1px solid rgba(255,217,138,.34);border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,.06));box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 8px 20px rgba(4,20,47,.18)}
+.ny-cd-cell b{display:block;font-size:clamp(25px,8.5vw,40px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:.02em;color:#fff;text-shadow:0 0 18px rgba(255,217,138,.5)}
+.ny-cd-cell span{display:block;margin-top:4px;font-size:10px;letter-spacing:2px;color:rgba(255,231,180,.84)}
+.ny-cd-done{padding:6px 0 2px;font-size:clamp(30px,9vw,46px);font-weight:800;color:#ffe6a8;letter-spacing:.05em;text-shadow:0 0 24px rgba(255,200,90,.55)}
+.ny-yearbar{margin:8px auto 2px;max-width:340px}
+.ny-yearbar-track{height:8px;border:1px solid rgba(255,255,255,.2);border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
+.ny-yearbar-fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#ffd98a,#ff8a7a,#78c8ff);box-shadow:0 0 12px rgba(255,200,110,.5);transition:width .4s ease}
+.ny-hero .ny-yearbar-text{margin:6px 0 0;font-size:11px;color:rgba(255,236,200,.84);text-align:center;font-variant-numeric:tabular-nums}
+.ny-topbar{display:flex;align-items:center;gap:8px;flex:0 0 auto;min-height:36px;padding:5px 8px 5px 12px;background:linear-gradient(90deg,rgba(122,34,60,.94),rgba(170,80,42,.92) 55%,rgba(38,84,140,.92));color:#fff;font-size:12px;border-bottom:1px solid rgba(255,220,170,.3)}
+.ny-topbar[hidden]{display:none!important}
+.ny-topbar-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.ny-topbar-go{flex:none;min-height:30px;padding:4px 11px;border:1px solid rgba(255,230,180,.62);border-radius:99px;background:rgba(255,255,255,.2);color:#fff;font:700 12px/1.1 inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ny-topbar-x{flex:none;width:32px;height:32px;border:0;background:transparent;color:rgba(255,255,255,.86);font:400 19px/1 system-ui;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ny-topbar-go:active,.ny-topbar-x:active{opacity:.75}
+@media(prefers-reduced-motion:reduce){.ny-snow{display:none}.ny-yearbar-fill{transition:none}}
