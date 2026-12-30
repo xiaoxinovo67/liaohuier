@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.8.6 · 正式版 1.0 · 双版本包 + 体验细节补完）
+# 昕屿 XIN ISLE · 聊天室（v3.8.7 · 正式版 1.0 · 双版本包 + 跨年「掌心烟花」+ AI 好友「小手机」）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,14 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.8.7（跨年「掌心烟花」+ AI 好友「小手机」）
+
+- **掌心烟花（跨年活动新玩法，纯本机 Canvas）**：`public/newyear.js` 新增 `renderFirework()` 页面 + 引擎（`fwStartStudio` / `fwLaunch` / `fwLaunchText` / `fwBurst` / `fwLoop` / `fwSfx` / `fwTextPoints` / `fwStartShow` / `fwSaveImage`）——点哪炸哪，5 种花型（牡丹 / 爱心 / 五角星 / 笑脸 / 金柳）× 5 套配色（海蓝 / 樱花 / 鎏金 / 极光 / 彩虹）；单指拖动沿途撒星屑、松手炸开；按住 520ms 松手放「超级大烟花」；输入 1~6 个字在本机离屏画布取样成「文字烟花」（不填就用昵称）；「8 秒齐放」；「存成图片」导出 720×900 夜空海报（有原生桥走相册，否则本机下载）；WebAudio 本机音效可开关；放出第一朵解锁新纪念章「烟花设计师」（纪念章 12→13 枚）；切后台自动停 rAF、回前台续上；全程零网络请求；包体 111 KiB（上限调到 120 KiB）
+- **AI 好友「小手机」**：`public/index.html` AI 私聊头部新增「📱 小手机」按钮 + `#aiPhoneModal` 弹层；`public/app.js` 新增纯本机模块（`AI_PHONE_KEY = 'xy_ai_phone_v1_'`、`openAiPhone` / `closeAiPhone` / `aiPhoneRender` / `aiPhoneAct` / `aiPhoneWorld` / `aiPhonePhotos` / `aiPhoneWeather` / `aiPhoneInfo`）：桌面（大时钟 + 「ta 此刻」在世界观地点干嘛 + 今日通知）、短信（读最近 8 条本机 AI 聊天）、树洞（每天一段按人设/世界观生成的树洞 + 你塞的纸条和 ta 的回应，最多存 30 条）、相册（按 ai.id+seed 生成 4 张 emoji 渐变照片，可「换一组」）、天气（按世界观关键字映射城市：江湖城 / 灵气山 / 梧桐校区 / 海风岛 / 未名小城 + 温度 / 风力 / 湿度 + ta 的一句话）、设置（4 套壁纸：海风蓝 / 蜜桃粉 / 极夜黑 / 极光紫；一键打开 AI 面板）；桌面图标带角标（短信条数 / 树洞今日小红点）；空状态有引导；全部存本机 `localStorage`，零新接口、不联网、不消耗 AI 额度；Escape / 安卓返回键先收小手机（不连带关 AI 私聊）；`openAiChat` 切换 AI 时自动收小手机
+- **测试**：`scripts/audit-v36.cjs` 89→93 条（+4 条小手机：入口 + 弹层骨架 / 5 应用 4 壁纸本机存储 / 不联网不读 token / 样式）；新增 `.testdata/probe-v387-phone.cjs` 18 查（头部按钮不挤爆、桌面 5 应用 2 角标、尺寸在 390×844 屏内、短信、树洞 + 留言回应 + 小红点消失、相册换组、天气按世界观、壁纸切换 + 刷新后仍在、打开 AI 面板、小白条回桌面、「去聊天」收小手机、零网络请求、0 页面报错）；`.testdata/probe-v387-fw.cjs` 15 查；`scripts/e2e-newyear.cjs` 改为 13 入口 / 13 徽章 + firework 分支，20/20；e2e-newyear 跨零点检查前等 1.8s 让登录后首屏后台补齐（loadDefaultData / SSE resync）跑完再计数，避免启动流量被误判
+- **验证**：audit 93/93、`--release` 98/98；e2e-newyear 20/20、e2e-local-archive 19/19、e2e-login-restore 5/5；probe-v381-oc 26/26、probe-v372-ai 54/54、probe-v371-groups 25/25、probe-v37a 19/19、probe-v386 19/19；perf-after-v387 fps 59.5 / p95 16.8ms / bootMs 330
+- 版本：versionCode 49 / versionName 3.8.7，UA `XinyuApp/3.8.7`；`public/index.html` 25 处 `3.8.7`；`update.json` 3.8.7 notes 置顶并保留旧版 notes；双包 full `https://aka.doubaocdn.com/s/18GRGVFXHS`（sha256 `21cea5fb…`）/ lite `https://aka.doubaocdn.com/s/BGhx5bAkiL`（sha256 `ed3c2235…`）
 
 ## v3.8.6（失败重试 / 图片缩放 / 跨零点刷新 / 快捷短语 / 对比度）
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 昕屿 3.8.6 / 正式版 1.0 发布前静态审计（零第三方依赖） */
+/* 昕屿 3.8.7 / 正式版 1.0 发布前静态审计（零第三方依赖） */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -31,16 +31,29 @@ const update = JSON.parse(read('public/update.json'));
 const pkg = JSON.parse(read('package.json'));
 const releaseMode = process.argv.includes('--release');
 
-check('技术版本递增', app.includes("APP_VERSION = '3.8.6'") && pkg.version === '3.8.6' && update.version === '3.8.6');
-check('服务端版本号同步', read('server.js').includes("const VERSION = '3.8.6'"));
-check('安卓 versionCode/versionName', /versionCode\s+48/.test(gradle) && /versionName\s+"3\.8\.6"/.test(gradle));
-check('WebView UA 同步', main.includes('XinyuApp/3.8.6'));
-check('旧版能识别升级', compareVer('3.8.6', '3.8.5') > 0 && compareVer('3.8.5', '3.8.6') < 0);
+check('技术版本递增', app.includes("APP_VERSION = '3.8.7'") && pkg.version === '3.8.7' && update.version === '3.8.7');
+check('服务端版本号同步', read('server.js').includes("const VERSION = '3.8.7'"));
+check('安卓 versionCode/versionName', /versionCode\s+49/.test(gradle) && /versionName\s+"3\.8\.7"/.test(gradle));
+check('WebView UA 同步', main.includes('XinyuApp/3.8.7'));
+check('旧版能识别升级', compareVer('3.8.7', '3.8.5') > 0 && compareVer('3.8.5', '3.8.7') < 0);
 check('不会错误改成 1.0.0 技术版本', compareVer('1.0.0', '3.5.0') < 0);
 check('正式版 1.0 对外标识', html.includes('正式版 1.0 纪念版') && update.officialName.includes('正式版 1.0'));
-check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.8.6') && html.includes('newyear.js?v=3.8.6'));
-// v3.8.6 跨年活动提前开场：12-30 00:00 起就能进（倒数/零点烟花仍在 12-31 23:55），邀请文案改成「提前开场」
+check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=3.8.7') && html.includes('newyear.js?v=3.8.7'));
+// v3.8.7 跨年活动提前开场：12-30 00:00 起就能进（倒数/零点烟花仍在 12-31 23:55），邀请文案改成「提前开场」
 check('跨年活动提前开场（12-30 00:00 起可进）', ny.includes("startAt: '2026-12-30T00:00:00+08:00'") && ny.includes('海风跨年季提前开场') && ny.includes('活动已经提前开场啦') && ny.includes("endAt: '2027-01-03T23:59:59+08:00'"));
+// v3.8.7 跨年活动「掌心烟花」：本机 Canvas 小游戏（点哪炸哪 / 拖动画星河 / 长按大烟花 / 文字烟花 / 8 秒齐放 / 存图）
+const nycss = read('public/v36-newyear.css');
+check('掌心烟花引擎（点哪炸哪 + 5 种花型 + 5 套配色）', ny.includes('function renderFirework()') && ny.includes('function fwStartStudio()') && ny.includes('function fwBurst(s, x, y, pattern, scale, text)') && ny.includes('function fwLoop(ts)') && ny.includes('FW_PALETTES') && ny.includes("['peony', '牡丹'], ['heart', '爱心'], ['star', '五角星'], ['smile', '笑脸'], ['willow', '金柳']"));
+check('掌心烟花：文字烟花（本机取样）+ 8 秒齐放 + 存成图片 + 本地音效', ny.includes('function fwTextPoints(text)') && ny.includes('function fwLaunchText()') && ny.includes('function fwStartShow()') && ny.includes('function fwSaveImage()') && ny.includes('function fwSfx(s, kind)') && ny.includes('将画布背景与烟花合成') === false && ny.includes("downloadBlob(blob, name); notice('烟花图片已交给本机下载')"));
+check('掌心烟花入口 + Canvas 样式 + 新纪念章「烟花设计师」（共 13 枚）', ny.includes("actionTile('firework', '✨', '掌心烟花'") && ny.includes("id: 'firework', icon: '🎇', name: '烟花设计师'") && ny.includes("BADGES.length + ' 枚纪念章'") && nycss.includes('.ny-fw-canvas{') && nycss.includes('aspect-ratio:4/5') && nycss.includes('touch-action:none'));
+check('掌心烟花不偷偷联网 / 不读 token（沿用活动模块约束）', !/XMLHttpRequest|EventSource|sendBeacon|WebSocket\s*\(/.test(ny) && !/lh_token|Authorization|document\.cookie/.test(ny));
+// v3.8.7 AI 好友「小手机」：纯本机桌面（桌面/短信/树洞/相册/天气/设置），零新接口
+const aiphSeg = app.slice(app.indexOf("const AI_PHONE_KEY = 'xy_ai_phone_v1_'"), app.indexOf('function aiPhoneInfo()'));
+check('AI 小手机入口 + 弹层骨架（AI 私聊头部「📱 小手机」→ #aiPhoneModal）', html.includes('id="btnAiPhone"') && html.includes('id="aiPhoneModal"') && html.includes('id="aiphScreen"') && html.includes('id="aiphClose"') && app.includes('function openAiPhone(ai)') && app.includes('function aiPhoneRender()') && app.includes("$('#btnAiPhone') && $('#btnAiPhone').addEventListener"));
+check('AI 小手机 5 个应用 + 4 套壁纸 + 树洞留言本机存储（xy_ai_phone_v1_）', aiphSeg.length > 8000 && app.includes("const AI_PHONE_KEY = 'xy_ai_phone_v1_'") && app.includes("theme: 'sea'") && app.includes("id: 'sakura'") && app.includes("id: 'night'") && app.includes("id: 'aurora'") && app.includes("id: 'sms'") && app.includes("id: 'tree'") && app.includes("id: 'gallery'") && app.includes("id: 'weather'") && app.includes("id: 'settings'") && app.includes('function aiPhoneWorld(ai)') && app.includes('localStorage.setItem(AI_PHONE_KEY + aiPhone.ai.id'));
+check('AI 小手机不联网 / 不读 token（纯本机，零新接口）', aiphSeg.length > 8000 && !/fetch\(|XMLHttpRequest|EventSource|sendBeacon|WebSocket\s*\(|xyApp\.api|\bapi\('/.test(aiphSeg) && !/lh_token|Authorization|document\.cookie/.test(aiphSeg));
+const glassCss = read('public/glass.css');
+check('AI 小手机样式（手机外壳 + 桌面图标 + 相册 + 壁纸 chip + 隐藏规则）', glassCss.includes('.aiph{width:min(') && glassCss.includes('.aiph-apps{') && glassCss.includes('.aiph-photo{') && glassCss.includes('.aiph-chip{') && glassCss.includes('#aiPhoneModal[hidden]{display:none!important}'));
 check('模型列表是自定义下拉（不再用原生 datalist）', app.includes('aiModelMenu') && app.includes('ai-model-item') && html.includes('id="aiModelMenu"') && !html.includes('<datalist') && !app.includes("list=\"aiModelList\""));
 check('模型列表有本机缓存（秒开）', app.includes('OC_MODELS_CACHE_KEY') && app.includes('xy_oc_models_v1'));
 check('内置引擎走本机转发代理（修 EAI_AGAIN）', read('android/app/src/main/java/com/liaohuier/app/OpenCodeEngineBridge.java').includes('LocalForwardProxy') && read('android/app/src/main/java/com/liaohuier/app/OpenCodeEngineBridge.java').includes('HTTPS_PROXY') && read('android/app/src/main/java/com/liaohuier/app/LocalForwardProxy.java').includes('CONNECT'));
@@ -54,7 +67,7 @@ check('活动远程开关复用 update.json', update.newYearEnabled === true && 
 check('登录成功才初始化活动', app.includes("xy:app-ready") && ny.includes("xy:app-ready"));
 check('退出登录清理活动', app.includes("xy:auth-hidden") && ny.includes("xy:auth-hidden"));
 check('液态玻璃导航仍接入', app.includes("l.href = 'liquid-dock.css") && app.includes("s.src = 'liquid-dock.js") && app.includes("get: () => 1.5") && !ny.includes('liquid-dock'));
-check('活动包体不超过 90 KiB', Buffer.byteLength(ny) + Buffer.byteLength(css) <= 90 * 1024, ((Buffer.byteLength(ny) + Buffer.byteLength(css)) / 1024).toFixed(1) + ' KiB');
+check('活动包体不超过 120 KiB（v3.8.7 掌心烟花 +21KB）', Buffer.byteLength(ny) + Buffer.byteLength(css) <= 120 * 1024, ((Buffer.byteLength(ny) + Buffer.byteLength(css)) / 1024).toFixed(1) + ' KiB');
 check('活动无网络请求 API', !/\bfetch\s*\(|XMLHttpRequest|EventSource|sendBeacon|WebSocket\s*\(/.test(ny));
 check('活动不读取令牌或 Cookie', !/lh_token|Authorization|document\.cookie|state\.token/.test(ny));
 check('活动不写服务器数据库', !/\/data\/db|\/api\/admin|\/api\/auth|saveDb\s*\(/.test(ny));
@@ -175,29 +188,29 @@ check('消息中心私聊整窗（不再弹半窗口 + 时间显示）', html.in
 check('群聊（建群/成员/解散 + 配额 5 群 3 频道）', read('server.js').includes("const MAX_GROUPS_PER_USER = 5;") && read('server.js').includes("const MAX_ROOMS_PER_USER = 3;") && read('server.js').includes("if (m === 'GET' && p === '/api/groups')") && read('server.js').includes("if (m === 'POST' && p === '/api/groups')") && read('server.js').includes("/^\\/api\\/groups\\/([A-Za-z0-9_\\-]+)\\/messages$/") && read('server.js').includes("/^\\/api\\/groups\\/([A-Za-z0-9_\\-]+)\\/(members|kick|leave|disband)$/") && read('server.js').includes("sendToUser(uid, 'group:message'") && read('server.js').includes("db.rooms.filter((r) => r.createdBy === a.user.id).length >= MAX_ROOMS_PER_USER") && html.includes('id="msgGroups"') && html.includes('id="msgGroupPane"') && html.includes('id="grpCreateModal"') && html.includes('id="grpMembersModal"') && app.includes('async function loadGroups(silent)') && app.includes('async function openGroup(g)') && app.includes('function renderGroupList()') && app.includes('async function submitGroupCreate()') && app.includes('async function groupKickMember(uid)') && app.includes('async function groupLeave()') && app.includes('async function groupDisband()') && app.includes("es.addEventListener('group:message'") && read('public/glass.css').includes('.grp-modal{') && read('public/glass.css').includes('.grp-row{'));
 // v3.7 ③ AI 好友：服务器只存身份/人设/谁能@（配置与聊天记录只存本机），群聊/频道可拉 AI，@它由主人手机本地跑
 check('AI 好友（服务器身份 + 本地配置/聊天 + 12h 归档 + 谁能@ + 群聊/频道@AI）', read('server.js').includes("const MAX_AI_FRIENDS = 10;") && read('server.js').includes("if (m === 'GET' && p === '/api/ai-friends')") && read('server.js').includes("/^\\/api\\/ai-friends\\/([A-Za-z0-9_\\-]+)\\/(update|delete|block)$/") && read('server.js').includes("/^\\/api\\/admin\\/ai-friends\\/([A-Za-z0-9_\\-]+)\\/ban$/") && read('server.js').includes("/^\\/api\\/groups\\/([A-Za-z0-9_\\-]+)\\/ai$/") && read('server.js').includes("/^\\/api\\/groups\\/([A-Za-z0-9_\\-]+)\\/ai-messages$/") && read('server.js').includes("/^\\/api\\/rooms\\/([A-Za-z0-9_\\-]+)\\/ai$/") && read('server.js').includes("/^\\/api\\/rooms\\/([A-Za-z0-9_\\-]+)\\/ai-messages$/") && read('server.js').includes('function aiAtAllowed(ai, userId)') && read('server.js').includes('ai: !!m.ai,') && read('server.js').includes('aiMembers: (Array.isArray(room.aiMembers)') && html.includes('id="msgAis"') && html.includes('id="msgAiPane"') && html.includes('id="aiPanelModal"') && html.includes('id="roomAiModal"') && html.includes('id="btnRoomAi"') && html.includes('id="roomAiChips"') && app.includes("const AI_ARC_EVERY = 12 * 3600 * 1000") && app.includes('function aiArchiveTick()') && app.includes('async function sendAiMessage(text)') && app.includes('async function aiFetchModels(base, key)') && app.includes('async function aiPanelTest()') && app.includes('function aiCanAt(ai, userId)') && app.includes('function aiTriggerInGroup(g, message)') && app.includes('function aiTriggerInRoom(roomId, message)') && app.includes("const AI_OC_DEFAULT_BASE = 'http://127.0.0.1:4097/v1'") && app.includes('AI_CTX_MIN = 8192, AI_CTX_MAX = 104857600') && read('public/glass.css').includes('.ai-avatar-sm {') && !read('server.js').includes('ai.baseUrl') && !read('server.js').includes('ai.apiKey') && !read('server.js').includes('aiChat'));
-// v3.8.6 ① 私聊/群聊发送失败「重试」气泡（零新接口，复用原发消息接口）
+// v3.8.7 ① 私聊/群聊发送失败「重试」气泡（零新接口，复用原发消息接口）
 check('私聊失败气泡 + 重试（deliverDmMessage）', app.includes('async function deliverDmMessage(text)') && app.includes('pend._pending = false; pend._failed = true;') && app.includes('data-dm-retry') && app.includes("' is-failed'") && html.includes('id="dmMessages"'));
 check('群聊失败气泡 + 重试（deliverGroupMessage）', app.includes('async function deliverGroupMessage(text)') && app.includes('data-grp-retry') && app.includes('#grpMessages'));
-// v3.8.6 ② 图片查看器双指缩放 / 双击 / 放大后拖动
+// v3.8.7 ② 图片查看器双指缩放 / 双击 / 放大后拖动
 check('图片查看器支持双指缩放 + 双击放大复原', app.includes('function initViewerSwipe()') && app.includes('window.xyViewerResetZoom') && app.includes('touchstart') && app.includes('is-zoomed') && read('public/glass.css').includes('.viewer-body{touch-action:none}'));
-// v3.8.6 ③ 跨零点自动刷新日期分隔（本机定时器 60s，零接口）
+// v3.8.7 ③ 跨零点自动刷新日期分隔（本机定时器 60s，零接口）
 check('跨零点日期分隔自动刷新', app.includes('function checkDayRollover()') && app.includes('setInterval(checkDayRollover, 60000)') && app.includes('let lastDayKey = dayKey(Date.now());'));
-// v3.8.6 ④ 快捷短语（本机 localStorage，最多 8 条）
+// v3.8.7 ④ 快捷短语（本机 localStorage，最多 8 条）
 check('快捷短语（本机 8 条 + ＋面板入口）', app.includes("QUICK_KEY = 'xy_quick_phrases_v1'") && app.includes('QUICK_MAX = 8') && app.includes('function openQuickSheet()') && html.includes('data-attach="quick"') && html.includes('id="quickMask"') && html.includes('id="quickList"'));
-// v3.8.6 ⑤ 浅色/蜜桃主题次要文字对比度提升（sub-ink / ink-3 加深，深色不变）
+// v3.8.7 ⑤ 浅色/蜜桃主题次要文字对比度提升（sub-ink / ink-3 加深，深色不变）
 check('浅色/蜜桃次要文字对比度达标（≥4.5）', read('public/glass.css').includes('--ink-3:#5F748C;') && read('public/glass.css').includes('--sub-ink:rgba(50,80,108,.86);') && read('public/glass.css').includes('--ink-3:#856071;') && read('public/glass.css').includes('--sub-ink:rgba(96,56,72,.86);'));
 if (releaseMode) {
-  check('正式包不再指向旧 3.5.0 ~ 3.8.3 的 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO' && update.apkUrl !== 'https://aka.doubaocdn.com/s/cVHktldxBU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/8ZRkE2yrUl' && update.apkUrl !== 'https://aka.doubaocdn.com/s/D6ky26klBN' && update.apkUrl !== 'https://aka.doubaocdn.com/s/MfkkQ9of6t' && update.apkUrl !== 'https://aka.doubaocdn.com/s/jXX9G2PVjL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/6Hk3gso6KC' && update.apkUrl !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrl !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrl !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrl !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrl !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrl !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrl !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrl !== 'https://aka.doubaocdn.com/s/KuLuRPupKr' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/5u7pvPvKv7' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrl !== 'https://aka.doubaocdn.com/s/tb8Fa5DMwq' && update.apkUrl !== 'https://aka.doubaocdn.com/s/ZmJ1HB8Oxc' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/tb8Fa5DMwq' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/ZmJ1HB8Oxc');
+  check('正式包不再指向旧 3.5.0 ~ 3.8.3 的 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO' && update.apkUrl !== 'https://aka.doubaocdn.com/s/cVHktldxBU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/8ZRkE2yrUl' && update.apkUrl !== 'https://aka.doubaocdn.com/s/D6ky26klBN' && update.apkUrl !== 'https://aka.doubaocdn.com/s/MfkkQ9of6t' && update.apkUrl !== 'https://aka.doubaocdn.com/s/jXX9G2PVjL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/6Hk3gso6KC' && update.apkUrl !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrl !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrl !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrl !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrl !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrl !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrl !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrl !== 'https://aka.doubaocdn.com/s/KuLuRPupKr' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/5u7pvPvKv7' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrl !== 'https://aka.doubaocdn.com/s/tb8Fa5DMwq' && update.apkUrl !== 'https://aka.doubaocdn.com/s/ZmJ1HB8Oxc' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/tb8Fa5DMwq' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/ZmJ1HB8Oxc' && update.apkUrl !== 'https://aka.doubaocdn.com/s/QruHVfCHhJ' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/QruHVfCHhJ' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/vlNRYVPfY5');
   /* v3.8.1 起双版本包：轻量版（无 OpenCode） + 内置 OpenCode 版（full，内置 4 个 liboc*.so） */
-  const apkLite = path.join(ROOT, 'dist/xinyu-v3.8.6-lite-official-1.0.apk');
-  const apkFull = path.join(ROOT, 'dist/xinyu-v3.8.6-full-official-1.0.apk');
+  const apkLite = path.join(ROOT, 'dist/xinyu-v3.8.7-lite-official-1.0.apk');
+  const apkFull = path.join(ROOT, 'dist/xinyu-v3.8.7-full-official-1.0.apk');
   check('轻量版 APK 已生成（不含 OpenCode）', fs.existsSync(apkLite) && fs.statSync(apkLite).size > 1000000 && fs.statSync(apkLite).size < 60 * 1024 * 1024, fs.existsSync(apkLite) ? fs.statSync(apkLite).size + ' bytes' : 'missing');
   check('内置 OpenCode 版 APK 已生成（约 260MB 级）', fs.existsSync(apkFull) && fs.statSync(apkFull).size > 60 * 1024 * 1024, fs.existsSync(apkFull) ? fs.statSync(apkFull).size + ' bytes' : 'missing');
   for (const [nm, apk] of [['lite', apkLite], ['full', apkFull]]) {
     if (!fs.existsSync(apk)) continue;
     const sha = crypto.createHash('sha256').update(fs.readFileSync(apk)).digest('hex');
-    const manifest = path.join(ROOT, 'dist/xinyu-v3.8.6-' + nm + '-official-1.0.sha256');
-    check('APK SHA256 校验文件（' + nm + '）', fs.existsSync(manifest) && read('dist/xinyu-v3.8.6-' + nm + '-official-1.0.sha256').includes(sha), sha);
+    const manifest = path.join(ROOT, 'dist/xinyu-v3.8.7-' + nm + '-official-1.0.sha256');
+    check('APK SHA256 校验文件（' + nm + '）', fs.existsSync(manifest) && read('dist/xinyu-v3.8.7-' + nm + '-official-1.0.sha256').includes(sha), sha);
   }
 }
 const failed = results.filter((x) => !x.ok);

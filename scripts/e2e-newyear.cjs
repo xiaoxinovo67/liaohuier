@@ -11,7 +11,7 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const EVD = path.join(ROOT, 'dist/v3.8.6-test-evidence');
+const EVD = path.join(ROOT, 'dist/v3.8.7-test-evidence');
 const DATA_DIR = path.join(ROOT, '.testdata/e2e-newyear');
 const CHROME = process.env.XY_CHROME || '/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome';
 const PASS = 'Test123456';
@@ -151,7 +151,7 @@ function fakeTimeScript({ offset }) {
     check('提前开场页无 pageerror', errs1b.length === 0, errs1b.join(' | ').slice(0, 200));
     await ctx1b.close();
 
-    // ===== 2) 12-31 20:00 手机 390x844：邀请、首页、12 个玩法全走一遍 =====
+    // ===== 2) 12-31 20:00 手机 390x844：邀请、首页、13 个玩法全走一遍 =====
     const FEST = '2026-12-31T20:00:00+08:00';
     const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     await ctx2.addInitScript(fakeTimeScript, { offset: Date.parse(FEST) - Date.now() });
@@ -169,7 +169,7 @@ function fakeTimeScript({ offset }) {
       const guide = await p2.$('.ny-guide .ny-text');
       if (guide) await guide.click();
     }
-    await p2.waitForFunction(() => document.querySelectorAll('#nyPage .ny-tile').length === 12, { timeout: 8000 });
+    await p2.waitForFunction(() => document.querySelectorAll('#nyPage .ny-tile').length === 13, { timeout: 8000 });
     const home = await p2.evaluate(() => {
       const tileEls = [...document.querySelectorAll('#nyPage .ny-tile')].map((b) => b.dataset.action);
       const text = document.querySelector('#nyPage').innerText;
@@ -180,7 +180,7 @@ function fakeTimeScript({ offset }) {
         shard: (document.querySelector('#nyShardCount') || {}).textContent || '',
       };
     });
-    check('390x844 跨年首页有 12 个玩法入口且无横向溢出', home.tiles.length === 12 && home.overflow <= 1 && /正式版 1\.0 纪念版/.test(home.text), JSON.stringify({ n: home.tiles.length, overflow: home.overflow, shard: home.shard, time: home.time }));
+    check('390x844 跨年首页有 13 个玩法入口且无横向溢出', home.tiles.length === 13 && home.overflow <= 1 && /正式版 1\.0 纪念版/.test(home.text), JSON.stringify({ n: home.tiles.length, overflow: home.overflow, shard: home.shard, time: home.time }));
     await p2.screenshot({ path: path.join(EVD, 'newyear-home-390.png') });
 
     const tileIssues = [];
@@ -188,7 +188,15 @@ function fakeTimeScript({ offset }) {
       try {
         await p2.click('#nyPage .ny-tile[data-action="' + act + '"]');
         await p2.waitForFunction((a) => document.querySelector('#xyNewYearRoot').dataset.page === a, act, { timeout: 5000 });
-        if (act === 'catch') {
+        if (act === 'firework') {
+          await p2.waitForSelector('#nyFwCanvas', { timeout: 5000 });
+          const fc = await p2.$('#nyFwCanvas');
+          await fc.click({ position: { x: 120, y: 150 } });
+          await p2.waitForFunction(() => { const i = xyNewYear.fireworkInfo(); return !!(i && i.running && i.bursts >= 1); }, { timeout: 6000 });
+          const fi = await p2.evaluate(() => xyNewYear.fireworkInfo());
+          await p2.waitForTimeout(180);
+          if (!fi || fi.bursts < 1 || !fi.running) tileIssues.push('firework:no burst ' + JSON.stringify(fi));
+        } else if (act === 'catch') {
           await p2.click('[data-action="catch-start"]');
           await p2.waitForTimeout(450);
           const g = await p2.evaluate(() => ({ g: xyNewYear.getDiagnostics().gameRunning, info: (document.querySelector('#nyCatchInfo') || {}).textContent || '' }));
@@ -258,7 +266,7 @@ function fakeTimeScript({ offset }) {
           await p2.waitForFunction(() => /本机样本|暂时整理失败/.test(document.querySelector('#nyReportWrap').innerText), { timeout: 10000 });
         } else if (act === 'badges') {
           const n = await p2.$$eval('.ny-badge', (els) => els.length);
-          if (n !== 12) tileIssues.push('badges:n=' + n);
+          if (n !== 13) tileIssues.push('badges:n=' + n);
         } else if (act === 'invite') {
           const t = await p2.evaluate(() => document.querySelector('#nyPage').innerText);
           if (!/房间邀请卡/.test(t)) tileIssues.push('invite:missing');
@@ -271,11 +279,11 @@ function fakeTimeScript({ offset }) {
         try { await p2.evaluate(() => { try { xyNewYear.open(); } catch {} }); } catch {}
       }
     }
-    check('12 个跨年玩法全部可进入并完成核心交互', tileIssues.length === 0, tileIssues.join(' | ').slice(0, 400));
+    check('13 个跨年玩法全部可进入并完成核心交互', tileIssues.length === 0, tileIssues.join(' | ').slice(0, 400));
 
     const nyData = await readNyData(p2);
     const dataB = Object.values(nyData)[0] || {};
-    check('本机玩法进度落盘（碎片/纪念章/愿望胶囊）', Array.isArray(dataB.badges) && ['bubble', 'wish', 'poster', 'sync'].every((b) => dataB.badges.includes(b)) && dataB.capsule && dataB.capsule.text === '写给自己的跨年愿望', JSON.stringify({ badges: dataB.badges, shards: dataB.shards, capsule: (dataB.capsule || {}).text }));
+    check('本机玩法进度落盘（碎片/纪念章/愿望胶囊）', Array.isArray(dataB.badges) && ['bubble', 'wish', 'poster', 'sync', 'firework'].every((b) => dataB.badges.includes(b)) && dataB.capsule && dataB.capsule.text === '写给自己的跨年愿望', JSON.stringify({ badges: dataB.badges, shards: dataB.shards, capsule: (dataB.capsule || {}).text }));
 
     // 安卓返回键：子页 → 首页 → 关闭
     await p2.click('#nyPage .ny-tile[data-action="badges"]');
@@ -289,9 +297,9 @@ function fakeTimeScript({ offset }) {
     await p2.evaluate(() => document.querySelector('[data-color-mode="dark"]').click());
     await p2.waitForTimeout(200);
     await p2.evaluate(() => xyNewYear.open());
-    await p2.waitForFunction(() => document.querySelectorAll('#nyPage .ny-tile').length === 12, { timeout: 5000 });
+    await p2.waitForFunction(() => document.querySelectorAll('#nyPage .ny-tile').length === 13, { timeout: 5000 });
     const darkInfo = await p2.evaluate(() => ({ dark: document.documentElement.classList.contains('xy-dark'), mode: document.documentElement.dataset.colorMode, tiles: document.querySelectorAll('#nyPage .ny-tile').length }));
-    check('深色模式下跨年首页正常渲染', darkInfo.dark && darkInfo.mode === 'dark' && darkInfo.tiles === 12, JSON.stringify(darkInfo));
+    check('深色模式下跨年首页正常渲染', darkInfo.dark && darkInfo.mode === 'dark' && darkInfo.tiles === 13, JSON.stringify(darkInfo));
     await p2.evaluate(() => document.querySelector('[data-color-mode="light"]').click());
     await p2.evaluate(() => xyNewYear.close());
 
@@ -332,6 +340,9 @@ function fakeTimeScript({ offset }) {
     await p3.click('#nyPage [data-action="countdown"]');
     await p3.waitForFunction(() => document.querySelector('#xyNewYearRoot').dataset.page === 'countdown', { timeout: 5000 });
     const firstNum = await p3.evaluate(() => (document.querySelector('#nyCountNumber') || {}).textContent || '');
+    // v3.8.7：等登录后首屏后台补齐（loadDefaultData / SSE onopen 的 scheduleResync）跑完，再开始计「跨零点业务请求」，
+    // 否则启动 resync 的尾巴恰好落进窗口会被误判（第 4 段只验证跨零点这一刻活动模块不发请求、不写 db）
+    await p3.waitForTimeout(1800);
     const dbFile = path.join(DATA_DIR, 'db.json');
     const statBefore = fs.statSync(dbFile);
     const markT = Date.now();
@@ -370,9 +381,9 @@ function fakeTimeScript({ offset }) {
     await registerFresh(p4, 'nye' + suffix, '跨年E');
     await waitNyReady(p4);
     await openFromInvite(p4);
-    await p4.waitForFunction(() => document.querySelectorAll('#nyPage .ny-tile').length === 12, { timeout: 8000 });
+    await p4.waitForFunction(() => document.querySelectorAll('#nyPage .ny-tile').length === 13, { timeout: 8000 });
     const small = await p4.evaluate(() => ({ overflow: document.documentElement.scrollWidth - window.innerWidth, tiles: document.querySelectorAll('#nyPage .ny-tile').length, minTap: Math.min(...[...document.querySelectorAll('#nyPage .ny-tile')].map((b) => Math.round(b.getBoundingClientRect().height))) }));
-    check('360x740 小屏首页无横向溢出、12 个入口完整', small.overflow <= 1 && small.tiles === 12, JSON.stringify(small));
+    check('360x740 小屏首页无横向溢出、13 个入口完整', small.overflow <= 1 && small.tiles === 13, JSON.stringify(small));
     await p4.screenshot({ path: path.join(EVD, 'newyear-home-360.png') });
     check('360 小屏页无 pageerror', errs4.length === 0, errs4.join(' | ').slice(0, 200));
     await ctx4.close();

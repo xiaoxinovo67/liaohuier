@@ -93,6 +93,8 @@
   let gameRaf = 0;
   let quizTimer = 0;
   let rhythmRaf = 0;
+  let fwRaf = 0;
+  let fwSession = null;
   let noticeTimer = 0;
   let resetTimer = 0;
   let posterUrl = '';
@@ -121,7 +123,7 @@
   function normalizeData(raw) {
     const d = Object.assign(freshData(), raw || {});
     d.shards = Array.isArray(d.shards) ? d.shards.filter((x) => SHARDS.includes(x)) : [];
-    d.badges = Array.isArray(d.badges) ? d.badges.filter((x) => typeof x === 'string').slice(0, 12) : [];
+    d.badges = Array.isArray(d.badges) ? d.badges.filter((x) => typeof x === 'string').slice(0, 14) : [];
     d.draws = d.draws && typeof d.draws === 'object' ? d.draws : {};
     d.games = d.games && typeof d.games === 'object' ? d.games : {};
     return d;
@@ -174,6 +176,7 @@
     { id: 'sync', icon: '🤝', name: '默契同频', desc: '完成一次双人默契题' },
     { id: 'wish', icon: '💌', name: '未来写信人', desc: '封存一个愿望胶囊' },
     { id: 'poster', icon: '🖼️', name: '新年设计师', desc: '生成一张本地海报' },
+    { id: 'firework', icon: '🎇', name: '烟花设计师', desc: '在掌心烟花放出一朵烟花' },
     { id: 'share', icon: '📮', name: '海风邮差', desc: '保存海报或复制邀请' },
     { id: 'shards', icon: '💎', name: '五光齐聚', desc: '集齐五片海光碎片' },
     { id: 'all', icon: '🏝️', name: '昕屿守夜人', desc: '获得其余全部纪念章' },
@@ -368,6 +371,7 @@
     cancelAnimationFrame(fxRaf); fxRaf = 0;
     cancelAnimationFrame(gameRaf); gameRaf = 0;
     cancelAnimationFrame(rhythmRaf); rhythmRaf = 0;
+    cancelAnimationFrame(fwRaf); fwRaf = 0; if (fwSession) clearTimeout(fwSession.holdTimer); fwSession = null;
     particles = []; fxBursts = 0; gameSession = null; quizSession = null; rhythmSession = null;
     const canvas = root && $('#nyFxCanvas', root); if (canvas) { canvas.hidden = true; clearCanvas(canvas); }
     de.removeAttribute('data-ny-countdown-open');
@@ -420,7 +424,7 @@
 
   function renderHome() {
     page.replaceChildren();
-    page.append(pageHead('HAI FENG COUNTDOWN', phase() === 'newyear' ? '2027，新年快乐' : '一起点亮昕屿', '液态玻璃保留，快乐留在本机；活动不增加业务请求和数据库写入。'));
+    page.append(pageHead('HAI FENG COUNTDOWN', phase() === 'newyear' ? '2027，新年快乐' : '一起点亮昕屿', '新玩法：掌心烟花 · 点哪炸哪、写名字上天；全部在本机完成。'));
     const hero = el('section', 'ny-hero glass');
     const badge = el('span', 'ny-version-badge', '正式版 1.0 纪念版');
     const time = el('div', 'ny-home-time'); time.id = 'nyHomeTime';
@@ -441,6 +445,7 @@
     const play = section('海岛游园会', '全部离线可玩');
     const grid = el('div', 'ny-grid');
     grid.append(
+      actionTile('firework', '✨', '掌心烟花', '点哪炸哪 · 写你的名字'),
       actionTile('catch', '🎇', '接烟花', '15 秒触控拾光'),
       actionTile('bubbles', '🫧', '玻璃解压池', '12 颗回弹玻璃球'),
       actionTile('blindbox', '🎁', '新年翻牌', '每天 3 次本地盲盒'),
@@ -451,7 +456,7 @@
       actionTile('sign', '🌊', '新年灵感签', '40 条祝福与小行动'),
       actionTile('poster', '🖼️', '新年海报', '本地生成 · 保存相册'),
       actionTile('report', '📖', '昕屿年度报告', '只统计本机最近 500 条'),
-      actionTile('badges', '🏝️', '跨年纪念章', data.badges.length + ' / 12 已点亮'),
+      actionTile('badges', '🏝️', '跨年纪念章', data.badges.length + ' / ' + BADGES.length + ' 已点亮'),
       actionTile('invite', '📮', '房间邀请卡', '手动复制 · 不读剪贴板')
     );
     play.append(grid); page.append(play);
@@ -582,6 +587,260 @@
     ctx.globalAlpha = 1;
     if (elapsed >= 3600) { particles = []; c.hidden = true; clearCanvas(c); fxRaf = 0; return; }
     fxRaf = requestAnimationFrame(drawFireworks);
+  }
+
+
+  /* ================= v3.8.7 掌心烟花（纯本机 Canvas 小游戏：点哪炸哪 / 拖动画星河 / 长按大烟花 / 文字烟花 / 8 秒齐放 / 存图） ================= */
+  const FW_W = 360, FW_H = 450;
+  const FW_PALETTES = [
+    { id: 'sea', name: '海蓝', colors: ['#7FD0FF', '#B8ECFF', '#4CA6FF', '#EAF8FF'] },
+    { id: 'sakura', name: '樱花', colors: ['#FFB3CB', '#FF8FB1', '#FFE0EB', '#FFC9B0'] },
+    { id: 'gold', name: '鎏金', colors: ['#FFD98A', '#FFEBB8', '#FFB84D', '#FFF7DE'] },
+    { id: 'aurora', name: '极光', colors: ['#8EE6D0', '#C6B8FF', '#7FD0FF', '#B8FF9E'] },
+    { id: 'candy', name: '彩虹', colors: ['#FF7A9C', '#FFD166', '#7BD88F', '#6EC6FF', '#C39BFF'] },
+  ];
+  const FW_PATTERNS = [['peony', '牡丹'], ['heart', '爱心'], ['star', '五角星'], ['smile', '笑脸'], ['willow', '金柳']];
+
+  function renderFirework() {
+    page.replaceChildren(pageHead('PALM FIREWORKS', '掌心烟花 · 自己放', '全部在这台手机里燃烧：不联网、不加积分、不写服务器。'));
+    const wrap = section('烟花工坊', '点一下天空就开一朵');
+    const stage = el('div', 'ny-fw-stage');
+    const c = el('canvas', 'ny-fw-canvas'); c.id = 'nyFwCanvas'; c.width = 720; c.height = 900; c.setAttribute('aria-label', '掌心烟花画布');
+    const hint = el('div', 'ny-fw-hint', '点天空 → 放一朵 · 按住拖 → 画星河 · 长按松手 → 超级大烟花');
+    stage.append(c, hint);
+    const patRow = el('div', 'ny-fw-row');
+    FW_PATTERNS.forEach(([id, name], i) => {
+      const b = el('button', 'ny-chip ny-fw-chip' + (i === 0 ? ' is-on' : ''), name); b.type = 'button';
+      b.dataset.action = 'fw-pattern'; b.dataset.fwPattern = id; patRow.append(b);
+    });
+    const palRow = el('div', 'ny-fw-row ny-fw-pals');
+    FW_PALETTES.forEach((p, i) => {
+      const b = el('button', 'ny-chip ny-fw-chip ny-fw-pal' + (i === 0 ? ' is-on' : ''), p.name); b.type = 'button';
+      b.dataset.action = 'fw-palette'; b.dataset.fwPalette = p.id; b.style.setProperty('--dot', p.colors[0]); palRow.append(b);
+    });
+    const textRow = el('div', 'ny-fw-textrow');
+    const ti = el('input', 'ny-text-input ny-fw-input'); ti.id = 'nyFwText'; ti.type = 'text'; ti.maxLength = 6; ti.placeholder = '写 1~6 个字，放到天上（不填就用昵称）';
+    ti.setAttribute('aria-label', '文字烟花内容'); ti.autocomplete = 'off';
+    const tb = btn('✨ 放上天空', 'ny-primary', 'fw-text');
+    textRow.append(ti, tb);
+    const actRow = el('div', 'ny-inline-actions ny-fw-acts');
+    actRow.append(btn('🎆 8 秒齐放', 'ny-primary', 'fw-show'), btn('💾 存成图片', 'ny-ghost', 'fw-save'), btn('🔊 音效：开', 'ny-ghost', 'fw-sound'));
+    wrap.append(stage, patRow, palRow, textRow, actRow, el('p', 'ny-privacy', '提示：烟花只画在屏幕画布上；「存成图片」保存到系统下载/相册，不会上传。'));
+    page.append(wrap);
+    fwStartStudio();
+  }
+
+  function fwStartStudio() {
+    const c = $('#nyFwCanvas', root); if (!c) return;
+    const ctx = c.getContext('2d'); if (!ctx) return;
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    const s = fwSession = { c, ctx, rockets: [], parts: [], lastTs: 0, pattern: 'peony', palette: 0, sound: true, bursts: 0, firstBurst: false,
+      drag: null, holdTimer: 0, holdBig: false, showUntil: 0, nextShow: 0, noise: null };
+    const pts = (e) => { const r = c.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) * FW_W / r.width, 6, FW_W - 6), y: clamp((e.clientY - r.top) * FW_H / r.height, 6, FW_H - 6) }; };
+    c.onpointerdown = (e) => {
+      if (s.drag) return;
+      unlockAudio();
+      const p = pts(e); try { c.setPointerCapture(e.pointerId); } catch {}
+      s.drag = { id: e.pointerId, sx: p.x, sy: p.y, x: p.x, y: p.y, moved: false, lastSpark: 0 };
+      s.holdBig = false; clearTimeout(s.holdTimer);
+      s.holdTimer = setTimeout(() => { if (s.drag && !s.drag.moved) { s.holdBig = true; vibrate(20); notice('松手，放一朵超级大烟花'); } }, 520);
+    };
+    c.onpointermove = (e) => {
+      const d = s.drag; if (!d || d.id !== e.pointerId) return;
+      const p = pts(e); d.x = p.x; d.y = p.y;
+      if (Math.hypot(p.x - d.sx, p.y - d.sy) > 14) { d.moved = true; clearTimeout(s.holdTimer); s.holdBig = false; }
+      if (!d.moved) return;
+      const t = now(); if (t - d.lastSpark < 26) return; d.lastSpark = t;
+      const pal = FW_PALETTES[s.palette] || FW_PALETTES[0];
+      for (let i = 0; i < 3 && s.parts.length < 300; i++) s.parts.push({ x: p.x + (Math.random() - .5) * 6, y: p.y + (Math.random() - .5) * 6, px: p.x, py: p.y, vx: (Math.random() - .5) * .8, vy: .28 + Math.random() * .55, age: 0, life: 520 + randomIndex(380), size: 1.4 + Math.random() * 1.4, color: pal.colors[randomIndex(pal.colors.length)], drag: .97, grav: .012 });
+    };
+    const end = (e) => {
+      const d = s.drag; if (!d || d.id !== e.pointerId) return;
+      s.drag = null; clearTimeout(s.holdTimer);
+      if (e.type === 'pointercancel') return;
+      const p = pts(e);
+      if (d.moved) { fwBurst(s, p.x, p.y, s.pattern, 0.72); fwSfx(s, 'boom'); }
+      else if (s.holdBig) { fwBurst(s, p.x, p.y, 'willow', 1.25); fwBurst(s, p.x, p.y, s.pattern, 1); fwSfx(s, 'big'); }
+      else { fwLaunch(s, p.x, p.y, s.pattern, ''); fwSfx(s, 'launch'); }
+    };
+    c.onpointerup = end; c.onpointercancel = end;
+    fwRaf = requestAnimationFrame(fwLoop);
+  }
+
+  function fwLaunch(s, tx, ty, pattern, text) {
+    if (!s || s.rockets.length >= 5) return;
+    const x0 = clamp(FW_W / 2 + (tx - FW_W / 2) * .22 + (randomIndex(21) - 10) * 3, 26, FW_W - 26), y0 = FW_H - 4;
+    s.rockets.push({ x0, y0, x: x0, y: y0, px: x0, py: y0, tx, ty, t: 0, dur: 500 + randomIndex(220), pattern: pattern || 'peony', text: text || '' });
+  }
+
+  function fwTextPoints(text) {
+    const chars = String(text || '').trim().slice(0, 6); if (!chars) return [];
+    try {
+      const oc = document.createElement('canvas'); oc.width = 300; oc.height = 100;
+      const g = oc.getContext('2d'); if (!g) return [];
+      let size = 78, font = (z) => '900 ' + z + 'px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif';
+      g.font = font(size);
+      const w = g.measureText(chars).width; if (w > 292) { size = Math.max(26, Math.floor(size * 292 / w)); g.font = font(size); }
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(chars, 150, 52);
+      const img = g.getImageData(0, 0, 300, 100).data, step = lowDevice() ? 5 : 4, pts = [];
+      for (let yy = 2; yy < 100; yy += step) for (let xx = 0; xx < 300; xx += step) if (img[(yy * 300 + xx) * 4 + 3] > 120) pts.push({ x: (xx - 150) * .82, y: (yy - 52) * .82 });
+      if (pts.length > 180) { const keep = [], r = pts.length / 180; for (let i = 0; i < 180; i++) keep.push(pts[Math.floor(i * r)]); return keep; }
+      return pts;
+    } catch { return []; }
+  }
+
+  function fwBurst(s, x, y, pattern, scale, text) {
+    if (!s) return;
+    s.bursts++;
+    if (!s.firstBurst) { s.firstBurst = true; unlock('firework'); }
+    scale = scale || 1;
+    const pal = FW_PALETTES[s.palette] || FW_PALETTES[0], cols = pal.colors, cap = lowDevice() ? 180 : 330;
+    const push = (o) => { if (s.parts.length < cap) s.parts.push(Object.assign({ x, y, px: x, py: y, vx: 0, vy: 0, age: 0, life: 1000 + randomIndex(360), size: 1.8, drag: .972, grav: .024, color: cols[randomIndex(cols.length)] }, o)); };
+    if (pattern === 'text') {
+      const pts = fwTextPoints(text || '2027'); const cy = y - 12; let ok = pts.length > 0;
+      if (ok) { pts.forEach((p, i) => push({ sx: x + (Math.random() - .5) * 8, sy: cy + (Math.random() - .5) * 8, tx: x + p.x, ty: cy + p.y, life: 2500, size: 2.3, color: i % 3 === 0 ? '#FFFFFF' : cols[i % cols.length], seed: i * .7 })); return; }
+      pattern = 'peony';
+    }
+    const n0 = lowDevice() ? 28 : 52;
+    if (pattern === 'heart') {
+      for (let i = 0; i < n0; i++) {
+        const t = Math.PI * 2 * i / n0, hx = 16 * Math.pow(Math.sin(t), 3), hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+        push({ vx: hx * .085 * scale, vy: hy * .085 * scale, grav: .012, drag: .958, life: 1250 + randomIndex(320), size: 2.2, color: i % 4 === 0 ? '#FFEAF2' : cols[i % cols.length] });
+      }
+    } else if (pattern === 'star') {
+      const v = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 7 : 17; v.push([Math.cos(a) * r, Math.sin(a) * r]); }
+      for (let i = 0; i < 10; i++) { const a = v[i], b = v[(i + 1) % 10]; for (let k = 0; k < 3; k++) { const f = k / 3, px = a[0] + (b[0] - a[0]) * f, py = a[1] + (b[1] - a[1]) * f; push({ vx: px * .105 * scale, vy: py * .105 * scale, grav: .016, drag: .96, life: 1150 + randomIndex(300), size: 2.1, color: i % 2 ? cols[1] : cols[0] }); } }
+    } else if (pattern === 'smile') {
+      for (let i = 0; i < 24; i++) { const a = Math.PI * 2 * i / 24; push({ vx: Math.cos(a) * 1.9 * scale, vy: Math.sin(a) * 1.9 * scale, grav: .014, drag: .96, life: 1150, size: 2, color: cols[0] }); }
+      push({ vx: -.55 * scale, vy: -.85 * scale, grav: .01, drag: .96, life: 1150, size: 3, color: '#FFFFFF' }); push({ vx: .55 * scale, vy: -.85 * scale, grav: .01, drag: .96, life: 1150, size: 3, color: '#FFFFFF' });
+      for (let i = 0; i < 9; i++) { const a = Math.PI * .2 + i * Math.PI * .067; push({ vx: Math.cos(a) * 1.15 * scale, vy: Math.sin(a) * 1.15 * scale, grav: .012, drag: .96, life: 1150, size: 2.1, color: cols[1] }); }
+    } else if (pattern === 'willow') {
+      const n = lowDevice() ? 30 : 48;
+      for (let i = 0; i < n; i++) { const a = Math.PI * 2 * i / n + Math.random() * .2, sp = (1.3 + Math.random() * 2.1) * scale; push({ vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - .5, grav: .045, drag: .985, life: 1900 + randomIndex(700), size: 2.4, color: ['#FFD98A', '#FFE9B0', '#FFF4D6', '#FFC766'][i % 4] }); }
+    } else {
+      for (let i = 0; i < n0; i++) { const a = Math.PI * 2 * i / n0 + Math.random() * .1, sp = (.9 + randomIndex(4) * .62) * scale; push({ vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, grav: .026, drag: .972, life: 950 + randomIndex(420), size: 1.9 }); }
+    }
+    push({ vx: 0, vy: 0, life: 160, size: 7, color: '#FFFFFF', drag: 1, grav: 0 });
+  }
+
+  function fwLoop(ts) {
+    const s = fwSession; if (!s) { fwRaf = 0; return; }
+    if (document.hidden) { fwRaf = 0; return; }
+    if (!s.lastTs) s.lastTs = ts;
+    const dt = clamp(ts - s.lastTs, 0, 48); s.lastTs = ts;
+    const k = dt / 16.67, ctx = s.ctx;
+    if (s.showUntil) {
+      if (ts >= s.showUntil) { s.showUntil = 0; notice('齐放结束，接着自己放'); }
+      else if (ts >= s.nextShow) {
+        s.nextShow = ts + 220 + randomIndex(200);
+        fwLaunch(s, 40 + randomIndex(FW_W - 80), 48 + randomIndex(170), ['peony', 'heart', 'star', 'smile', 'willow'][randomIndex(5)], '');
+        if (s.showUntil - ts < 900 && randomIndex(2) === 0) fwBurst(s, 70 + randomIndex(FW_W - 140), 70 + randomIndex(150), 'peony', 1.1);
+        fwSfx(s, 'launch');
+      }
+    }
+    ctx.clearRect(0, 0, FW_W, FW_H);
+    ctx.lineCap = 'round'; ctx.globalCompositeOperation = 'lighter';
+    // 粒子
+    for (const p of s.parts) {
+      p.age += dt;
+      if (p.tx !== undefined) {
+        if (p.age < 300) { const f = 1 - Math.pow(1 - p.age / 300, 3); p.x = p.sx + (p.tx - p.sx) * f; p.y = p.sy + (p.ty - p.sy) * f; }
+        else if (p.age < 1250) { p.x = p.tx + Math.sin((p.age + p.seed) / 170) * .45; p.y = p.ty + Math.cos((p.age + p.seed) / 200) * .45; }
+        else { p.vx += (p.seed - 30) * .00006 * k; p.vy = Math.min(1.4, p.vy + .05 * k); p.x += p.vx * k; p.y += p.vy * k; }
+      } else {
+        p.px = p.x; p.py = p.y; p.vx *= Math.pow(p.drag, k); p.vy = p.vy * Math.pow(p.drag, k) + p.grav * k; p.x += p.vx * k; p.y += p.vy * k;
+      }
+    }
+    s.parts = s.parts.filter((p) => p.age < p.life);
+    for (const p of s.parts) {
+      const a = p.tx !== undefined ? (p.age > 1700 ? Math.max(0, 1 - (p.age - 1700) / 800) : 1) : Math.max(0, 1 - p.age / p.life);
+      ctx.globalAlpha = a; ctx.strokeStyle = p.color; ctx.fillStyle = p.color; ctx.lineWidth = p.size;
+      ctx.beginPath(); ctx.moveTo(p.px, p.py); ctx.lineTo(p.x, p.y); ctx.stroke();
+      if (p.tx !== undefined || p.size >= 2.2) ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    }
+    // 升空的烟花弹
+    for (const r of s.rockets) {
+      r.t += dt; const f = Math.min(1, r.t / r.dur), e = 1 - Math.pow(1 - f, 2);
+      r.px = r.x; r.py = r.y; r.x = r.x0 + (r.tx - r.x0) * e; r.y = r.y0 + (r.ty - r.y0) * e;
+      const pal = FW_PALETTES[s.palette] || FW_PALETTES[0], rc = pal.colors[0];
+      for (let i = 0; i < 2 && s.parts.length < 320; i++) s.parts.push({ x: r.x + (Math.random() - .5) * 3, y: r.y + Math.random() * 4, px: r.x, py: r.y, vx: (Math.random() - .5) * .4, vy: .5 + Math.random() * .7, age: 0, life: 360 + randomIndex(240), size: 1.5, color: rc, drag: .96, grav: .01 });
+      ctx.globalAlpha = .95; ctx.strokeStyle = rc; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(r.px, r.py); ctx.lineTo(r.x, r.y); ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(r.x, r.y, 2.4, 0, Math.PI * 2); ctx.fill();
+      if (f >= 1) { r.done = true; fwBurst(s, r.tx, r.ty, r.pattern, 1, r.text); fwSfx(s, r.pattern === 'text' ? 'big' : 'boom'); }
+    }
+    s.rockets = s.rockets.filter((r) => !r.done);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    fwRaf = requestAnimationFrame(fwLoop);
+  }
+
+  function fwSfx(s, kind) {
+    if (!s || !s.sound) return;
+    unlockAudio();
+    if (!audioCtx || audioCtx.state === 'suspended') { try { audioCtx && audioCtx.resume(); } catch {} }
+    if (!audioCtx || document.hidden) return;
+    try {
+      const t = audioCtx.currentTime;
+      if (kind === 'launch') {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(280, t); o.frequency.exponentialRampToValueAtTime(920, t + .42);
+        g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.04, t + .06); g.gain.exponentialRampToValueAtTime(.0001, t + .45);
+        o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + .5);
+      } else {
+        if (!s.noise) { const len = Math.floor(audioCtx.sampleRate * .5), buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2); s.noise = buf; }
+        const big = kind === 'big';
+        const src = audioCtx.createBufferSource(); src.buffer = s.noise;
+        const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(big ? 1600 : 2400, t); f.frequency.exponentialRampToValueAtTime(260, t + .45);
+        const g = audioCtx.createGain(); g.gain.setValueAtTime(big ? .2 : .1, t); g.gain.exponentialRampToValueAtTime(.0001, t + .5);
+        src.connect(f); f.connect(g); g.connect(audioCtx.destination); src.start(t);
+        if (big) { const o = audioCtx.createOscillator(), g2 = audioCtx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(38, t + .5); g2.gain.setValueAtTime(.22, t); g2.gain.exponentialRampToValueAtTime(.0001, t + .6); o.connect(g2); g2.connect(audioCtx.destination); o.start(t); o.stop(t + .62); }
+      }
+    } catch {}
+  }
+
+  function fwLaunchText() {
+    const s = fwSession; if (!s) return;
+    const inp = $('#nyFwText', root); let t = ((inp && inp.value) || '').trim().slice(0, 6);
+    if (!t) t = String((app() && app().state && app().state.me && app().state.me.nickname) || '2027').trim().slice(0, 6) || '2027';
+    if (inp) inp.value = t;
+    unlockAudio();
+    fwLaunch(s, FW_W / 2, 145 + randomIndex(40), 'text', t);
+    fwSfx(s, 'launch');
+    notice('文字烟花升空：' + t);
+  }
+
+  function fwStartShow() {
+    const s = fwSession; if (!s) return;
+    unlockAudio();
+    s.showUntil = performance.now() + 8000; s.nextShow = 0;
+    notice('8 秒齐放，开始！');
+  }
+
+  function fwSaveImage() {
+    const s = fwSession; if (!s) return;
+    try {
+      const out = document.createElement('canvas'); out.width = 720; out.height = 900;
+      const g = out.getContext('2d'); if (!g) return;
+      const sky = g.createLinearGradient(0, 0, 0, 900); sky.addColorStop(0, '#07182F'); sky.addColorStop(.55, '#0E2F55'); sky.addColorStop(1, '#17617F');
+      g.fillStyle = sky; g.fillRect(0, 0, 720, 900);
+      for (let i = 0; i < 70; i++) { g.globalAlpha = .25 + (i % 5) * .12; g.fillStyle = '#EAF6FF'; g.fillRect((i * 197) % 720, (i * 89) % 500, 2, 2); }
+      g.globalAlpha = 1;
+      g.fillStyle = 'rgba(9,32,58,.9)'; g.beginPath(); g.moveTo(0, 762); g.quadraticCurveTo(160, 718, 300, 752); g.quadraticCurveTo(420, 778, 520, 744); g.quadraticCurveTo(620, 712, 720, 756); g.lineTo(720, 900); g.lineTo(0, 900); g.closePath(); g.fill();
+      g.globalCompositeOperation = 'lighter'; g.drawImage(s.c, 0, 0, 720, 900); g.globalCompositeOperation = 'source-over';
+      g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.92)';
+      g.font = '700 32px "PingFang SC","Microsoft YaHei",sans-serif'; g.fillText('昕屿 · 海风跨年季', 360, 92);
+      g.font = '900 74px "PingFang SC","Microsoft YaHei",sans-serif'; g.fillText('2027', 360, 176);
+      g.font = '500 22px "PingFang SC","Microsoft YaHei",sans-serif'; g.fillStyle = 'rgba(214,236,255,.8)'; g.fillText('我在掌心放了一朵烟花 · ' + fmtDate(now()), 360, 856);
+      const name = 'xinyu-firework-2027-' + dayKey() + '.png';
+      out.toBlob(async (blob) => {
+        if (!blob) { notice('保存失败，请再试一次'); return; }
+        const bridge = window.XinyuNativeAudio;
+        if (bridge && typeof bridge.saveMediaBase64 === 'function') {
+          try { const b64 = await blobToBase64(blob); if (bridge.saveMediaBase64(b64, 'image/png', name)) { notice('烟花图片已保存到系统相册'); return; } } catch {}
+        }
+        downloadBlob(blob, name); notice('烟花图片已交给本机下载');
+      }, 'image/png');
+    } catch { notice('当前手机暂时无法导出图片'); }
   }
 
   function renderCatch() {
@@ -961,7 +1220,7 @@
 
   function renderBadges() {
     page.replaceChildren(pageHead('LOCAL KEEPSAKES', '跨年纪念章墙', '只保存在当前账号的本机空间，不加积分、不写服务器。'));
-    const wrap = section('12 枚纪念章', data.badges.length + ' / 12'); const grid = el('div', 'ny-badge-grid');
+    const wrap = section(BADGES.length + ' 枚纪念章', data.badges.length + ' / ' + BADGES.length); const grid = el('div', 'ny-badge-grid');
     BADGES.forEach((b) => {
       const on = data.badges.includes(b.id), item = el('div', 'ny-badge' + (on ? ' is-on' : ''));
       item.append(el('span', '', on ? b.icon : '◇'), el('b', '', b.name), el('small', '', b.desc)); grid.append(item);
@@ -1098,7 +1357,7 @@
     home: renderHome, countdown: renderCountdown, catch: renderCatch, bubbles: renderBubbles,
     blindbox: renderBlindbox, quiz: renderQuiz, rhythm: renderRhythm, match: renderMatch,
     wish: renderWish, sign: renderSign, poster: renderPoster, report: renderReport,
-    badges: renderBadges, invite: renderInvite,
+    badges: renderBadges, invite: renderInvite, firework: renderFirework,
   };
   const ACTIONS = {
     open: () => openRoot('home'), close: closeRoot, home: goHome,
@@ -1118,12 +1377,18 @@
     },
     'hidden-poster': () => { setPage('poster'); generatePoster('hidden'); },
     'invite-poster': () => { setPage('poster'); generatePoster('invite'); },
+    firework: () => setPage('firework'),
+    'fw-pattern': (b) => { if (!fwSession) return; fwSession.pattern = b.dataset.fwPattern || 'peony'; $$('[data-fw-pattern]', root).forEach((x) => x.classList.toggle('is-on', x === b)); },
+    'fw-palette': (b) => { if (!fwSession) return; fwSession.palette = Math.max(0, FW_PALETTES.findIndex((p) => p.id === b.dataset.fwPalette)); $$('[data-fw-palette]', root).forEach((x) => x.classList.toggle('is-on', x === b)); },
+    'fw-text': fwLaunchText, 'fw-show': fwStartShow, 'fw-save': fwSaveImage,
+    'fw-sound': (b) => { if (!fwSession) return; fwSession.sound = !fwSession.sound; b.textContent = fwSession.sound ? '🔊 音效：开' : '🔇 音效：关'; },
   };
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       clearTimeout(phaseTimer); phaseTimer = 0; clearTimeout(tickTimer); tickTimer = 0; clearTimeout(quizTimer); quizTimer = 0;
       cancelAnimationFrame(fxRaf); fxRaf = 0; cancelAnimationFrame(gameRaf); gameRaf = 0; cancelAnimationFrame(rhythmRaf); rhythmRaf = 0;
+      cancelAnimationFrame(fwRaf); fwRaf = 0; if (fwSession) { clearTimeout(fwSession.holdTimer); fwSession.drag = null; }
       if (nyMusic) { try { nyMusic.pause(); } catch {} }
       return;
     }
@@ -1133,6 +1398,7 @@
       else if (root.dataset.page === 'home') tickHome();
       else if (root.dataset.page === 'quiz' && quizSession && !quizSession.answered) { quizSession.deadline = performance.now() + 10000; tickQuiz(); }
       else if (root.dataset.page === 'catch' && gameSession) { const info = $('#nyCatchInfo', root); if (info) info.textContent = '切回来啦，请重新开始这一局'; gameSession = null; const b = $('[data-action="catch-start"]', root); if (b) { b.disabled = false; b.textContent = '重新开始'; } }
+      else if (root.dataset.page === 'firework' && fwSession) { fwSession.lastTs = 0; fwRaf = requestAnimationFrame(fwLoop); }
       else if (root.dataset.page === 'rhythm' && rhythmSession) { rhythmSession = null; const b = $('[data-action="rhythm-start"]', root); if (b) { b.disabled = false; b.textContent = '重新开始'; } }
     }
     schedulePhaseTick();
@@ -1152,6 +1418,7 @@
   window.xyNewYear = {
     open: () => openRoot('home'), close: closeRoot,
     isZeroQuiet: zeroQuiet,
+    fireworkInfo: () => (fwSession ? { running: !!fwRaf, rockets: fwSession.rockets.length, particles: fwSession.parts.length, pattern: fwSession.pattern, palette: (FW_PALETTES[fwSession.palette] || FW_PALETTES[0]).id, show: fwSession.showUntil > 0, bursts: fwSession.bursts, sound: fwSession.sound, badges: data ? data.badges.length : 0 } : null),
     getDiagnostics: () => ({ mounted, ready, enabled: runtimeEnabled, active: activeAt(), phase: phase(), rootOpen: !!(root && !root.hidden), particles: particles.length, fxRunning: !!fxRaf, gameRunning: !!gameRaf, quizTimer: !!quizTimer, dataKeyPrefix: PREFIX, localOnly: true }),
     // 仅供本地自动化验收：通过 Playwright 固定系统时钟，不提供服务器或账号测试后门。
     replay: () => { if (root && !root.hidden) celebrate(true); },
