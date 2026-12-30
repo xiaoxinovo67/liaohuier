@@ -906,3 +906,9 @@ input[type="url"], input[type="tel"], input[type="number"], textarea {
 }
 
 input[type="range"]:focus, input[type="range"]:focus-visible { outline: none !important; outline-offset: 0 !important; }
+
+/* 表情面板「最近使用」：贴在网格顶部的快捷区（只存本机，最多 12 个） */
+.pop-recent-label{grid-column:1/-1;font-size:11px;line-height:1.1;color:var(--ink-2);padding:2px 2px 0;margin:0}
+.pop-recent{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding-bottom:6px;margin-bottom:4px;border-bottom:1px dashed rgba(120,150,190,.28)}
+.pop-recent.kao{grid-template-columns:repeat(2,1fr)}
+html.xy-dark .pop-recent{border-bottom-color:rgba(255,255,255,.12)}

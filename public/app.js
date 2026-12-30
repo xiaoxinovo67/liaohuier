@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.6.4';
+  const APP_VERSION = '3.6.5';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.6.4';
+      l.href = 'liquid-dock.css?v=3.6.5';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.6.4';
+    s.src = 'liquid-dock.js?v=3.6.5';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -2742,11 +2742,37 @@
   const EMOJIS = ['😀','😄','😂','🥹','😊','😌','😮','🤔','👍','👏','🙏','👋','💪','✨','🔥','🎉','❤️','🌙','☕','🍃','🌧️','🌈','🎧','💡','🌊','🫧','🐚','🌅'];
   const STICKERS = ['(￣▽￣)ノ','( ´•︵•` )','(๑•̀ㅂ•́)و✧','( ｡•́︿•̀｡ )','(づ｡◕‿‿◕｡)づ','(￣y▽￣)~*','(ノへ￣、)','ヾ(≧▽≦*)o','( •̀ .̫ •́ )✧','(´▽`ʃ♡ƪ)','(⊙_⊙;)','(´-ω-`)'];
   let popMode = 'emoji';
+  /* 最近使用的表情/贴纸（只存本机，最多 12 个，按最近点过的排在前面） */
+  const RECENT_POP_KEY = 'xy_recent_pop', RECENT_POP_MAX = 12;
+  function getRecentPop() {
+    try {
+      const o = JSON.parse(store.get(RECENT_POP_KEY, '') || 'null');
+      if (o && typeof o === 'object') return { emoji: Array.isArray(o.emoji) ? o.emoji : [], sticker: Array.isArray(o.sticker) ? o.sticker : [] };
+    } catch {}
+    return { emoji: [], sticker: [] };
+  }
+  function rememberPop(kind, val) {
+    if (!val) return;
+    const key = kind === 'sticker' ? 'sticker' : 'emoji';
+    const o = getRecentPop();
+    o[key] = [val].concat(o[key].filter((x) => x !== val)).slice(0, RECENT_POP_MAX);
+    store.set(RECENT_POP_KEY, JSON.stringify(o));
+  }
   function renderPop() {
     const grid = $('#popGrid');
     grid.className = 'pop-grid' + (popMode === 'sticker' ? ' kao' : '');
     const frag = document.createDocumentFragment();
     const arr = popMode === 'emoji' ? EMOJIS : STICKERS;
+    const recent = getRecentPop()[popMode === 'sticker' ? 'sticker' : 'emoji'].filter((s) => arr.includes(s));
+    if (recent.length) {
+      frag.appendChild(el('div', 'pop-recent-label', '最近使用'));
+      const wrap = el('div', 'pop-recent' + (popMode === 'sticker' ? ' kao' : ''));
+      recent.forEach((s) => {
+        const b = el('button', '', s); b.type = 'button'; b.dataset.insert = s;
+        wrap.appendChild(b);
+      });
+      frag.appendChild(wrap);
+    }
     arr.forEach((s) => {
       const b = el('button', '', s); b.type = 'button'; b.dataset.insert = s;
       frag.appendChild(b);
@@ -2772,7 +2798,7 @@
     const tab = e.target.closest('[data-pop]');
     if (tab) { popMode = tab.dataset.pop; $$('[data-pop]').forEach((b) => b.classList.toggle('is-on', b === tab)); renderPop(); return; }
     const btn = e.target.closest('[data-insert]');
-    if (btn) { insertAtCursor((popMode === 'sticker' && inputEl.value && !/\s$/.test(inputEl.value) ? ' ' : '') + btn.dataset.insert); }
+    if (btn) { rememberPop(popMode, btn.dataset.insert); insertAtCursor((popMode === 'sticker' && inputEl.value && !/\s$/.test(inputEl.value) ? ' ' : '') + btn.dataset.insert); }
   });
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#emojiPop') && !e.target.closest('#btnEmoji')) {
