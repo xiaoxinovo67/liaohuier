@@ -114,11 +114,15 @@
   let matchSession = null;
   let reportCache = null;
   let previousBack = null;
+  /* v3.9.3 零点跨年时刻（全屏倒数 / 零点烟花 / 祝福刷屏）运行态 */
+  let zero = null, zeroTimer = 0, zeroRaf = 0, zeroBlessTimer = 0, zeroActTimer = 0;
+  let zeroMode = 'idle', zeroLoopMode = 'show', zeroLastSec = -1, zeroLastTs = 0, zeroShowStart = 0, zeroNextLaunch = 0;
+  let zeroParts = [], zeroRockets = [], zeroW = 0, zeroH = 0, zeroAuto = false, zeroBlessSeq = 0;
 
   function freshData() {
     return {
       version: 1,
-      shards: [], badges: [], invited: false, guideSeen: false, midnightSeen: false,
+      shards: [], badges: [], invited: false, guideSeen: false, midnightSeen: false, zeroAutoShown: false,
       lastSeenAt: 0, lastReturnCardDay: '', draws: {}, games: {}, capsule: null, wall: [], party: null,
       latestSign: null, commemorativeBubble: false, hiddenPoster: false,
     };
@@ -268,12 +272,15 @@
       if (rhythmSession && e.target.closest('[data-action="rhythm-hit"]')) rhythmHit();
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || !root || root.hidden) return;
+      if (e.key !== 'Escape') return;
+      if (zero && !zero.hidden) { e.preventDefault(); e.stopImmediatePropagation(); closeZero(); return; }
+      if (!root || root.hidden) return;
       const invite = $('#nyInvite', root); if (invite && !invite.hidden) { invite.hidden = true; return; }
       e.preventDefault(); e.stopImmediatePropagation(); goHome();
     }, true);
     previousBack = window.xyHandleBack;
     window.xyHandleBack = function nyBack() {
+      if (zero && !zero.hidden) { closeZero(); return true; }
       if (root && !root.hidden) {
         const invite = $('#nyInvite', root); if (invite && !invite.hidden) { invite.hidden = true; return true; }
         if (root.dataset.page && root.dataset.page !== 'home') { goHome(); return true; }
@@ -281,7 +288,7 @@
       }
       return previousBack ? previousBack.apply(this, arguments) : false;
     };
-    window.addEventListener('resize', () => { if (fxRaf) resizeFx(); if (wallSession && root && root.dataset.page === 'wall') wallStart(); });
+    window.addEventListener('resize', () => { if (fxRaf) resizeFx(); if (wallSession && root && root.dataset.page === 'wall') wallStart(); if (zeroRaf && zero && !zero.hidden) zeroResize(); });
     applyActivityVisibility();
   }
 
@@ -366,11 +373,13 @@
   function schedulePhaseTick() {
     clearTimeout(phaseTimer);
     if (document.hidden || !runtimeEnabled || !activeAt()) return;
-    const fast = phase() === 'peak' || !!(topBar && !topBar.hidden);
+    const t0 = now();
+    const fast = phase() === 'peak' || !!(topBar && !topBar.hidden) || zeroShouldAuto(t0) || (t0 < PEAK && PEAK - t0 < 61000);
     phaseTimer = setTimeout(() => {
       phaseTimer = 0; applyActivityVisibility();
       if (root) root.dataset.nyPhase = phase();
       refreshTopbar();
+      tickZero();
       if (root && !root.hidden && root.dataset.page === 'home') tickHome();
       if (activeAt()) schedulePhaseTick();
     }, fast ? 1000 : 30000);
@@ -491,7 +500,7 @@
     const track = el('div', 'ny-yearbar-track'); const fill = el('div', 'ny-yearbar-fill'); fill.id = 'nyYearFill';
     track.append(fill); const ytext = el('p', 'ny-yearbar-text'); ytext.id = 'nyYearText';
     year.append(track, ytext);
-    const sub = el('p', '', nyPh === 'newyear' ? '错过零点也没关系，1 月 1–3 日都能补看烟花、补领纪念章。' : '12 月 31 日 23:55 · 自愿进入全屏倒数');
+    const sub = el('p', '', nyPh === 'newyear' ? '错过零点也没关系，1 月 1–3 日都能补看烟花、补领纪念章。' : '12 月 31 日 23:55 全屏倒数 · 零点烟花齐放');
     hero.append(tag, badge, time, year, sub);
     const heroActions = el('div', 'ny-inline-actions');
     if (now() >= PEAK) heroActions.append(btn(phase() === 'newyear' ? '补看零点烟花' : '进入海岛倒数', 'ny-primary', 'countdown'));
@@ -593,7 +602,7 @@
     const label = el('p', '', now() >= MIDNIGHT ? '愿新的一年，慢慢说，也有人听。' : '最后 10 秒，光环会每秒亮起一次');
     ring.append(num); stage.append(ring, label);
     const actions = el('div', 'ny-inline-actions');
-    actions.append(btn('奏响本地新年歌曲', 'ny-ghost', 'music'), btn('生成新年海报', 'ny-primary', 'poster'));
+    actions.append(btn(now() >= MIDNIGHT ? '🎆 全屏补看零点烟花' : '⛶ 全屏倒数', 'ny-primary', 'zero'), btn('奏响本地新年歌曲', 'ny-ghost', 'music'), btn('生成新年海报', 'ny-ghost', 'poster'));
     stage.append(actions); page.append(stage);
     de.setAttribute('data-ny-countdown-open', '1');
     unlockAudio();
@@ -645,8 +654,9 @@
     } catch { notice('当前手机暂时无法播放，倒数和烟花不受影响'); }
   }
   function celebrate(replay) {
-    if (!replay && !data.midnightSeen) { data.midnightSeen = true; save(); unlock('midnight'); }
-    bell(); vibrate([40, 50, 80]); startFireworks();
+    if (!replay) zeroMarkSeen();
+    bell(); vibrate([40, 50, 80]);
+    zeroOpen(true, !!replay);
   }
   function resizeFx() {
     const c = $('#nyFxCanvas', root); if (!c) return;
@@ -694,6 +704,269 @@
     fxRaf = requestAnimationFrame(drawFireworks);
   }
 
+  /* ================= v3.9.3 零点跨年时刻（12-31 23:55 全屏倒数 → 00:00 零点烟花齐放 + 祝福刷屏；纯本机，不联网） ================= */
+  const ZERO_AUTO_UNTIL = MIDNIGHT + 15 * 60000;
+  const ZERO_PAL = ['#FFD98A', '#FFB84D', '#FF7A9C', '#7BD88F', '#6EC6FF', '#C39BFF', '#8EE6D0', '#FFF3D0'];
+  const ZERO_BLESS = [
+    '🎉 2027 新年快乐！', '愿所求皆如愿，所行皆坦途', '新的一年，慢慢说，也有人听 🌊', '2027，请多多关照 ✨',
+    '愿你在昕屿，遇见温暖的人', '跨年快乐！明年也要开开心心 🎆', '把 2026 的遗憾，都留在昨夜', '愿你 2027 的每一天，都有人陪你说晚安',
+    '新年好呀，岛民们 🏝️', '愿新的一年，有钱有闲有人陪', '2027，一起去更远的海 ⛵', '愿所有美好，都如约而至 🎊',
+    '新年第一句祝福：平安喜乐 🧧', '愿你的 2027，比烟花还绚烂', '零点已到，新的一年请满怀期待', '2026 再见，2027 你好 👋',
+    '愿新年，胜旧年 🔥', '祝你所遇皆良人，所行皆花路 🌸', '跨过今晚，我们都是新一年的人啦', '愿新年的海风，把好运吹向你 🍃',
+  ];
+  function zeroBuild() {
+    if (zero) return zero;
+    zero = el('section', 'ny-zero'); zero.id = 'nyZero'; zero.hidden = true;
+    zero.setAttribute('role', 'dialog'); zero.setAttribute('aria-modal', 'true'); zero.setAttribute('aria-label', '跨年零点倒数');
+    const sky = el('div', 'ny-zero-sky'); sky.setAttribute('aria-hidden', 'true');
+    const canvas = el('canvas', 'ny-zero-canvas'); canvas.id = 'nyZeroCanvas'; canvas.setAttribute('aria-hidden', 'true'); canvas.hidden = true;
+    const bless = el('div', 'ny-zero-bless'); bless.id = 'nyZeroBless'; bless.setAttribute('aria-hidden', 'true');
+    const top = el('div', 'ny-zero-top');
+    const chip = el('span', 'ny-zero-chip', '🎆 2026 → 2027'); chip.id = 'nyZeroChip';
+    const min = el('button', 'ny-zero-min', '去聊天'); min.id = 'nyZeroMin'; min.type = 'button'; min.dataset.zero = 'min'; min.setAttribute('aria-label', '关闭全屏倒数，先去聊天');
+    top.append(chip, min);
+    const main = el('div', 'ny-zero-main');
+    const ring = el('div', 'ny-zero-ring'); ring.id = 'nyZeroRing'; ring.setAttribute('aria-hidden', 'true');
+    const kicker = el('p', 'ny-zero-kicker', '距 2027 还有'); kicker.id = 'nyZeroKicker';
+    const num = el('div', 'ny-zero-num', '05:00'); num.id = 'nyZeroNum'; num.setAttribute('role', 'timer');
+    const sub = el('p', 'ny-zero-sub', '零点烟花准时燃放 · 可随时去聊天'); sub.id = 'nyZeroSub';
+    main.append(ring, kicker, num, sub);
+    const acts = el('div', 'ny-zero-actions'); acts.id = 'nyZeroActions'; acts.hidden = true;
+    acts.append(btn('🖼️ 新年海报', 'ny-primary', null, { zero: 'poster' }), btn('🎆 再放一次', 'ny-ghost', null, { zero: 'again' }), btn('💬 去聊天', 'ny-ghost', null, { zero: 'min' }));
+    zero.append(sky, canvas, bless, top, main, acts);
+    zero.addEventListener('click', zeroHandleClick);
+    document.body.appendChild(zero);
+    return zero;
+  }
+  function zeroMarkSeen() {
+    if (!ready || !data || data.midnightSeen) return false;
+    data.midnightSeen = true; save(); unlock('midnight');
+    return true;
+  }
+  function zeroShouldAuto(t = now()) {
+    return !!(ready && runtimeEnabled && !document.hidden && data && !data.zeroAutoShown && t >= PEAK && t <= ZERO_AUTO_UNTIL && !(zero && !zero.hidden));
+  }
+  function tickZero() {
+    if (!zeroShouldAuto()) return;
+    zeroOpen(true);
+  }
+  function zeroOpen(auto = false, replay = false) {
+    if (!ready || !runtimeEnabled || !activeAt()) return false;
+    zeroBuild();
+    if (auto && data && !data.zeroAutoShown) { data.zeroAutoShown = true; save(); }
+    zero.hidden = false;
+    zeroAuto = !!auto;
+    de.setAttribute('data-ny-zero-open', '1');
+    if (now() >= MIDNIGHT) {
+      if (!replay && data && !data.midnightSeen) { zeroMarkSeen(); zeroEnterNewyear('零点烟花为你绽放 · 点亮纪念章「倒数见证人」'); }
+      else zeroEnterNewyear(replay ? '再放一次零点烟花 · 2027 新年快乐' : '零点烟花为你绽放 · 2027 新年快乐');
+    } else zeroEnterCount();
+    return true;
+  }
+  function zeroEnterCount() {
+    zeroMode = 'count'; zeroLoopMode = 'show';
+    zero.classList.remove('is-newyear', 'is-static'); zero.dataset.fx = '';
+    cancelAnimationFrame(zeroRaf); zeroRaf = 0; zeroLastTs = 0; zeroParts = []; zeroRockets = [];
+    clearTimeout(zeroBlessTimer); zeroBlessTimer = 0; clearTimeout(zeroActTimer); zeroActTimer = 0;
+    const c = $('#nyZeroCanvas', zero); if (c) { c.hidden = true; clearCanvas(c); }
+    const box = $('#nyZeroBless', zero); if (box) box.replaceChildren();
+    const acts = $('#nyZeroActions', zero); if (acts) acts.hidden = true;
+    const chip = $('#nyZeroChip', zero); if (chip) chip.textContent = '🎆 2026 → 2027';
+    const ring = $('#nyZeroRing', zero); if (ring) ring.style.setProperty('--p', '0');
+    const num = $('#nyZeroNum', zero); if (num) num.className = 'ny-zero-num';
+    zeroLastSec = -1;
+    zeroTick(true);
+  }
+  function zeroLookNewyear(subText) {
+    zero.classList.remove('is-static'); zero.dataset.fx = '';
+    zero.classList.add('is-newyear');
+    const chip = $('#nyZeroChip', zero); if (chip) chip.textContent = '🎉 2027 已到';
+    const kicker = $('#nyZeroKicker', zero); if (kicker) kicker.textContent = '2027 · 新年快乐';
+    const num = $('#nyZeroNum', zero);
+    if (num) { num.className = 'ny-zero-num'; void num.offsetWidth; num.classList.add('is-year', 'is-beat'); num.textContent = '2027'; }
+    const sub = $('#nyZeroSub', zero); if (sub) sub.textContent = subText;
+    const acts = $('#nyZeroActions', zero); if (acts) acts.hidden = true;
+    clearTimeout(zeroActTimer);
+    zeroActTimer = setTimeout(() => { const a = zero && $('#nyZeroActions', zero); if (a && zero && !zero.hidden && zeroMode === 'newyear') a.hidden = false; }, reducedMotion() ? 900 : 5200);
+  }
+  function zeroEnterNewyear(subText) {
+    zeroMode = 'newyear';
+    clearTimeout(zeroTimer); zeroTimer = 0;
+    zeroLookNewyear(subText || '零点烟花为你绽放 · 2027 新年快乐');
+    zeroStartShow();
+    zeroBlessStart();
+  }
+  function zeroTick(first = false) {
+    if (!zero || zero.hidden || document.hidden) return;
+    clearTimeout(zeroTimer); zeroTimer = 0;
+    const ms = MIDNIGHT - now();
+    if (ms > 0) {
+      const total = Math.max(0, Math.ceil(ms / 1000));
+      if (first || total !== zeroLastSec) { zeroLastSec = total; zeroPaintCount(total, ms); }
+      zeroTimer = setTimeout(() => zeroTick(), 200);
+    } else zeroMidnight();
+  }
+  function zeroPaintCount(total, ms) {
+    const num = $('#nyZeroNum', zero); if (!num) return;
+    const single = total <= 10;
+    const txt = single ? String(total) : String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+    if (num.textContent !== txt) num.textContent = txt;
+    num.classList.toggle('is-big', single);
+    num.classList.toggle('is-hot', total <= 3);
+    if (single) { num.classList.remove('is-beat'); void num.offsetWidth; num.classList.add('is-beat'); }
+    const kicker = $('#nyZeroKicker', zero); if (kicker) kicker.textContent = total > 60 ? '距 2027 还有' : (total > 10 ? '最后一分钟' : (total > 3 ? '一起倒数' : '准备跨年'));
+    const sub = $('#nyZeroSub', zero); if (sub) sub.textContent = total > 60 ? '零点烟花准时燃放 · 可随时去聊天' : (total > 3 ? '举起手机 · 和昕屿一起倒数' : '2026 的最后几秒……');
+    const ring = $('#nyZeroRing', zero); if (ring) ring.style.setProperty('--p', clamp(1 - Math.max(0, ms) / (MIDNIGHT - PEAK), 0, 1).toFixed(3));
+    if (total === 3) vibrate([30, 40, 60]);
+  }
+  function zeroMidnight() {
+    clearTimeout(zeroTimer); zeroTimer = 0;
+    const first = zeroMarkSeen();
+    bell(); vibrate([40, 50, 80, 50, 120]);
+    zeroEnterNewyear(first ? '零点烟花为你绽放 · 点亮纪念章「倒数见证人」' : '零点烟花为你绽放 · 2027 新年快乐');
+  }
+  function zeroResize() {
+    const c = zero && $('#nyZeroCanvas', zero); if (!c) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, Number(config.fxDprCap) || 1.25);
+    zeroW = Math.max(1, innerWidth); zeroH = Math.max(1, innerHeight);
+    c.width = Math.round(zeroW * dpr); c.height = Math.round(zeroH * dpr);
+    const ctx = c.getContext('2d'); if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function zeroRocket() {
+    return { x: zeroW * (0.12 + randomIndex(76) / 100), y: zeroH + 12, ty: zeroH * (0.14 + randomIndex(26) / 100), vx: (randomIndex(9) - 4) * 0.14, vy: -(zeroH * (0.0085 + randomIndex(22) / 10000)), color: ZERO_PAL[randomIndex(ZERO_PAL.length)] };
+  }
+  function zeroBurst(x, y, color, low) {
+    const cap = low ? 200 : 440, n = low ? 18 : 34;
+    if (zeroParts.length + n > cap) zeroParts.splice(0, zeroParts.length + n - cap);
+    const bi = Math.max(0, ZERO_PAL.indexOf(color));
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI * 2 * i / n + randomIndex(14) / 100;
+      const sp = (1.8 + randomIndex(26) / 10) * (i % 2 ? 1 : 0.6);
+      zeroParts.push({ x, y, px: x, py: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.25, age: 0, life: 40 + randomIndex(26), color: i % 4 === 0 ? '#FFF7DE' : ZERO_PAL[(bi + (i % 3)) % ZERO_PAL.length], w: i % 3 === 0 ? 2.6 : 1.7 });
+    }
+  }
+  function zeroStartShow() {
+    const c = zero && $('#nyZeroCanvas', zero); if (!c) return;
+    if (reducedMotion()) { zero.classList.add('is-static'); zero.dataset.fx = 'static'; return; }
+    cancelAnimationFrame(zeroRaf); zeroRaf = 0;
+    zeroParts = []; zeroRockets = [];
+    c.hidden = false; zeroResize();
+    zeroLoopMode = 'show'; zeroShowStart = performance.now(); zeroLastTs = 0; zeroNextLaunch = 0;
+    zero.dataset.fx = 'running';
+    zeroRaf = requestAnimationFrame(zeroLoop);
+  }
+  function zeroAmbientStart() {
+    if (zeroRaf || reducedMotion()) return;
+    const c = zero && $('#nyZeroCanvas', zero); if (!c) return;
+    c.hidden = false; zeroResize();
+    zeroLoopMode = 'ambient'; zeroLastTs = 0; zero.dataset.fx = 'ambient';
+    zeroRaf = requestAnimationFrame(zeroLoop);
+  }
+  function zeroLoop(ts) {
+    const c = zero && $('#nyZeroCanvas', zero);
+    if (!c || !zero || zero.hidden || document.hidden) { zeroRaf = 0; return; }
+    const ctx = c.getContext('2d'); if (!ctx) { zeroRaf = 0; return; }
+    const show = zeroLoopMode === 'show';
+    if (!zeroLastTs) zeroLastTs = ts;
+    const dt = Math.min(2.2, Math.max(0.3, (ts - zeroLastTs) / 16.667)); zeroLastTs = ts;
+    const elapsed = show ? ts - zeroShowStart : 99999, low = lowDevice();
+    if (show && elapsed < 16000 && ts >= zeroNextLaunch) {
+      zeroRockets.push(zeroRocket());
+      if (elapsed < 600) zeroRockets.push(zeroRocket(), zeroRocket());
+      zeroNextLaunch = ts + (elapsed < 6500 ? 230 + randomIndex(110) : 850 + randomIndex(500));
+    }
+    ctx.clearRect(0, 0, zeroW, zeroH);
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    for (let i = zeroRockets.length - 1; i >= 0; i--) {
+      const r = zeroRockets[i];
+      r.x += r.vx * dt; r.y += r.vy * dt; r.vy += 0.1 * dt;
+      ctx.globalAlpha = 0.9; ctx.strokeStyle = r.color; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(r.x, r.y + 16 * dt); ctx.lineTo(r.x, r.y); ctx.stroke();
+      if (r.y <= r.ty || r.vy >= -1) { zeroRockets.splice(i, 1); zeroBurst(r.x, r.y, r.color, low); }
+    }
+    for (let i = zeroParts.length - 1; i >= 0; i--) {
+      const p = zeroParts[i];
+      p.px = p.x; p.py = p.y;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      const drag = Math.pow(0.985, dt);
+      p.vx *= drag; p.vy = p.vy * drag + 0.055 * dt; p.age += dt;
+      if (p.age >= p.life) { zeroParts.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.max(0, 1 - p.age / p.life) * 0.95; ctx.strokeStyle = p.color; ctx.lineWidth = p.w;
+      ctx.beginPath(); ctx.moveTo(p.px, p.py); ctx.lineTo(p.x, p.y); ctx.stroke();
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    if ((!zeroRockets.length && !zeroParts.length && (!show || elapsed > 16500)) || (show && elapsed > 28000)) {
+      zeroRaf = 0; zeroLastTs = 0; ctx.clearRect(0, 0, zeroW, zeroH); c.hidden = true;
+      zero.dataset.fx = 'done';
+      return;
+    }
+    zeroRaf = requestAnimationFrame(zeroLoop);
+  }
+  function zeroPopAt(x, y) {
+    if (reducedMotion()) return;
+    const low = lowDevice();
+    zeroBurst(x, y, ZERO_PAL[randomIndex(ZERO_PAL.length)], low);
+    zeroBurst(x + randomIndex(30) - 15, y - 14, ZERO_PAL[randomIndex(ZERO_PAL.length)], low);
+    if (zero && !zeroRaf) zeroAmbientStart();
+  }
+  function zeroBlessPool() {
+    const pool = ZERO_BLESS.slice();
+    if (data && data.wall && data.wall.length) data.wall.slice(0, 6).forEach((w) => { if (w && w.text) pool.unshift('🏮 你的愿望：' + String(w.text).slice(0, 24)); });
+    return pool;
+  }
+  function zeroBlessSpawn(pool, delay) {
+    const box = zero && $('#nyZeroBless', zero); if (!box) return;
+    while (box.children.length >= 8) box.removeChild(box.firstChild);
+    const item = el('span', 'ny-zero-msg ny-zero-msg--' + ['g', 'p', 'b'][randomIndex(3)], pool[zeroBlessSeq % pool.length]);
+    zeroBlessSeq++;
+    const lane = zeroBlessSeq % 8; item.style.top = (lane < 4 ? 8 + lane * 5 : 66 + (lane - 4) * 4) + (randomIndex(3) - 1) + '%';
+    item.style.animationDuration = (7.5 + randomIndex(30) / 10).toFixed(1) + 's';
+    if (delay) item.style.animationDelay = delay.toFixed(2) + 's';
+    box.appendChild(item);
+  }
+  function zeroBlessStart() {
+    const box = zero && $('#nyZeroBless', zero); if (!box) return;
+    clearTimeout(zeroBlessTimer); zeroBlessTimer = 0; box.replaceChildren(); zeroBlessSeq = 0;
+    if (reducedMotion()) return;
+    const pool = zeroBlessPool();
+    for (let i = 0; i < 4; i++) zeroBlessSpawn(pool, i * 0.18);
+    const next = () => {
+      if (!zero || zero.hidden || document.hidden || zeroMode !== 'newyear') { zeroBlessTimer = 0; return; }
+      zeroBlessSpawn(pool, 0);
+      zeroBlessTimer = setTimeout(next, 480 + randomIndex(420));
+    };
+    zeroBlessTimer = setTimeout(next, 700);
+  }
+  function zeroHandleClick(e) {
+    const b = e.target.closest('[data-zero]');
+    if (b) {
+      const act = b.dataset.zero;
+      if (act === 'min') closeZero();
+      else if (act === 'again') { if (zeroMode === 'newyear' && zero) { zeroStartShow(); zeroBlessStart(); const a = $('#nyZeroActions', zero); if (a) a.hidden = false; } }
+      else if (act === 'poster') { closeZero(); openRoot('poster'); }
+      return;
+    }
+    if (zeroMode === 'newyear') zeroPopAt(e.clientX, e.clientY);
+  }
+  function closeZero() {
+    if (!zero || zero.hidden) return;
+    zero.hidden = true;
+    de.removeAttribute('data-ny-zero-open');
+    clearTimeout(zeroTimer); zeroTimer = 0;
+    clearTimeout(zeroBlessTimer); zeroBlessTimer = 0;
+    clearTimeout(zeroActTimer); zeroActTimer = 0;
+    cancelAnimationFrame(zeroRaf); zeroRaf = 0; zeroLastTs = 0;
+    zeroParts = []; zeroRockets = [];
+    const c = $('#nyZeroCanvas', zero); if (c) { c.hidden = true; clearCanvas(c); }
+    const box = $('#nyZeroBless', zero); if (box) box.replaceChildren();
+    zero.classList.remove('is-newyear', 'is-static');
+    zeroMode = 'idle';
+  }
+  function zeroPause() {
+    cancelAnimationFrame(zeroRaf); zeroRaf = 0; zeroLastTs = 0;
+    clearTimeout(zeroTimer); zeroTimer = 0;
+    clearTimeout(zeroBlessTimer); zeroBlessTimer = 0;
+  }
 
   /* ================= v3.8.7 掌心烟花（纯本机 Canvas 小游戏：点哪炸哪 / 拖动画星河 / 长按大烟花 / 文字烟花 / 8 秒齐放 / 存图） ================= */
   const FW_W = 360, FW_H = 450;
@@ -1863,6 +2136,7 @@
     firework: () => setPage('firework'),
     wall: () => setPage('wall'), 'wall-launch': wallLaunch, 'wall-light': (b) => wallLight(b),
     party: () => setPage('party'),
+    zero: () => zeroOpen(false, now() >= MIDNIGHT),
     'fw-pattern': (b) => { if (!fwSession) return; fwSession.pattern = b.dataset.fwPattern || 'peony'; $$('[data-fw-pattern]', root).forEach((x) => x.classList.toggle('is-on', x === b)); },
     'fw-palette': (b) => { if (!fwSession) return; fwSession.palette = Math.max(0, FW_PALETTES.findIndex((p) => p.id === b.dataset.fwPalette)); $$('[data-fw-palette]', root).forEach((x) => x.classList.toggle('is-on', x === b)); },
     'fw-text': fwLaunchText, 'fw-show': fwStartShow, 'fw-save': fwSaveImage,
@@ -1875,9 +2149,14 @@
       cancelAnimationFrame(fxRaf); fxRaf = 0; cancelAnimationFrame(gameRaf); gameRaf = 0; cancelAnimationFrame(rhythmRaf); rhythmRaf = 0;
       cancelAnimationFrame(fwRaf); fwRaf = 0; if (fwSession) { clearTimeout(fwSession.holdTimer); fwSession.drag = null; }
       if (nyMusic) { try { nyMusic.pause(); } catch {} }
+      zeroPause();
       return;
     }
     applyActivityVisibility();
+    if (zero && !zero.hidden) {
+      if (zeroMode === 'newyear') { const a = $('#nyZeroActions', zero); if (a) a.hidden = false; zeroStartShow(); zeroBlessStart(); }
+      else { zeroLastSec = -1; zeroTick(true); }
+    }
     if (root && !root.hidden) {
       if (root.dataset.page === 'countdown') tickCountdown(true);
       else if (root.dataset.page === 'home') tickHome();
@@ -1892,23 +2171,33 @@
   window.addEventListener('xy:update-info', (e) => updateConfig(e.detail));
   window.addEventListener('xy:auth-hidden', () => {
     stopLoops();
+    closeZero();
     if (root) { root.hidden = true; root.dataset.page = ''; }
     ready = false; data = null; dataKey = ''; reportCache = null; partySession = null;
     de.removeAttribute('data-ny-active'); de.removeAttribute('data-ny-bubble'); de.removeAttribute('data-ny-countdown-open');
     if (headButton) headButton.hidden = true; if (sideButton) sideButton.hidden = true;
     revokePoster();
   });
-  window.addEventListener('pagehide', stopLoops);
+  window.addEventListener('pagehide', () => { stopLoops(); zeroPause(); });
 
   window.xyNewYear = {
     open: () => openRoot('home'), close: closeRoot,
     isZeroQuiet: zeroQuiet,
+    openZero: () => zeroOpen(false, now() >= MIDNIGHT),
+    zeroInfo: () => (zero ? {
+      exists: true, open: !zero.hidden, mode: zeroMode, auto: zeroAuto, fx: zeroRaf ? 1 : 0, fxState: zero.dataset.fx || '',
+      num: ($('#nyZeroNum', zero) || {}).textContent || '', kicker: ($('#nyZeroKicker', zero) || {}).textContent || '', sub: ($('#nyZeroSub', zero) || {}).textContent || '',
+      rockets: zeroRockets.length, particles: zeroParts.length, blessings: $$('.ny-zero-msg', zero).length,
+      actionsShown: !!($('#nyZeroActions', zero) && !$('#nyZeroActions', zero).hidden), newyear: zero.classList.contains('is-newyear'),
+      reduced: reducedMotion(), static: zero.classList.contains('is-static'),
+      autoShown: !!(data && data.zeroAutoShown), midnightSeen: !!(data && data.midnightSeen),
+    } : { exists: false, open: false }),
     wallInfo: () => (wallSession ? { running: !!wallRaf, lanterns: wallSession.lanterns.length, parts: wallSession.parts.length, wishes: data ? data.wall.length : 0, reduced: wallSession.reduced, ys: wallSession.lanterns.map((l) => Math.round(l.y)) } : null),
     partyInfo: () => (partySession ? { stage: partySession.stage, turn: partySession.turn, total: partySession.total, completed: partySession.completed, type: partySession.card ? partySession.card.type : '', players: partySession.players.map((p) => ({ name: p.name, score: p.score })), ranked: partySession.ranked ? partySession.ranked.map((r) => r.name + ':' + r.score) : null, saved: !!(data && data.party) } : null),
     fireworkInfo: () => (fwSession ? { running: !!fwRaf, rockets: fwSession.rockets.length, particles: fwSession.parts.length, pattern: fwSession.pattern, palette: (FW_PALETTES[fwSession.palette] || FW_PALETTES[0]).id, show: fwSession.showUntil > 0, bursts: fwSession.bursts, sound: fwSession.sound, badges: data ? data.badges.length : 0 } : null),
     getDiagnostics: () => ({ mounted, ready, enabled: runtimeEnabled, active: activeAt(), phase: phase(), rootOpen: !!(root && !root.hidden), particles: particles.length, fxRunning: !!fxRaf, gameRunning: !!gameRaf, quizTimer: !!quizTimer, dataKeyPrefix: PREFIX, localOnly: true }),
     // 仅供本地自动化验收：通过 Playwright 固定系统时钟，不提供服务器或账号测试后门。
-    replay: () => { if (root && !root.hidden) celebrate(true); },
+    replay: () => celebrate(true),
   };
   if (app() && app().state && app().state.booted) onReady();
 })();

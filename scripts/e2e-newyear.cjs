@@ -11,7 +11,7 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const EVD = path.join(ROOT, 'dist/v3.9.2-test-evidence');
+const EVD = path.join(ROOT, 'dist/v3.9.3-test-evidence');
 const DATA_DIR = path.join(ROOT, '.testdata/e2e-newyear');
 const CHROME = process.env.XY_CHROME || '/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome';
 const PASS = 'Test123456';
@@ -101,6 +101,14 @@ function fakeTimeScript({ offset }) {
       await p.click('#xyNewYearRoot .ny-head [data-action="home"]');
       await p.waitForFunction(() => document.querySelector('#xyNewYearRoot').dataset.page === 'home', { timeout: 5000 });
     }
+  }
+  async function closeZeroIfAuto(p) {
+    const shown = await p.waitForFunction(() => { const z = document.querySelector('#nyZero'); return z && !z.hidden; }, null, { timeout: 5000 }).then(() => true).catch(() => false);
+    if (shown) {
+      await p.evaluate(() => { const b = document.querySelector('#nyZero [data-zero="min"]'); if (b) b.click(); });
+      await p.waitForFunction(() => { const z = document.querySelector('#nyZero'); return !z || z.hidden; }, null, { timeout: 2500 }).catch(() => {});
+    }
+    return shown;
   }
   async function openFromInvite(p) {
     await p.waitForFunction(() => {
@@ -355,6 +363,8 @@ function fakeTimeScript({ offset }) {
     const reqLog = []; p3.on('request', (r) => reqLog.push({ url: r.url(), at: Date.now(), method: r.method() }));
     await registerFresh(p3, 'nyd' + suffix, '跨年D');
     await waitNyReady(p3);
+    const zeroAuto3 = await closeZeroIfAuto(p3);
+    check('23:59:45 打开软件自动弹出全屏倒数（v3.9.3），可点「去聊天」收起', zeroAuto3 === true, String(zeroAuto3));
     await openFromInvite(p3);
     await p3.waitForFunction(() => !!document.querySelector('#nyPage [data-action="countdown"]'), { timeout: 8000 });
     await p3.click('#nyPage [data-action="countdown"]');
@@ -377,6 +387,7 @@ function fakeTimeScript({ offset }) {
       return {
         num: document.querySelector('#nyCountNumber').textContent,
         phase: d.phase, quiet: xyNewYear.isZeroQuiet(), fx: d.fxRunning,
+        zero: xyNewYear.zeroInfo(),
         canvasHidden: c ? c.hidden : null,
         data: Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('xy_ny_v1_ny-2027_'))) || '{}')),
       };
@@ -388,6 +399,8 @@ function fakeTimeScript({ offset }) {
       try { return JSON.parse(localStorage.getItem(k)).badges || []; } catch { return []; }
     });
     check('23:59 倒数显示秒数，跨零点后显示 2027 并触发本机烟花', /^\d+$/.test(String(beforeNum).trim()) && /2027/.test(after.num) && after.phase === 'newyear', JSON.stringify({ firstNum, beforeNum, num: after.num, phase: after.phase, fx: after.fx, canvasHidden: after.canvasHidden }));
+    const z3 = after.zero || {};
+    check('跨零点弹出全屏「零点跨年时刻」：2027 大字 + 零点烟花引擎运行 + 祝福刷屏', z3.open === true && z3.mode === 'newyear' && z3.newyear === true && z3.num === '2027' && z3.fxState === 'running' && z3.fx === 1, JSON.stringify({ open: z3.open, mode: z3.mode, num: z3.num, st: z3.fxState, fx: z3.fx, b: z3.blessings }));
     check('跨零点属于静默窗口且获得「倒数见证人」纪念章', after.quiet === true && midnightBadge.includes('midnight'), JSON.stringify({ quiet: after.quiet, badges: midnightBadge }));
     check('跨零点 0 业务请求、db.json 未被写入', apiReqs.length === 0 && statAfter.mtimeMs === statBefore.mtimeMs && statAfter.size === statBefore.size, JSON.stringify({ apiReqs: apiReqs.map((r) => r.url), mtimeSame: statAfter.mtimeMs === statBefore.mtimeMs, sizeSame: statAfter.size === statBefore.size }));
     await p3.screenshot({ path: path.join(EVD, 'newyear-midnight-390.png') });
@@ -414,6 +427,7 @@ function fakeTimeScript({ offset }) {
     const p5 = await ctx5.newPage(); const errs5 = []; p5.on('pageerror', (e) => errs5.push(String(e)));
     await registerFresh(p5, 'nyf' + suffix, '跨年F');
     await waitNyReady(p5);
+    const zeroAuto5 = await closeZeroIfAuto(p5);
     await openFromInvite(p5);
     await ctx5.setOffline(true);
     await p5.waitForFunction(() => !!document.querySelector('#nyPage [data-action="countdown"]'), { timeout: 5000 });
@@ -421,7 +435,9 @@ function fakeTimeScript({ offset }) {
     await p5.waitForFunction(() => document.querySelector('#xyNewYearRoot').dataset.page === 'countdown', { timeout: 5000 });
     await p5.evaluate(() => { window.__xyTimeOffset += 13000; });
     const offlineOk = await p5.waitForFunction(() => /2027/.test((document.querySelector('#nyCountNumber') || {}).textContent || ''), null, { timeout: 8000 }).then(() => true).catch(() => false);
-    check('断网时仍能进入倒数并完成零点烟花', offlineOk && errs5.length === 0, JSON.stringify({ offlineOk, errs: errs5.slice(0, 2) }));
+    await p5.waitForFunction(() => { const z = xyNewYear.zeroInfo(); return z.open === true && z.mode === 'newyear' && z.fxState === 'running'; }, null, { timeout: 3000 }).catch(() => {});
+    const z5 = await p5.evaluate(() => xyNewYear.zeroInfo());
+    check('断网时仍能进入倒数并完成零点烟花（含全屏零点时刻）', offlineOk && z5.open === true && z5.mode === 'newyear' && z5.newyear === true && z5.fxState === 'running' && errs5.length === 0, JSON.stringify({ offlineOk, auto5: zeroAuto5, z5: { open: z5.open, mode: z5.mode, st: z5.fxState, num: z5.num }, errs: errs5.slice(0, 2) }));
     await ctx5.close();
   } catch (e) {
     console.error('E2E fatal:', e);

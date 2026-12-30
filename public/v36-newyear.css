@@ -146,3 +146,36 @@ html[data-ny-countdown-open] #composer{visibility:hidden}
 .ny-party-rankrow i{flex:none;font-style:normal;font-weight:800;font-size:13px;color:#ffd98a;font-variant-numeric:tabular-nums}
 .ny-party-date{display:block;font-size:10.5px;color:rgba(226,243,255,.6)}
 @media(max-width:370px){.ny-party-text{font-size:16px}.ny-party-result{padding:14px 10px 12px}}
+
+/* v3.9.3 零点跨年时刻：全屏倒数 / 零点烟花齐放 / 祝福刷屏（独立覆盖层，纯本机） */
+.ny-zero[hidden],.ny-zero [hidden]{display:none!important}
+html[data-ny-zero-open] #composer{visibility:hidden}
+.ny-zero{position:fixed;inset:0;z-index:7000;overflow:hidden;color:#f7fcff;font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#160f33;isolation:isolate;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.ny-zero-sky{position:absolute;inset:0;background:radial-gradient(ellipse at 18% 10%,rgba(255,186,104,.42),transparent 46%),radial-gradient(ellipse at 84% 14%,rgba(255,92,104,.34),transparent 44%),radial-gradient(ellipse at 50% 108%,rgba(120,200,255,.38),transparent 62%),linear-gradient(165deg,#24103a 0%,#4a1a3e 46%,#0d3462 100%)}
+.ny-zero-sky:after{content:"";position:absolute;inset:0;background-image:radial-gradient(1.5px 1.5px at 12% 18%,rgba(255,255,255,.7),transparent),radial-gradient(1.5px 1.5px at 78% 12%,rgba(255,255,255,.6),transparent),radial-gradient(1px 1px at 42% 28%,rgba(255,255,255,.55),transparent),radial-gradient(1px 1px at 88% 36%,rgba(255,255,255,.5),transparent),radial-gradient(1.5px 1.5px at 26% 52%,rgba(255,255,255,.4),transparent);opacity:.8;pointer-events:none}
+.ny-zero-canvas{position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none}
+.ny-zero-bless{position:absolute;inset:0;z-index:2;overflow:hidden;pointer-events:none}
+.ny-zero-msg{position:absolute;left:100%;display:inline-block;padding:6px 12px;border:1px solid rgba(255,255,255,.26);border-radius:999px;background:rgba(10,30,60,.46);color:#f7fcff;font-size:12.5px;font-weight:600;line-height:1.35;white-space:nowrap;text-shadow:0 1px 8px rgba(0,0,0,.35);box-shadow:0 4px 16px rgba(0,0,0,.14);animation:nyZeroFlow linear forwards;will-change:transform}
+.ny-zero-msg--g{color:#FFE7B8;border-color:rgba(255,217,138,.5)}
+.ny-zero-msg--p{color:#FFD3E1;border-color:rgba(255,150,180,.42)}
+.ny-zero-msg--b{color:#CFEBFF;border-color:rgba(140,205,255,.42)}
+@keyframes nyZeroFlow{from{transform:translate3d(0,0,0)}to{transform:translate3d(calc(-100vw - 100%),0,0)}}
+.ny-zero-top{position:absolute;z-index:5;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 16px 0}
+.ny-zero-chip{display:inline-flex;align-items:center;min-height:32px;padding:6px 12px;border:1px solid rgba(255,255,255,.26);border-radius:999px;background:rgba(255,255,255,.1);color:#FFE7B8;font-size:12px;font-weight:600;letter-spacing:.04em;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.ny-zero-min{min-width:64px;min-height:44px;padding:0 16px;border:1px solid rgba(255,255,255,.34);border-radius:999px;background:rgba(12,34,64,.5);color:#f4fbff;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);touch-action:manipulation}
+.ny-zero-min:active{transform:scale(.96);opacity:.85}
+.ny-zero-main{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:70px 20px 120px;text-align:center;pointer-events:none}
+.ny-zero-ring{position:absolute;left:50%;top:50%;width:min(88vw,352px);aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);background:conic-gradient(from -90deg,rgba(255,217,138,.95) calc(var(--p,0) * 360deg),rgba(255,255,255,.09) 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 11px),#000 calc(100% - 10px));mask:radial-gradient(farthest-side,transparent calc(100% - 11px),#000 calc(100% - 10px));opacity:.9;transition:opacity .5s ease}
+.ny-zero.is-newyear .ny-zero-ring{opacity:0}
+.ny-zero-kicker{position:relative;margin:0 0 8px;color:#FFE7B8;font-size:13px;font-weight:600;letter-spacing:.3em;text-shadow:0 2px 12px rgba(0,0,0,.3)}
+.ny-zero-num{position:relative;color:#fff;font-size:clamp(64px,24vw,120px);font-weight:800;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(255,200,110,.55),0 8px 30px rgba(0,0,0,.3)}
+.ny-zero-num.is-big{font-size:clamp(128px,46vw,210px)}
+.ny-zero-num.is-hot{color:#FFD98A;text-shadow:0 0 44px rgba(255,150,90,.95),0 0 100px rgba(255,190,90,.55)}
+.ny-zero-num.is-year{font-size:clamp(88px,31vw,150px);background:linear-gradient(180deg,#FFF7DE 8%,#FFD98A 56%,#FF9E6B 96%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 0 26px rgba(255,180,90,.55))}
+.ny-zero-num.is-beat{animation:nyZeroPop .7s ease-out}
+@keyframes nyZeroPop{0%{transform:scale(1.16);opacity:.72}46%{transform:scale(.985);opacity:1}100%{transform:scale(1);opacity:1}}
+.ny-zero-sub{position:relative;max-width:330px;margin:16px 0 0;color:rgba(240,250,255,.86);font-size:13px;line-height:1.7;text-shadow:0 1px 10px rgba(0,0,0,.3)}
+.ny-zero-actions{position:absolute;z-index:5;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:0 12px}
+.ny-zero-actions .ny-btn{margin:0;min-height:44px;padding:10px 12px;font-size:12.5px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+@media(max-width:370px){.ny-zero-main{padding:64px 16px 128px}.ny-zero-kicker{letter-spacing:.2em;font-size:12px}.ny-zero-sub{font-size:12px}.ny-zero-min{padding:0 13px}}
+@media(prefers-reduced-motion:reduce){.ny-zero-bless{display:none}.ny-zero-num.is-beat{animation:none}.ny-zero-msg{animation:none}}
