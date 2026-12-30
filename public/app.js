@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.6.5';
+  const APP_VERSION = '3.6.6';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.6.5';
+      l.href = 'liquid-dock.css?v=3.6.6';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.6.5';
+    s.src = 'liquid-dock.js?v=3.6.6';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -1480,16 +1480,18 @@
     return state.view === 'chat' ? state.currentRoomId : '';
   }
   function roomListSignature() {
-    // 桌面侧栏：房间名、未读、最后消息时间
+    // 桌面侧栏：房间名、未读、最后消息时间、有没有草稿
     return JSON.stringify([
       state.unread,
+      draftRoomSig(),
       state.rooms.map((r) => [r.id, r.name, r.last && r.last.ts || 0]),
     ]);
   }
   function mobileRoomSignature() {
-    // 手机端频道条只显示 名称 + 未读数，不含最后消息时间 → 来新消息时不重建
+    // 手机端频道条只显示 名称 + 未读数 + 有无草稿，不含最后消息时间 → 来新消息时不重建
     return JSON.stringify([
       state.unread,
+      draftRoomSig(),
       state.rooms.map((r) => [r.id, r.name]),
     ]);
   }
@@ -1527,6 +1529,7 @@
       b.classList.toggle('is-active', !!activeRoom && activeRoom === r.id);
       b.appendChild(icon('i-hash'));
       b.appendChild(el('span', '', r.name));
+      if (hasRoomDraft(r.id)) { const dk = el('span', 'draft-mark', '草稿'); dk.title = '这个频道有没发完的草稿'; b.appendChild(dk); }
       const unread = state.unread[r.id] || 0;
       if (unread > 0) {
         const badge = el('b', 'unread', unread > 99 ? '99+' : String(unread));
@@ -1556,6 +1559,7 @@
       b.appendChild(icon('i-hash'));
       const unread = state.unread[r.id] || 0;
       b.appendChild(el('span', '', r.name + (unread > 0 ? ' · ' + (unread > 99 ? '99+' : unread) : '')));
+      if (hasRoomDraft(r.id)) { const dk = el('span', 'draft-mark', '草稿'); dk.title = '这个频道有没发完的草稿'; b.appendChild(dk); }
       frag.appendChild(b);
     });
     const add = el('button', 'mroom-chip add');
@@ -1775,6 +1779,8 @@
     state.messages = []; state.localRoomMsgs = []; state.roomLoadedLocal = ''; state.msgEls.clear(); $('#msgList').replaceChildren();
     state.hasMoreOlder = false; state.serverHasMore = false; state.nextBefore = 0; state.loadingOlder = false;
     setView('chat');
+    // F3：不等消息加载完，先把这个频道上次没发完的草稿填回输入框
+    if (loadRoomDraft(id)) toast('已恢复上次没发完的草稿');
     api('/api/rooms/' + encodeURIComponent(id) + '/focus', { method: 'POST', body: {} }).then(() => { try { window.dispatchEvent(new CustomEvent('xy:room', { detail: { roomId: id } })); } catch {} }).catch(() => {});
     const req = ++state.roomReq;
     try {
@@ -2605,9 +2611,21 @@
   });
   btnSend.addEventListener('click', sendMessage);
   function draftKeyFor(roomId) { return 'xy_draft_' + roomId; }
+  function hasRoomDraft(roomId) {
+    if (!roomId) return false;
+    try { const v = localStorage.getItem(draftKeyFor(roomId)); return !!(v && v.trim()); } catch { return false; }
+  }
+  function draftRoomSig() {
+    // 只有「哪些频道有草稿」变了，频道列表才需要重建（加/去掉「草稿」小标）
+    try { return state.rooms.filter((r) => hasRoomDraft(r.id)).map((r) => r.id).join(','); } catch { return ''; }
+  }
   function loadRoomDraft(roomId) {
-    if (!roomId || !inputEl) return;
-    try { const v = localStorage.getItem(draftKeyFor(roomId)) || ''; if (v && !inputEl.value.trim()) { inputEl.value = v.slice(0, 4000); autoGrow(); } } catch {}
+    if (!roomId || !inputEl) return false;
+    try {
+      const v = localStorage.getItem(draftKeyFor(roomId)) || '';
+      if (v && !inputEl.value.trim()) { inputEl.value = v.slice(0, 4000); autoGrow(); return true; }
+    } catch {}
+    return false;
   }
   let draftSaveTimer = 0;
   function saveRoomDraft() {
@@ -2617,8 +2635,12 @@
       if (v.trim()) localStorage.setItem(draftKeyFor(state.currentRoomId), v.slice(0, 4000));
       else localStorage.removeItem(draftKeyFor(state.currentRoomId));
     } catch {}
+    if (state.booted) { try { renderRooms(); } catch {} }
   }
-  function clearRoomDraft(roomId) { try { localStorage.removeItem(draftKeyFor(roomId)); } catch {} }
+  function clearRoomDraft(roomId) {
+    try { localStorage.removeItem(draftKeyFor(roomId)); } catch {}
+    if (state.booted) { try { renderRooms(); } catch {} }
+  }
   /* v3.6.4 F1：本机「上次看到这里」未读分割线（纯 localStorage，不发请求、不改服务器） */
   function readMarkKey(roomId) { return 'xy_read_' + roomId; }
   function getReadMark(roomId) {
@@ -6405,12 +6427,12 @@
   /* ================= 启动 ================= */
   window.addEventListener('online', () => { if (state.booted && !state.connected) scheduleResync(120); });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { lastHiddenAt = Date.now(); try { markRoomRead(state.currentRoomId); } catch {} return; }
+    if (document.hidden) { lastHiddenAt = Date.now(); try { markRoomRead(state.currentRoomId); } catch {} try { saveRoomDraft(); } catch {} return; }
     onAppVisible();
   });
   window.addEventListener('pageshow', (e) => { if (e.persisted && state.booted) onAppVisible(); });
   window.addEventListener('beforeunload', () => { try { markRoomRead(state.currentRoomId); } catch {} try { if (state.es) state.es.close(); } catch {} });
-  window.addEventListener('pagehide', () => { try { markRoomRead(state.currentRoomId); } catch {} });
+  window.addEventListener('pagehide', () => { try { markRoomRead(state.currentRoomId); } catch {} try { saveRoomDraft(); } catch {} });
   try { bindNotifyUI(); bindQuietUI(); bindColorModeUI(); bindChatSwipeDismiss(); } catch (e) { console.warn('notify/quiet/color init', e); }
   /* 弱网发送队列：网络恢复/切回前台时自动重试失败消息（失败期间保留“重试”按钮） */
   let autoRetrying = false;

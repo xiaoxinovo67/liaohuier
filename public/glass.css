@@ -912,3 +912,7 @@ input[type="range"]:focus, input[type="range"]:focus-visible { outline: none !im
 .pop-recent{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding-bottom:6px;margin-bottom:4px;border-bottom:1px dashed rgba(120,150,190,.28)}
 .pop-recent.kao{grid-template-columns:repeat(2,1fr)}
 html.xy-dark .pop-recent{border-bottom-color:rgba(255,255,255,.12)}
+
+/* v3.6.6 F3：频道列表「草稿」小标（表示该频道有没发完的草稿，纯本机） */
+.draft-mark{flex:none;font-size:10px;line-height:1;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:3px 4px;white-space:nowrap}
+.mroom-chip .draft-mark{flex:none;font-size:10px;line-height:1;padding:2px 4px;margin-left:2px}
