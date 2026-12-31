@@ -9,20 +9,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https: http:; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.9.7" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.9.7">
-<link rel="stylesheet" href="glass.css?v=3.9.7">
-<link rel="stylesheet" href="wallpapers.css?v=3.9.7">
-<link rel="stylesheet" href="games-online.css?v=3.9.7">
-<link rel="stylesheet" href="voice-hall.css?v=3.9.7">
-<link rel="stylesheet" href="listen-room.css?v=3.9.7">
-<link rel="stylesheet" href="points.css?v=3.9.7">
-<link rel="stylesheet" href="dress.css?v=3.9.7">
-<link rel="stylesheet" href="v32.css?v=3.9.7">
-<link rel="stylesheet" href="v33.css?v=3.9.7">
-<link rel="stylesheet" href="v34.css?v=3.9.7">
-<link rel="stylesheet" href="v35.css?v=3.9.7">
-<link rel="stylesheet" href="v36-newyear.css?v=3.9.7">
+<link rel="icon" href="favicon.svg?v=3.9.8" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.9.8">
+<link rel="stylesheet" href="glass.css?v=3.9.8">
+<link rel="stylesheet" href="wallpapers.css?v=3.9.8">
+<link rel="stylesheet" href="games-online.css?v=3.9.8">
+<link rel="stylesheet" href="voice-hall.css?v=3.9.8">
+<link rel="stylesheet" href="listen-room.css?v=3.9.8">
+<link rel="stylesheet" href="points.css?v=3.9.8">
+<link rel="stylesheet" href="dress.css?v=3.9.8">
+<link rel="stylesheet" href="v32.css?v=3.9.8">
+<link rel="stylesheet" href="v33.css?v=3.9.8">
+<link rel="stylesheet" href="v34.css?v=3.9.8">
+<link rel="stylesheet" href="v35.css?v=3.9.8">
+<link rel="stylesheet" href="v36-newyear.css?v=3.9.8">
 </head>
 <body>
 
@@ -467,7 +467,10 @@
       </div>
       <div class="dm-conv-card">
         <div class="col-head"><div><h3>私聊与群聊</h3><p>好友私聊和群聊都搬到「消息」里了，点开就是整扇窗口，不再弹小卡片。</p></div><span class="soft-badge" id="dmUnreadCount">0</span></div>
-        <button class="btn btn-ghost" type="button" id="btnGoMessages">去消息中心 →</button>
+        <div class="dm-conv-acts">
+          <button class="btn btn-ghost" type="button" id="btnGoMessages">去消息中心 →</button>
+          <button class="btn btn-ghost" type="button" id="btnMeetFromFriends">💞 交友广场</button>
+        </div>
       </div>
       <div class="friends-grid">
         <div class="friend-col">
@@ -494,6 +497,12 @@
           <div><p class="eyebrow">MESSAGES</p><h2>消息</h2><p>私聊和群聊都在这里，点开就是一整扇窗口。</p></div>
           <button class="btn btn-ghost" type="button" id="btnMsgFriends">好友管理</button>
         </div>
+        <!-- v3.9.8 NY-9 交友广场入口：打开「交友广场 · 跨年找搭子」（复用漂流瓶/资料/好友申请现有接口） -->
+        <button class="meet-entry" type="button" id="btnMeetEntry">
+          <span class="meet-entry-ico" aria-hidden="true">💞</span>
+          <span class="meet-entry-main"><b>交友广场 · 跨年找搭子</b><span>看看广场上想聊天的人，发一张找搭子卡片</span></span>
+          <span class="meet-entry-go" aria-hidden="true">›</span>
+        </button>
         <div class="msg-sec-row">
           <div class="msg-sec-title"><b>群聊</b><span id="msgGroupCount">0</span></div>
           <button class="btn btn-primary btn-sm" type="button" id="btnNewGroup">＋ 新建群聊</button>
@@ -551,6 +560,35 @@
           <input id="aiInput" type="text" maxlength="2000" placeholder="和 AI 说点什么…" autocomplete="off" aria-label="AI 私聊消息">
           <button type="submit" id="aiSend">发送</button>
         </form>
+      </div>
+      <!-- v3.9.8 NY-9 交友广场 v1：跨年找搭子（前端只用现有 /api/bottles、/api/bottles/plaza、/api/users/:id/profile、/api/friends/request，零新接口） -->
+      <div class="msg-chat-pane meet-pane" id="meetPane" hidden>
+        <div class="msg-chat-head meet-head">
+          <button class="icon-btn msg-back" type="button" id="btnMeetBack" aria-label="返回消息列表">‹</button>
+          <span class="dm-peer-avatar meet-avatar" aria-hidden="true">💞</span>
+          <div class="dm-peer"><b>交友广场</b><span id="meetSub">跨年找搭子 · 在漂流瓶里认识新朋友</span></div>
+          <button class="btn btn-primary btn-sm" type="button" id="btnMeetPost">＋ 找搭子</button>
+        </div>
+        <div class="meet-body" id="meetBody">
+          <div class="meet-compose" id="meetCompose" hidden>
+            <div class="meet-compose-title"><b>发一张「跨年找搭子」卡片</b><span>会放到漂流瓶广场，想找搭子的人都能看到</span></div>
+            <div class="meet-tags" id="meetTags" role="group" aria-label="找搭子标签">
+              <button class="meet-tag is-on" type="button" data-meet-tag="💬 聊天搭子" aria-pressed="true">💬 聊天搭子</button>
+              <button class="meet-tag" type="button" data-meet-tag="🎮 游戏搭子" aria-pressed="false">🎮 游戏搭子</button>
+              <button class="meet-tag" type="button" data-meet-tag="🎧 一起听歌" aria-pressed="false">🎧 一起听歌</button>
+              <button class="meet-tag" type="button" data-meet-tag="🎆 跨年倒数" aria-pressed="false">🎆 跨年倒数</button>
+              <button class="meet-tag" type="button" data-meet-tag="📚 学习搭子" aria-pressed="false">📚 学习搭子</button>
+              <button class="meet-tag" type="button" data-meet-tag="🌙 熬夜聊天" aria-pressed="false">🌙 熬夜聊天</button>
+            </div>
+            <textarea id="meetText" class="meet-text" maxlength="60" rows="2" placeholder="一句话介绍自己或想找什么样的搭子（最多 60 字，不写也行）" aria-label="找搭子卡片内容"></textarea>
+            <div class="meet-compose-foot"><span class="meet-left" id="meetLeft">还能写 60 字</span><button class="btn btn-ghost btn-sm" type="button" id="btnMeetCancel">收起</button><button class="btn btn-primary btn-sm" type="button" id="btnMeetSend">放上广场</button></div>
+          </div>
+          <div class="meet-sec-row"><b>🎆 跨年找搭子</b><span id="meetBuddyCount">0</span></div>
+          <div class="meet-list" id="meetBuddyList"><div class="mini-empty">正在加载…</div></div>
+          <div class="meet-sec-row"><b>💬 广场上想聊天的人</b><span id="meetChatCount">0</span></div>
+          <div class="meet-list" id="meetChatList"><div class="mini-empty">正在加载…</div></div>
+          <div class="meet-hint">💡 这里只展示大家自己发在漂流瓶广场的公开内容，不会显示任何账号隐私；点卡片看资料，加好友要对方同意才会成为好友。</div>
+        </div>
       </div>
     </section>
 
@@ -814,7 +852,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.9.7 · 进入软件时优先提醒新版本</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.9.8 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -1093,15 +1131,15 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.9.7"></script>
-<script src="app.js?v=3.9.7" defer></script>
-<script src="games-online.js?v=3.9.7" defer></script>
-<script src="voice-hall.js?v=3.9.7" defer></script>
-<script src="listen-room.js?v=3.9.7" defer></script>
-<script src="points.js?v=3.9.7" defer></script>
-<script src="dress.js?v=3.9.7" defer></script>
-<script src="v34.js?v=3.9.7" defer></script>
-<script src="v35.js?v=3.9.7" defer></script>
-<script src="newyear.js?v=3.9.7" defer></script>
+<script src="config.js?v=3.9.8"></script>
+<script src="app.js?v=3.9.8" defer></script>
+<script src="games-online.js?v=3.9.8" defer></script>
+<script src="voice-hall.js?v=3.9.8" defer></script>
+<script src="listen-room.js?v=3.9.8" defer></script>
+<script src="points.js?v=3.9.8" defer></script>
+<script src="dress.js?v=3.9.8" defer></script>
+<script src="v34.js?v=3.9.8" defer></script>
+<script src="v35.js?v=3.9.8" defer></script>
+<script src="newyear.js?v=3.9.8" defer></script>
 </body>
 </html>

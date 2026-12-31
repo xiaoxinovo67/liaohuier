@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.9.7 · 正式版 1.0 · 双版本包 + AI 伴侣 v3 面板自定义 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
+# 昕屿 XIN ISLE · 聊天室（v3.9.8 · 正式版 1.0 · 双版本包 + 交友广场跨年找搭子 + AI 伴侣 v3 面板自定义 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,16 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.9.8（NY-9 交友广场 v1：跨年找搭子）
+
+- **入口**：消息中心 `#msgListPane` 顶部新增玻璃入口卡 `#btnMeetEntry`「💞 交友广场 · 跨年找搭子」（好友页 `#btnMeetFromFriends` 也有一个）；点开是 `#meetPane`（`.msg-chat-pane`，和私聊/群聊/AI 面板同级）：`#msgListPane` 隐藏、其它聊天面板隐藏、`state.meetOpen = true`；左上「‹」/ 手机返回键（`xyHandleBack`）/ Esc 都能收起回到消息列表，切去别的视图（`setView`）会自动收起。
+- **找搭子卡片**：发卡片＝`POST /api/bottles`，正文格式 `【跨年找搭子】#标签# 一句话`，`mood: '想聊天'`、`ttlDays: 3`；标签 6 个（💬 聊天搭子 / 🎮 游戏搭子 / 🎧 一起听歌 / 🎆 跨年倒数 / 📚 学习搭子 / 🌙 熬夜聊天），正文最多 60 字（不写也行，默认「跨年想找个搭子，一起聊天跨年～」），实时「还能写 N 字」；`meetParseBuddy()` 解析标签和正文。
+- **广场列表**：`GET /api/bottles/plaza?limit=60`（现有接口），前端分两组：「🎆 跨年找搭子」＝带前缀的卡片（作者头像、标签、正文、回应数）；「💬 广场上想聊天的人」＝其它 `mood === '想聊天'` 的瓶子（日常瓶不展示）。卡片按钮：我自己 → 「撤下卡片」（`DELETE /api/bottles/:id`）；已是好友 → 「💬 私聊 ta」（`openDM` 直接进私聊）；陌生人 → 「👋 打个招呼 / 👀 看资料」（`openUserProfile` 打开现有资料卡 `#modalUser`，里面「加好友」走现有 `POST /api/friends/request`，对方同意后再进广场按钮自动变「💬 私聊 ta」）。
+- **防刷 / 隐私**：`state.meetPosting` 防重复提交、按钮发送中置灰；失败（如 429 发得太快啦）toast 显示服务端原因、输入保留、按钮恢复可再发；只展示漂流瓶公开内容（昵称 + 正文），不显示用户名/令牌等账号信息；加好友必须对方同意。
+- **零新接口**：前端只用 `/api/bottles`、`/api/bottles/plaza`、`/api/bottles/:id`(DELETE)、`/api/users/:id/profile`、`/api/friends/request`、`/api/dm/:id/messages`；`server.js` 未改逻辑（只升版本号）。
+- **样式**（`public/glass.css` 末尾 v3.9.8 段）：`.meet-entry*`（入口玻璃卡）、`.meet-pane/.meet-body/.meet-sec-row/.meet-list/.meet-card(.is-mine)/.meet-who/.meet-meta/.meet-card-text/.meet-card-foot/.meet-act(.is-primary/.is-ghost)/.meet-hint`、`.meet-compose*/.meet-tags/.meet-tag(.is-on)/.meet-text/.meet-compose-foot/.meet-left`、深色覆盖 `html.xy-dark .meet-*`、`≤720` 与 `≤700 高` 压缩、`prefers-reduced-motion`；保留液态玻璃。
+- **验证**：新探针 `.testdata/probe-v398-meet.cjs` **37/37**（390×844 浅色：入口卡 → 广场分组（2 找搭子 + 2 想聊天，日常瓶不出现）→ 好友/陌生人按钮区分 → 表单 6 标签单选 + 60 字计数 + 不自动聚焦 → 发卡片（POST 体校验 + toast + 表单收起 + 我的卡片置顶带撤下）→ 只看现有接口 → 点陌生人卡片看资料「阿海」→ 加好友（toast + 按钮置灰）→ 对方同意后再进广场变「💬 私聊 ta」→ 点它直接进私聊 → 返回 → 撤下卡片（DELETE + 回到 2 张）→ 返回键 → 好友页入口 → `xyHandleBack` 收起；360×640 深色：无溢出/按钮 ≥36px/深色渐变生效 + 429 失败保留输入再点重试成功；全程 0 报错）；旧探针 probe-v397-comp3 28/28、probe-v396-comp2 25/25、probe-v395-comp 28/28、probe-v372-ai 54、probe-v381-oc 26/26、probe-v388-phone 28/28、probe-v389-region 12/12、probe-v390-ny 13/13、probe-v391-wall 15/15、probe-v392-party 29/29、probe-v393-zero 35/35、probe-v394-book、probe-v387-fw、probe-v37a、probe-v371-groups 全过；e2e-newyear 22/22、e2e-local-archive 19/19、e2e-login-restore 5/5；audit 117/117（--release 132/132）；perf `after-v398`（见 `dist/v3.9.8-test-evidence/perf-after-v398.json`）。截图 `dist/v3.9.8-test-evidence/meet-{entry-390,plaza-390,compose-390,mycard-390,profile-390,dark-360,dark-360-mycard}.png`。
 
 ## v3.9.7（NY-8 AI 伴侣 v3：面板自定义称呼 / 关系 / 语气 / 气泡配色 / 纪念日）
 
