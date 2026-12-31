@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.9.8 · 正式版 1.0 · 双版本包 + 交友广场跨年找搭子 + AI 伴侣 v3 面板自定义 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
+# 昕屿 XIN ISLE · 聊天室（v3.9.9 · 正式版 1.0 · 双版本包 + 交友广场 v2 认识新朋友与筛选 + 交友广场跨年找搭子 + AI 伴侣 v3 面板自定义 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,17 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.9.9（NY-10 交友广场 v2：认识一个新朋友 · 按喜好筛）
+
+- **入口**：交友广场 `#meetBody` 顶部新增玻璃入口 `#btnMeetMatch`「🎲 认识一个新朋友 · 随机抽一张新面孔 · 看对眼就打个招呼」；下方 `#meetFilters` 两行筛选胶囊 —— 第一行 `#meetRelRow`（全部 / 🟢 在线 / 🌱 新朋友，`data-meet-rel` 单选），第二行 `#meetTagRow`（全部标签 + 6 个短标签：💬 聊天 / 🎮 游戏 / 🎧 听歌 / 🎆 跨年 / 📚 学习 / 🌙 熬夜，`data-meet-ftag` 单选，值为完整标签名）。两行是「与」关系，可叠加；有筛选时 `#meetFilterSum` 显示「🔍 条件 · 找到 N 张卡片」。
+- **筛选逻辑**：`meetIsOnline(id)` 直接查客户端已有的 `state.online`（SSE presence 维护），**零额外请求**；`meetIsNew(id)` = 不是自己、不是好友、也没发过好友申请（`state.outgoingTo`）；找搭子卡片按解析出的标签精确匹配，想聊天瓶子按 `MEET_TAG_WORDS` 关键词匹配（如 🎮 游戏 → 游戏 / 开黑 / 五子棋 / 玩）；列表卡片 `data-meet-online=1/0` 并在 meta 前加「🟢 在线 · 」。
+- **划卡片「认识一个新朋友」**：全屏玻璃浮层 `#meetMatch`（`position:fixed; z-index:78`，盖住底部玻璃导航 70、低于资料卡弹窗 85）。牌堆 `meetBuildDeck()` = 广场里「想聊天」类卡片的作者（每人取最新一张，不含好友 / 已申请 / 自己 / 日常瓶）∪ 当前在线但没发卡的人（kind=online），`meetShuffle()` 随机洗牌。每张卡片 `meetMatchCardEl()`：头像、名字、🟢 在线/离线、称号 / 来岛天数（`profile.createdAt`）/ 已是好友 / 已申请好友、来源胶囊（找搭子标签 / 想聊天 / 在线中还没发卡片）、正文、「👀 看看 ta 的资料」；进入卡片时 `meetMatchLoadProfile()` 查一次 `GET /api/users/:id/profile`（结果缓存在 `state.meetProfileCache`，失败也缓存不重试死循环）。
+- **操作**：`#btnMeetMatchSkip`「🙈 跳过」左飞切下一张；`#btnMeetMatchHi`「👋 打招呼」= 现有 `POST /api/friends/request { userId }`（对方反向 pending 时直接成为好友并提示），成功后 `loadFriends(true)` 刷新并右飞切下一张；卡片支持真实触摸左滑跳过 / 右滑打招呼（`#meetMatchStage` touchstart/touchend，位移 ≥56px 且横向为主，`meetMatchSwipe`）；一轮看完出结束卡（跳过 / 打招呼统计 +「🔁 再洗一遍牌」重新构建牌堆，已申请的人不再出现）；没牌时出空态卡。失败（如 429 操作太快啦）toast 显示原因、卡片留在原处、按钮恢复可再点，不重复发。
+- **收起 / 返回**：`#btnMeetMatchClose`「×」与手机返回键 `xyHandleBack` 都先收浮层（返回广场）；`closeMeetMatch()` 在 `openDM` / `openGroup` / `openAiChat` / `resetDmState` / `closeMeet` / 打开广场时统一调用，避免浮层残留。`window.xyApp` 追加导出 `openMeetMatch, closeMeetMatch, renderMeetMatch, meetMatchAction, meetBuildDeck, meetIsOnline, meetCardPassesFilter`。
+- **零新接口**：全部复用 `/api/bottles/plaza`、`/api/users/:id/profile`、`/api/friends/request`、`/api/friends`，`server.js` 未改逻辑、没加路由、没多调 saveDb。
+- **样式**（`glass.css` 末尾 v3.9.9 段）：`.meet-match-entry` 玻璃入口、`.meet-fchip` / `.is-on` 胶囊（横滑条隐藏滚动条）、`.meet-filter-sum`、`.meet-live`；`.meet-match` 全屏渐变浮层（浅色 `.988/.978/.984` 近实底保留一丝透底）、`.meet-mcard` 玻璃卡片 + `meetCardIn` 入场 + `meetCardFlyL/R` 飞卡、`.meet-match-btn.is-skip/.is-hi` 大按钮（≥50px，≤720 时 44/50 自适应）；`html.xy-dark` 全套深色（浮层 `rgba(38,20,36,.992)`、卡片 `rgba(74,34,60,…)`）；`@media (max-height:700px)` 压缩；`prefers-reduced-motion` 与 `html[data-fx-off]` 关闭动画。
+- **验证**：`.testdata/probe-v399-match.cjs` 37/37（390×844 浅色：筛选 7 项 + 划卡片 13 项含真实 SSE 在线、真实触摸左滑、资料弹窗、返回键、请求白名单；360×640 深色 + reduced-motion：深色渐变、429 失败重试成功）；`scripts/audit-v36.cjs` 120/120（release 134/134）；全量回归 + perf 见 `dist/v3.9.9-test-evidence/`。
 
 ## v3.9.8（NY-9 交友广场 v1：跨年找搭子）
 

@@ -9,20 +9,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https: http:; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.9.8" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.9.8">
-<link rel="stylesheet" href="glass.css?v=3.9.8">
-<link rel="stylesheet" href="wallpapers.css?v=3.9.8">
-<link rel="stylesheet" href="games-online.css?v=3.9.8">
-<link rel="stylesheet" href="voice-hall.css?v=3.9.8">
-<link rel="stylesheet" href="listen-room.css?v=3.9.8">
-<link rel="stylesheet" href="points.css?v=3.9.8">
-<link rel="stylesheet" href="dress.css?v=3.9.8">
-<link rel="stylesheet" href="v32.css?v=3.9.8">
-<link rel="stylesheet" href="v33.css?v=3.9.8">
-<link rel="stylesheet" href="v34.css?v=3.9.8">
-<link rel="stylesheet" href="v35.css?v=3.9.8">
-<link rel="stylesheet" href="v36-newyear.css?v=3.9.8">
+<link rel="icon" href="favicon.svg?v=3.9.9" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.9.9">
+<link rel="stylesheet" href="glass.css?v=3.9.9">
+<link rel="stylesheet" href="wallpapers.css?v=3.9.9">
+<link rel="stylesheet" href="games-online.css?v=3.9.9">
+<link rel="stylesheet" href="voice-hall.css?v=3.9.9">
+<link rel="stylesheet" href="listen-room.css?v=3.9.9">
+<link rel="stylesheet" href="points.css?v=3.9.9">
+<link rel="stylesheet" href="dress.css?v=3.9.9">
+<link rel="stylesheet" href="v32.css?v=3.9.9">
+<link rel="stylesheet" href="v33.css?v=3.9.9">
+<link rel="stylesheet" href="v34.css?v=3.9.9">
+<link rel="stylesheet" href="v35.css?v=3.9.9">
+<link rel="stylesheet" href="v36-newyear.css?v=3.9.9">
 </head>
 <body>
 
@@ -570,6 +570,29 @@
           <button class="btn btn-primary btn-sm" type="button" id="btnMeetPost">＋ 找搭子</button>
         </div>
         <div class="meet-body" id="meetBody">
+          <!-- v3.9.9 NY-10 交友广场 v2：随机「认识一个新朋友」入口 + 筛选（在线 / 新朋友 / 兴趣标签） -->
+          <button class="meet-match-entry" type="button" id="btnMeetMatch">
+            <span class="meet-match-ico" aria-hidden="true">🎲</span>
+            <span class="meet-match-main"><b>认识一个新朋友</b><span>随机抽一张新面孔 · 看对眼就打个招呼</span></span>
+            <span class="meet-match-go" aria-hidden="true">开始 ›</span>
+          </button>
+          <div class="meet-filters" id="meetFilters">
+            <div class="meet-filter-row" id="meetRelRow" role="group" aria-label="筛选在线或新朋友">
+              <button class="meet-fchip is-on" type="button" data-meet-rel="all" aria-pressed="true">全部</button>
+              <button class="meet-fchip" type="button" data-meet-rel="online" aria-pressed="false">🟢 在线</button>
+              <button class="meet-fchip" type="button" data-meet-rel="new" aria-pressed="false">🌱 新朋友</button>
+            </div>
+            <div class="meet-filter-row" id="meetTagRow" role="group" aria-label="按兴趣标签筛选">
+              <button class="meet-fchip is-on" type="button" data-meet-ftag="" aria-pressed="true">全部标签</button>
+              <button class="meet-fchip" type="button" data-meet-ftag="💬 聊天搭子" aria-pressed="false">💬 聊天</button>
+              <button class="meet-fchip" type="button" data-meet-ftag="🎮 游戏搭子" aria-pressed="false">🎮 游戏</button>
+              <button class="meet-fchip" type="button" data-meet-ftag="🎧 一起听歌" aria-pressed="false">🎧 听歌</button>
+              <button class="meet-fchip" type="button" data-meet-ftag="🎆 跨年倒数" aria-pressed="false">🎆 跨年</button>
+              <button class="meet-fchip" type="button" data-meet-ftag="📚 学习搭子" aria-pressed="false">📚 学习</button>
+              <button class="meet-fchip" type="button" data-meet-ftag="🌙 熬夜聊天" aria-pressed="false">🌙 熬夜</button>
+            </div>
+          </div>
+          <div class="meet-filter-sum" id="meetFilterSum" hidden></div>
           <div class="meet-compose" id="meetCompose" hidden>
             <div class="meet-compose-title"><b>发一张「跨年找搭子」卡片</b><span>会放到漂流瓶广场，想找搭子的人都能看到</span></div>
             <div class="meet-tags" id="meetTags" role="group" aria-label="找搭子标签">
@@ -589,6 +612,20 @@
           <div class="meet-list" id="meetChatList"><div class="mini-empty">正在加载…</div></div>
           <div class="meet-hint">💡 这里只展示大家自己发在漂流瓶广场的公开内容，不会显示任何账号隐私；点卡片看资料，加好友要对方同意才会成为好友。</div>
         </div>
+      </div>
+      <!-- v3.9.9 NY-10 认识一个新朋友：划卡片式（跳过 / 打招呼），纯前端 + 现有接口（/api/bottles/plaza、/api/users/:id/profile、/api/friends/request、/api/friends） -->
+      <div class="meet-match" id="meetMatch" hidden role="dialog" aria-modal="true" aria-label="认识一个新朋友">
+        <div class="meet-match-top">
+          <button class="icon-btn meet-match-x" type="button" id="btnMeetMatchClose" aria-label="关闭">×</button>
+          <b>🎲 认识一个新朋友</b>
+          <span class="meet-match-prog" id="meetMatchProg">0 / 0</span>
+        </div>
+        <div class="meet-match-stage" id="meetMatchStage"></div>
+        <div class="meet-match-acts" id="meetMatchActs">
+          <button class="meet-match-btn is-skip" type="button" id="btnMeetMatchSkip">🙈 跳过</button>
+          <button class="meet-match-btn is-hi" type="button" id="btnMeetMatchHi">👋 打招呼</button>
+        </div>
+        <div class="meet-match-hint" id="meetMatchHint">左滑跳过 · 右滑打招呼 · 点「打招呼」会给 ta 发一条好友申请</div>
       </div>
     </section>
 
@@ -852,7 +889,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.9.8 · 进入软件时优先提醒新版本</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.9.9 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -1131,15 +1168,15 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.9.8"></script>
-<script src="app.js?v=3.9.8" defer></script>
-<script src="games-online.js?v=3.9.8" defer></script>
-<script src="voice-hall.js?v=3.9.8" defer></script>
-<script src="listen-room.js?v=3.9.8" defer></script>
-<script src="points.js?v=3.9.8" defer></script>
-<script src="dress.js?v=3.9.8" defer></script>
-<script src="v34.js?v=3.9.8" defer></script>
-<script src="v35.js?v=3.9.8" defer></script>
-<script src="newyear.js?v=3.9.8" defer></script>
+<script src="config.js?v=3.9.9"></script>
+<script src="app.js?v=3.9.9" defer></script>
+<script src="games-online.js?v=3.9.9" defer></script>
+<script src="voice-hall.js?v=3.9.9" defer></script>
+<script src="listen-room.js?v=3.9.9" defer></script>
+<script src="points.js?v=3.9.9" defer></script>
+<script src="dress.js?v=3.9.9" defer></script>
+<script src="v34.js?v=3.9.9" defer></script>
+<script src="v35.js?v=3.9.9" defer></script>
+<script src="newyear.js?v=3.9.9" defer></script>
 </body>
 </html>

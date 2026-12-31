@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.8';
+  const APP_VERSION = '3.9.9';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.8';
+      l.href = 'liquid-dock.css?v=3.9.9';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.8';
+    s.src = 'liquid-dock.js?v=3.9.9';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -353,6 +353,15 @@
     meetBottles: [],
     meetOpen: false,
     meetPosting: false,
+    meetFilterRel: 'all',
+    meetFilterTag: '',
+    meetMatchOpen: false,
+    meetMatchIdx: 0,
+    meetMatchDeck: [],
+    meetMatchBusy: false,
+    meetMatchHi: 0,
+    meetMatchSkipped: 0,
+    meetProfileCache: {},
     bottleMoodFilter: '',
     throwMood: '日常',
     currentBottle: null,
@@ -1803,6 +1812,7 @@
       if (closeBtn) closeBtn.click();
       return true;
     }
+    if (state.view === 'messages' && state.meetMatchOpen) { closeMeetMatch(); return true; }
     if (state.view === 'messages' && state.meetOpen) { closeMeet(); return true; }
     if (state.view === 'messages' && (state.dmPeer || state.groupCurrent || state.aiCurrent)) { closeDM(); return true; }
     if (state.view !== 'chat') { setView('chat'); return true; }
@@ -4024,6 +4034,7 @@
     if (apane) apane.hidden = true;
     if (mpane) mpane.hidden = true;
     state.meetOpen = false;
+    closeMeetMatch();
     state.groupCurrent = null; state.groupMessages = [];
     $('#dmPeerName').textContent = state.dmPeer.name;
     $('#dmPeerState').textContent = state.dmPeer.online ? '在线' : '离线';
@@ -4054,6 +4065,7 @@
     if (apane) apane.hidden = true;
     if (mpane) mpane.hidden = true;
     state.meetOpen = false;
+    closeMeetMatch();
   }
   function closeDM() {
     resetDmState();
@@ -4169,27 +4181,43 @@
   function renderMeet() {
     const buddyBox = $('#meetBuddyList'), chatBox = $('#meetChatList'); if (!buddyBox || !chatBox) return;
     const all = Array.isArray(state.meetBottles) ? state.meetBottles : [];
+    const rel = state.meetFilterRel || 'all', tag = state.meetFilterTag || '';
+    const filtering = rel !== 'all' || !!tag;
     const buddies = [], chats = [];
     all.forEach((b) => {
       if (!b || !b.author || !b.author.id) return;
       const parsed = meetParseBuddy(b.text);
-      if (parsed) buddies.push({ b, parsed });
-      else if (b.mood === '想聊天') chats.push({ b, parsed: null });
+      if (parsed) { if (meetCardPassesFilter(b, parsed)) buddies.push({ b, parsed }); }
+      else if (b.mood === '想聊天') { if (meetCardPassesFilter(b, null)) chats.push({ b, parsed: null }); }
     });
     const bc = $('#meetBuddyCount'); if (bc) bc.textContent = String(buddies.length);
     const cc = $('#meetChatCount'); if (cc) cc.textContent = String(chats.length);
+    document.querySelectorAll('#meetFilters [data-meet-rel]').forEach((c) => { const on = (c.dataset.meetRel || 'all') === rel; c.classList.toggle('is-on', on); c.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    document.querySelectorAll('#meetFilters [data-meet-ftag]').forEach((c) => { const on = (c.dataset.meetFtag || '') === tag; c.classList.toggle('is-on', on); c.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    const sum = $('#meetFilterSum');
+    if (sum) {
+      sum.hidden = !filtering;
+      if (filtering) {
+        const parts = [];
+        if (rel === 'online') parts.push('🟢 在线'); else if (rel === 'new') parts.push('🌱 新朋友');
+        if (tag) parts.push(tag);
+        sum.textContent = '🔍 ' + parts.join(' + ') + ' · 找到 ' + (buddies.length + chats.length) + ' 张卡片';
+      } else sum.textContent = '';
+    }
     const build = (arr, box, emptyText, isBuddy) => {
       if (!arr.length) { box.replaceChildren(el('div', 'mini-empty', emptyText)); return; }
       const frag = document.createDocumentFragment();
       arr.forEach(({ b, parsed }) => {
         const mine = !!b.mine || !!(state.me && state.me.id === b.author.id);
+        const live = meetIsOnline(b.author.id);
         const card = el('div', 'meet-card' + (mine ? ' is-mine' : ''));
         card.dataset.meetBottle = b.id;
+        card.dataset.meetOnline = live ? '1' : '0';
         const top = el('div', 'meet-card-top');
         top.appendChild(makeAvatar(b.author.name || '岛民', 'sm', b.author.id));
         const who = el('div', 'meet-who');
         who.appendChild(el('b', '', (b.author.name || '岛民') + (mine ? '（我）' : '')));
-        who.appendChild(el('span', 'meet-meta', isBuddy && parsed && parsed.tag ? parsed.tag + ' · ' + fmtTime(b.ts) : (b.mood || '日常') + ' · ' + fmtTime(b.ts)));
+        who.appendChild(el('span', 'meet-meta', (live ? '🟢 在线 · ' : '') + (isBuddy && parsed && parsed.tag ? parsed.tag + ' · ' + fmtTime(b.ts) : (b.mood || '日常') + ' · ' + fmtTime(b.ts))));
         top.appendChild(who);
         card.appendChild(top);
         const bodyText = isBuddy ? (parsed && parsed.body ? parsed.body : '跨年来找个搭子，一起聊天跨年～') : (b.text || '');
@@ -4211,13 +4239,14 @@
       });
       box.replaceChildren(frag);
     };
-    build(buddies, buddyBox, '还没有人发找搭子卡片，点右上角「＋ 找搭子」发第一张吧 🎆', true);
-    build(chats, chatBox, '广场上暂时没有标着「想聊天」的瓶子。', false);
+    build(buddies, buddyBox, filtering ? '没有符合筛选的找搭子卡片，换个筛选试试～' : '还没有人发找搭子卡片，点右上角「＋ 找搭子」发第一张吧 🎆', true);
+    build(chats, chatBox, filtering ? '没有符合筛选的想聊天瓶子，换个筛选试试～' : '广场上暂时没有标着「想聊天」的瓶子。', false);
   }
   async function openMeet() {
     if (state.view !== 'messages') setView('messages');
     state.dmPeer = null; state.dmMessages = []; state.groupCurrent = null; state.groupMessages = []; state.aiCurrent = null; state.aiMessages = [];
     state.meetOpen = true;
+    closeMeetMatch();
     const list = $('#msgListPane'), pane = $('#msgChatPane'), gpane = $('#msgGroupPane'), apane = $('#msgAiPane'), mpane = $('#meetPane');
     if (list) list.hidden = true;
     if (pane) pane.hidden = true;
@@ -4232,6 +4261,7 @@
   }
   function closeMeet() {
     state.meetOpen = false;
+    closeMeetMatch();
     const mpane = $('#meetPane'); if (mpane) mpane.hidden = true;
     const list = $('#msgListPane'); if (list) list.hidden = false;
     const comp = $('#meetCompose'); if (comp) comp.hidden = true;
@@ -4301,6 +4331,243 @@
     }
   });
 
+  /* ================= v3.9.9 NY-10 交友广场 v2：筛选（🟢 在线 / 🌱 新朋友 / 兴趣标签）+「🎲 认识一个新朋友」划卡片（跳过 / 打招呼；纯前端 + 现有接口：/api/bottles/plaza、/api/users/:id/profile、/api/friends/request、/api/friends；零新接口） ================= */
+  const MEET_TAG_WORDS = {
+    '💬 聊天搭子': ['聊天', '聊'],
+    '🎮 游戏搭子': ['游戏', '开黑', '五子棋', '玩'],
+    '🎧 一起听歌': ['听歌', '音乐', '歌'],
+    '🎆 跨年倒数': ['跨年', '倒数', '零点'],
+    '📚 学习搭子': ['学习', '作业', '复习', '背书'],
+    '🌙 熬夜聊天': ['熬夜', '通宵', '睡不着'],
+  };
+  function meetIsOnline(id) { return !!(state.online || []).some((u) => u && u.id === id); }
+  function meetIsNew(id) { return !!id && id !== (state.me && state.me.id) && !meetIsFriend(id) && !state.outgoingTo.has(id); }
+  function meetChatHasTag(text, tag) {
+    const words = MEET_TAG_WORDS[tag] || [];
+    const t = String(text || '');
+    return words.some((w) => t.includes(w));
+  }
+  function meetCardPassesFilter(b, parsed) {
+    const aid = b && b.author && b.author.id; if (!aid) return false;
+    const rel = state.meetFilterRel || 'all', tag = state.meetFilterTag || '';
+    if (rel === 'online' && !meetIsOnline(aid)) return false;
+    if (rel === 'new' && !meetIsNew(aid)) return false;
+    if (tag) {
+      if (parsed) { if ((parsed.tag || '') !== tag) return false; }
+      else if (!meetChatHasTag(b.text, tag)) return false;
+    }
+    return true;
+  }
+  function meetShuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+    return arr;
+  }
+  function meetBuildDeck() {
+    const map = new Map();
+    const myId = state.me && state.me.id;
+    (Array.isArray(state.meetBottles) ? state.meetBottles : []).forEach((b) => {
+      if (!b || !b.author || !b.author.id) return;
+      const id = b.author.id;
+      if (id === myId || !meetIsNew(id)) return;
+      const parsed = meetParseBuddy(b.text);
+      if (!parsed && b.mood !== '想聊天') return;
+      const prev = map.get(id);
+      if (prev && (prev.ts || 0) >= (b.ts || 0)) return;
+      if (parsed) map.set(id, { id, name: b.author.name || '岛民', bottleId: b.id, text: parsed.body || '跨年来找个搭子，一起聊天跨年～', tag: parsed.tag || '', kind: 'buddy', ts: b.ts || 0 });
+      else map.set(id, { id, name: b.author.name || '岛民', bottleId: b.id, text: b.text || '', tag: '', kind: 'chat', ts: b.ts || 0 });
+    });
+    (state.online || []).forEach((u) => {
+      if (!u || !u.id || u.id === myId || map.has(u.id)) return;
+      if (!meetIsNew(u.id)) return;
+      map.set(u.id, { id: u.id, name: u.name || '岛民', bottleId: '', text: '', tag: '', kind: 'online', ts: 0 });
+    });
+    return meetShuffle([...map.values()]);
+  }
+  function closeMeetMatch() {
+    state.meetMatchOpen = false;
+    state.meetMatchBusy = false;
+    const mm = $('#meetMatch'); if (mm) mm.hidden = true;
+  }
+  async function openMeetMatch() {
+    if (!state.meetOpen) return;
+    if (!Array.isArray(state.meetBottles) || !state.meetBottles.length) { try { await loadMeetPlaza(true); } catch (err) {} }
+    state.meetMatchDeck = meetBuildDeck();
+    state.meetMatchIdx = 0;
+    state.meetMatchHi = 0; state.meetMatchSkipped = 0;
+    state.meetMatchBusy = false;
+    state.meetMatchOpen = true;
+    const ov = $('#meetMatch'); if (ov) ov.hidden = false;
+    renderMeetMatch();
+  }
+  let meetMatchSeq = 0;
+  async function meetMatchLoadProfile(id) {
+    if (state.meetProfileCache[id]) return state.meetProfileCache[id];
+    try {
+      const d = await api('/api/users/' + encodeURIComponent(id) + '/profile');
+      if (d && d.profile) {
+        state.meetProfileCache[id] = d.profile;
+        if (d.profile.avatar) state.avatars[id] = d.profile.avatar;
+        return d.profile;
+      }
+    } catch (err) {}
+    state.meetProfileCache[id] = { id, _fail: true };
+    return state.meetProfileCache[id];
+  }
+  function meetMatchEndCard(finished) {
+    const box = el('div', 'meet-mcard is-end');
+    if (!finished) {
+      box.appendChild(el('div', 'meet-end-ico', '🌊'));
+      box.appendChild(el('b', 'meet-end-title', '广场上暂时没有新面孔'));
+      box.appendChild(el('p', 'meet-end-text', '找搭子卡片和在线的人里，暂时都是已经认识的朋友。等会儿再来看看，或者点右上角「＋ 找搭子」发一张自己的卡片～'));
+      return box;
+    }
+    box.appendChild(el('div', 'meet-end-ico', '🎉'));
+    box.appendChild(el('b', 'meet-end-title', '这一轮的新朋友都看完啦'));
+    box.appendChild(el('p', 'meet-end-text', '跳过了 ' + (state.meetMatchSkipped || 0) + ' 位，打了 ' + (state.meetMatchHi || 0) + ' 个招呼。Ta 同意好友申请后，就能在交友广场看到「💬 私聊 ta」啦。'));
+    const again = el('button', 'meet-match-again', '🔁 再洗一遍牌');
+    again.type = 'button'; again.dataset.meetMatchAgain = '1';
+    box.appendChild(again);
+    return box;
+  }
+  function meetMatchCardEl(cur, p) {
+    const okP = !!(p && !p._fail);
+    const card = el('div', 'meet-mcard');
+    card.dataset.meetMatchCard = cur.id;
+    const av = el('div', 'meet-mcard-av'); av.appendChild(makeAvatar(cur.name || '岛民', 'avatar-xl', cur.id)); card.appendChild(av);
+    const online = okP ? !!p.online : meetIsOnline(cur.id);
+    const nameRow = el('div', 'meet-mcard-namerow');
+    nameRow.appendChild(el('b', 'meet-mcard-name', cur.name || '岛民'));
+    const liveEl = el('span', online ? 'meet-live' : 'meet-off', online ? '🟢 在线' : '离线');
+    liveEl.dataset.meetLive = online ? '1' : '0';
+    nameRow.appendChild(liveEl);
+    card.appendChild(nameRow);
+    const metaParts = [];
+    if (okP) {
+      if (p.title) metaParts.push(p.title);
+      if (p.createdAt) {
+        const days = Math.floor(Math.max(0, Date.now() - p.createdAt) / 86400000);
+        metaParts.push(days < 1 ? '今天刚来岛上' : '来岛第 ' + (days + 1) + ' 天');
+      }
+      if (p.friend) metaParts.push('已是好友');
+      else if (p.outgoing) metaParts.push('已申请好友');
+    }
+    const meta = el('div', 'meet-mcard-meta', p && p._fail ? '暂时没拿到更多资料' : (metaParts.length ? metaParts.join(' · ') : (okP ? '岛民' : '正在看看 ta…')));
+    card.appendChild(meta);
+    const chipTxt = cur.kind === 'buddy' ? ('🎆 找搭子 · ' + (cur.tag || '跨年找搭子')) : cur.kind === 'chat' ? '💬 想聊天' : '🟢 在线中 · 还没发卡片';
+    card.appendChild(el('div', 'meet-mcard-chip', chipTxt));
+    const txt = cur.text || (cur.kind === 'online' ? '这会儿在线，还没在广场发卡片，可以直接打个招呼认识一下 👋' : '想找个人聊聊天～');
+    card.appendChild(el('p', 'meet-mcard-text', txt));
+    const look = el('button', 'meet-mcard-look', '👀 看看 ta 的资料');
+    look.type = 'button'; look.dataset.meetMatchProfile = cur.id;
+    card.appendChild(look);
+    return card;
+  }
+  function renderMeetMatch() {
+    const ov = $('#meetMatch'); if (!ov || ov.hidden) return;
+    const stage = $('#meetMatchStage'), acts = $('#meetMatchActs'), prog = $('#meetMatchProg'), hint = $('#meetMatchHint');
+    if (!stage || !acts) return;
+    const deck = Array.isArray(state.meetMatchDeck) ? state.meetMatchDeck : [];
+    const idx = state.meetMatchIdx || 0;
+    const seq = ++meetMatchSeq;
+    if (prog) prog.textContent = deck.length ? Math.min(idx + 1, deck.length) + ' / ' + deck.length : '0 / 0';
+    if (!deck.length) {
+      if (acts) acts.hidden = true;
+      if (hint) hint.hidden = true;
+      stage.replaceChildren(meetMatchEndCard(false));
+      return;
+    }
+    if (idx >= deck.length) {
+      if (acts) acts.hidden = true;
+      if (hint) hint.hidden = true;
+      stage.replaceChildren(meetMatchEndCard(true));
+      return;
+    }
+    const cur = deck[idx];
+    if (acts) acts.hidden = false;
+    if (hint) hint.hidden = false;
+    const cached = state.meetProfileCache[cur.id] || null;
+    stage.replaceChildren(meetMatchCardEl(cur, cached));
+    const hiBtn = $('#btnMeetMatchHi'); if (hiBtn) { hiBtn.disabled = false; hiBtn.textContent = '👋 打招呼'; }
+    const skipBtn = $('#btnMeetMatchSkip'); if (skipBtn) skipBtn.disabled = false;
+    if (!cached) {
+      meetMatchLoadProfile(cur.id).then(() => {
+        if (seq !== meetMatchSeq || !state.meetMatchOpen) return;
+        const nowCur = state.meetMatchDeck[state.meetMatchIdx];
+        if (!nowCur || nowCur.id !== cur.id) return;
+        renderMeetMatch();
+      });
+    }
+  }
+  function meetMatchFly(dir) {
+    const card = document.querySelector('#meetMatchStage .meet-mcard');
+    if (!card) return Promise.resolve();
+    let rm = false; try { rm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (err) {}
+    if (rm || document.documentElement.hasAttribute('data-fx-off')) return Promise.resolve();
+    card.classList.add(dir === 'left' ? 'is-fly-left' : 'is-fly-right');
+    return new Promise((res) => setTimeout(res, 190));
+  }
+  async function meetMatchAction(kind) {
+    if (state.meetMatchBusy || !state.meetMatchOpen) return;
+    const deck = Array.isArray(state.meetMatchDeck) ? state.meetMatchDeck : [];
+    const idx = state.meetMatchIdx || 0;
+    const cur = deck[idx];
+    if (!cur) return;
+    if (kind === 'skip') {
+      state.meetMatchSkipped = (state.meetMatchSkipped || 0) + 1;
+      await meetMatchFly('left');
+      state.meetMatchIdx = idx + 1;
+      renderMeetMatch();
+      return;
+    }
+    state.meetMatchBusy = true;
+    const hiBtn = $('#btnMeetMatchHi'), skipBtn = $('#btnMeetMatchSkip');
+    if (hiBtn) { hiBtn.disabled = true; hiBtn.textContent = '打招呼中…'; }
+    if (skipBtn) skipBtn.disabled = true;
+    try {
+      const d = await api('/api/friends/request', { method: 'POST', body: { userId: cur.id } });
+      if (d && d.status === 'friend') toast('你们已经是好友啦，去私聊吧 💬');
+      else { toast((d && d.msg) || '好友申请已发出'); state.meetMatchHi = (state.meetMatchHi || 0) + 1; }
+      try { await loadFriends(true); } catch (err) {}
+      await meetMatchFly('right');
+      state.meetMatchIdx = idx + 1;
+      state.meetMatchBusy = false;
+      try { renderMeet(); } catch (err) {}
+      renderMeetMatch();
+    } catch (err) {
+      toast((err && err.message) || '打招呼失败，再试一次', 'warn');
+      state.meetMatchBusy = false;
+      const hb = $('#btnMeetMatchHi'); if (hb) { hb.disabled = false; hb.textContent = '👋 打招呼'; }
+      const sb = $('#btnMeetMatchSkip'); if (sb) sb.disabled = false;
+    }
+  }
+  function meetMatchSwipe(dx, dy) {
+    if (!state.meetMatchOpen || state.meetMatchBusy) return;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    meetMatchAction(dx < 0 ? 'skip' : 'hi');
+  }
+  $('#btnMeetMatch') && $('#btnMeetMatch').addEventListener('click', () => openMeetMatch());
+  $('#meetFilters') && $('#meetFilters').addEventListener('click', (e) => {
+    const r = e.target.closest('[data-meet-rel]');
+    if (r) { state.meetFilterRel = r.dataset.meetRel || 'all'; renderMeet(); return; }
+    const t = e.target.closest('[data-meet-ftag]');
+    if (t) { state.meetFilterTag = t.dataset.meetFtag || ''; renderMeet(); }
+  });
+  $('#meetMatch') && $('#meetMatch').addEventListener('click', (e) => {
+    if (e.target.closest('#btnMeetMatchClose')) { closeMeetMatch(); return; }
+    if (e.target.closest('#btnMeetMatchSkip')) { meetMatchAction('skip'); return; }
+    if (e.target.closest('#btnMeetMatchHi')) { meetMatchAction('hi'); return; }
+    if (e.target.closest('[data-meet-match-again]')) { openMeetMatch(); return; }
+    const pf = e.target.closest('[data-meet-match-profile]');
+    if (pf) { openUserProfile(pf.dataset.meetMatchProfile, ''); }
+  });
+  (function initMeetMatchSwipe() {
+    const st = $('#meetMatchStage'); if (!st) return;
+    let sx = 0, sy = 0, on = false;
+    st.addEventListener('touchstart', (e) => { const t = e.touches && e.touches[0]; if (!t || e.touches.length > 1) { on = false; return; } on = true; sx = t.clientX; sy = t.clientY; }, { passive: true });
+    st.addEventListener('touchend', (e) => { if (!on) return; on = false; const t = e.changedTouches && e.changedTouches[0]; if (!t) return; meetMatchSwipe(t.clientX - sx, t.clientY - sy); }, { passive: true });
+    st.addEventListener('touchcancel', () => { on = false; }, { passive: true });
+  })();
+
   /* ================= v3.7 ② 群聊（私聊和群聊都在消息中心；频道仍是公开频道） ================= */
   async function loadGroups(silent) {
     try {
@@ -4340,7 +4607,7 @@
     state.aiCurrent = null; state.aiMessages = [];
     const dpane = $('#msgChatPane'); if (dpane) dpane.hidden = true;
     const apane0 = $('#msgAiPane'); if (apane0) apane0.hidden = true;
-    const mpane0 = $('#meetPane'); if (mpane0) mpane0.hidden = true; state.meetOpen = false;
+    const mpane0 = $('#meetPane'); if (mpane0) mpane0.hidden = true; state.meetOpen = false; closeMeetMatch();
     state.groupCurrent = { id: g.id, name: g.name || '群聊', owner: !!g.owner, memberCount: g.memberCount || 1, ownerId: g.ownerId, members: g.members || [], aiMembers: g.aiMembers || [] };
     state.groupMessages = [];
     if (state.view !== 'messages') setView('messages');
@@ -5460,7 +5727,7 @@
     state.dmPeer = null; state.dmMessages = []; state.groupCurrent = null; state.groupMessages = [];
     const dp = $('#msgChatPane'); if (dp) dp.hidden = true;
     const gp = $('#msgGroupPane'); if (gp) gp.hidden = true;
-    const mp0 = $('#meetPane'); if (mp0) mp0.hidden = true; state.meetOpen = false;
+    const mp0 = $('#meetPane'); if (mp0) mp0.hidden = true; state.meetOpen = false; closeMeetMatch();
     state.aiCurrent = ai;
     state.aiMessages = aiLoadChat(ai.id);
     state.aiPoke = null; state.aiCompPlus = null;
@@ -9423,6 +9690,7 @@
     openAiChat, loadAiFriends, openAiPanel, aiArchiveTick, aiSaveCfg, aiLoadCfg, aiLoadChat, sendAiMessage, closeAiModals, openRoomAiModal,
     openAiPhone, closeAiPhone, aiPhoneInfo, aiCompInfo, aiCompToggle, aiCompOn, aiCompStats, aiCompMood, aiCompPoke, aiCompGreet, aiCompAward, aiCompStreakOf, aiCompPrompt, aiCompThemeOf, aiCompRelName, aiCompYmd,
     openMeet, closeMeet, loadMeetPlaza, renderMeet, meetParseBuddy, meetPostCard,
+    openMeetMatch, closeMeetMatch, renderMeetMatch, meetMatchAction, meetBuildDeck, meetIsOnline, meetCardPassesFilter,
     ocRefresh, ocInstall, ocRender,
     isWeb: IS_WEB, APP_VERSION: APP_VERSION, autoRetryFailed,
     deliverDmMessage, deliverGroupMessage, openQuickSheet, closeQuickSheet, quickGetList,
