@@ -1587,3 +1587,39 @@ html.xy-dark #msgAiPane.is-comp .dm-time-sep{color:#ffc4d8; background:rgba(255,
   .grp-row-ava, .grp-row-ava .avatar{width:28px; height:28px}
   .grp-mrow{padding:6px 9px}
 }
+
+/* ===== v3.9.17（NY-21）AI 伴侣跨年陪伴：跨年条（金边玻璃 + 倒计时 + 两枚快捷话）+ 零点祝福气泡 + AI 列表跨年小标（矮条省地方，手机端优先） ===== */
+.ai-comp-ny{position:relative; z-index:2; margin:5px 12px 0; padding:3px 9px 4px; border-radius:14px; border:1px solid rgba(255,176,90,.52); background:linear-gradient(135deg,rgba(255,228,172,.66),rgba(255,198,208,.52) 55%,rgba(255,255,255,.34)); box-shadow:0 6px 16px rgba(255,140,70,.14), inset 0 1px 0 rgba(255,255,255,.6)}
+.ai-comp-ny[hidden]{display:none}
+html.xy-dark .ai-comp-ny{background:linear-gradient(135deg,rgba(120,74,44,.56),rgba(104,48,84,.48) 55%,rgba(44,32,60,.4)); border-color:rgba(255,186,120,.34); box-shadow:0 6px 16px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.12)}
+.ai-comp-ny-head{display:flex; align-items:center; gap:6px; min-width:0; height:16px}
+.ai-comp-ny-title{flex:1 1 auto; min-width:0; font-size:11.5px; font-weight:800; line-height:16px; color:#8a3a1a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+html.xy-dark .ai-comp-ny-title{color:#ffd9b0}
+.ai-comp-ny-cd{flex:none; font-size:10px; font-weight:700; line-height:16px; color:#a8481f; white-space:nowrap; font-variant-numeric:tabular-nums}
+.ai-comp-ny-cd b{font-size:11.5px; font-weight:800; color:#c2410c; letter-spacing:.2px}
+html.xy-dark .ai-comp-ny-cd{color:#ffc79a}
+html.xy-dark .ai-comp-ny-cd b{color:#ffdfae}
+.ai-comp-ny-chips{display:flex; gap:5px; margin-top:3px}
+.ai-comp-ny-chip{flex:1 1 0; min-width:0; min-height:28px; padding:0 7px; border-radius:999px; border:1px solid rgba(255,160,80,.5); background:rgba(255,255,255,.52); color:#8a3a1a; font-size:11.5px; font-weight:800; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .12s}
+.ai-comp-ny-chip:active{transform:scale(.96)}
+html.xy-dark .ai-comp-ny-chip{background:rgba(255,186,120,.16); color:#ffe0b8; border-color:rgba(255,186,120,.42)}
+#msgAiPane.is-comp .dm-msg.ai-comp-ny-bubble .dm-msg-bubble{border:1px solid rgba(255,170,80,.55); background:linear-gradient(135deg,rgba(255,226,170,.86),rgba(255,204,220,.8) 62%,rgba(255,244,214,.8)); color:#7a2a2f; box-shadow:0 6px 16px rgba(255,150,80,.2)}
+html.xy-dark #msgAiPane.is-comp .dm-msg.ai-comp-ny-bubble .dm-msg-bubble{background:linear-gradient(135deg,rgba(132,82,40,.6),rgba(112,48,84,.52)); border-color:rgba(255,196,130,.42); color:#ffe6c6}
+#msgAiPane.is-comp .dm-msg.ai-comp-ny-bubble time{font-weight:700}
+.ai-conv-ny{flex:none; font-size:9.5px; font-weight:800; padding:1px 6px; border-radius:999px; color:#a8481f; background:rgba(255,200,130,.34); border:1px solid rgba(255,170,90,.45); white-space:nowrap}
+html.xy-dark .ai-conv-ny{color:#ffe0b8; background:rgba(255,186,120,.16); border-color:rgba(255,186,120,.4)}
+@media (max-height:700px){
+  .ai-comp-ny{margin-top:3px; padding:2px 8px 3px; border-radius:12px}
+  .ai-comp-ny-head{height:14px}
+  .ai-comp-ny-title{font-size:10.5px; line-height:14px}
+  .ai-comp-ny-cd{font-size:9.5px; line-height:14px}
+  .ai-comp-ny-cd b{font-size:10.5px}
+  .ai-comp-ny-chips{margin-top:2px; gap:5px}
+  .ai-comp-ny-chip{min-height:26px; font-size:10.5px}
+}
+@media (max-width:350px){
+  .ai-comp-ny{padding:3px 7px 4px}
+  .ai-comp-ny-title{font-size:11px}
+  .ai-comp-ny-chip{font-size:10.5px; padding:0 5px}
+}
+@media (prefers-reduced-motion:reduce){ .ai-comp-ny-chip{transition:none} }

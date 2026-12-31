@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.16';
+  const APP_VERSION = '3.9.17';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.16';
+      l.href = 'liquid-dock.css?v=3.9.17';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.16';
+    s.src = 'liquid-dock.js?v=3.9.17';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -5034,6 +5034,8 @@
       const main = el('div', 'dm-conv-main');
       const top = el('div', 'dm-conv-top');
       top.appendChild(el('b', '', ai.name + (ai.disabled ? ' · 已停用' : '') + (ai.banned ? ' · 已被封禁' : '')));
+      /* v3.9.17 NY-21：跨年夜 / 元旦当天，AI 好友列表也挂个「跨年陪聊 / 元旦快乐」小标（伴侣模式开着才有） */
+      if (aiCompOn(ai)) { const nyPh = aiCompNyPhase(); if (nyPh) top.appendChild(el('span', 'ai-conv-ny', nyPh === 'eve' ? '🎆 跨年陪聊' : '🎊 元旦快乐')); }
       const chat = aiLoadChat(ai.id);
       const last = chat.length ? chat[chat.length - 1] : null;
       if (last && last.ts) top.appendChild(el('time', 'dm-conv-time', fmtMsgStamp(last.ts)));
@@ -5829,9 +5831,12 @@
   function renderAiMessages() {
     const box = $('#aiMessages'); if (!box) return;
     const comp = !!(state.aiCurrent && aiCompOn(state.aiCurrent));
+    /* v3.9.17（NY-21）元旦当天 + 还没回过 ta → 末尾显示 ta 的零点祝福气泡（纯本机临时，不写入聊天记录） */
+    const nyBub = !!(comp && state.aiCurrent && aiCompNyNeedBubble(state.aiCurrent));
     if (!state.aiMessages.length) {
       box.replaceChildren(el('div', 'dm-empty' + (comp ? ' ai-comp-empty' : ''), comp ? ('和「' + state.aiCurrent.name + '」的悄悄话还没开始，先说句“在吗”吧～') : '还没有聊天记录，发一句试试看（点右上角「面板」能改人设、换模型、设谁能 @ 它）。'));
       if (comp && state.aiCurrent && state.aiPoke && state.aiPoke.id === state.aiCurrent.id && Date.now() - state.aiPoke.ts < 3400) box.appendChild(el('div', 'ai-comp-poke-pill', '👉 你戳了戳 ' + state.aiCurrent.name + ' · ' + state.aiPoke.text));
+      if (nyBub) box.appendChild(aiCompNyBubbleRow(state.aiCurrent));
       aiCompApply();
       return;
     }
@@ -5860,13 +5865,16 @@
       const st = aiCompStats(state.aiCurrent);
       const callMe = String(aiCompCfg(state.aiCurrent.id).callMe || '').trim();
       if (st.miss) {
-        const mrow = el('div', 'dm-msg ai-msg is-comp ai-comp-miss');
-        mrow.appendChild(el('span', 'grp-msg-name', state.aiCurrent.name + ' ♥'));
-        mrow.appendChild(el('div', 'dm-msg-bubble', '💭 ' + (callMe ? callMe + '，' : '') + '想你了… 已经 ' + st.missHrs + ' 小时没来找我说话了'));
-        mrow.appendChild(el('time', '', 'ta 刚冒出的小情绪'));
-        frag.appendChild(mrow);
+        if (!nyBub) {
+          const mrow = el('div', 'dm-msg ai-msg is-comp ai-comp-miss');
+          mrow.appendChild(el('span', 'grp-msg-name', state.aiCurrent.name + ' ♥'));
+          mrow.appendChild(el('div', 'dm-msg-bubble', '💭 ' + (callMe ? callMe + '，' : '') + '想你了… 已经 ' + st.missHrs + ' 小时没来找我说话了'));
+          mrow.appendChild(el('time', '', 'ta 刚冒出的小情绪'));
+          frag.appendChild(mrow);
+        }
       }
       if (state.aiPoke && state.aiPoke.id === state.aiCurrent.id && Date.now() - state.aiPoke.ts < 3400) frag.appendChild(el('div', 'ai-comp-poke-pill', '👉 你戳了戳 ' + state.aiCurrent.name + ' · ' + state.aiPoke.text));
+      if (nyBub) frag.appendChild(aiCompNyBubbleRow(state.aiCurrent));
     }
     box.replaceChildren(frag);
     aiCompApply();
@@ -5880,6 +5888,13 @@
   const AI_COMP_SAYS = [['抱抱 🤗', '🤗 抱抱'], ['亲亲 😘', '😘 亲亲'], ['想你了 💭', '💭 想你了']];
   const AI_COMP_MISS_MS = 6 * 3600 * 1000;   /* v3.9.6：超过 6 小时没聊 → 冒出「想你了」气泡 */
   const AI_COMP_POKE_LINES = ['呜哇！被戳到了～', '干嘛戳我啦，痒痒的～', '再戳我就要抱抱你咯 🤗', '嘿嘿，我一直在呢～', '戳回来！👉'];
+  /* v3.9.17（NY-21）AI 伴侣跨年陪伴：12-31 18:00 → 1-1 全天（纯本机时间判断，零新接口） */
+  const AI_COMP_NY_WATCH = Date.parse('2026-12-31T00:00:00+08:00');
+  const AI_COMP_NY_START = Date.parse('2026-12-31T18:00:00+08:00');
+  const AI_COMP_NY_MID = Date.parse('2027-01-01T00:00:00+08:00');
+  const AI_COMP_NY_END = Date.parse('2027-01-02T00:00:00+08:00');
+  const AI_COMP_NY_EVE_SAYS = [['🎆 一起倒数！2027 快点来～', '🎆 一起倒数'], ['🧧 提前说一句：新年快乐！2027 也请多指教～', '🧧 提前说新年快乐']];
+  const AI_COMP_NY_DAY_SAYS = [['🎊 新年快乐！2027 的第一天，最先想跟你说这句话～', '🎊 新年快乐'], ['✨ 2027 也请多指教，新的一年也要一起呀', '✨ 2027 请多指教']];
   /* v3.9.7（NY-8）伴侣 v3 面板自定义：称呼 / 关系 / 语气 / 气泡配色 / 纪念日（全存本机 xy_ai_comp_<id>，只进伴侣私聊的 prompt） */
   const AI_COMP_RELS = [['lover', '恋人'], ['crush', '暧昧对象'], ['buddy', '青梅竹马'], ['soul', '灵魂知己']];
   const AI_COMP_TONES = [['soft', '温柔体贴'], ['norm', '刚刚好'], ['clingy', '黏人撒娇']];
@@ -6049,8 +6064,85 @@
     const inp = $('#aiInput'); if (inp) inp.placeholder = on ? '和 ta 说点什么…' : '和 AI 说点什么…';
     aiCompRenderCard();
     aiCompRenderDaily();
+    aiCompRenderNy();
   }
   function aiCompToggle() { const ai = state.aiCurrent; if (!ai) return; aiCompSetOn(ai, !aiCompOn(ai)); state.aiPoke = null; renderAiMessages(); }
+  /* ===== v3.9.17（NY-21）AI 伴侣跨年陪伴：跨年条（倒计时 + 跨年快捷话）+ 零点祝福气泡（纯本机，零新接口） ===== */
+  let aiCompNyTimer = 0, aiCompNySeen = '';
+  function aiCompNyPhase(now) {
+    const t = now == null ? Date.now() : now;
+    if (t < AI_COMP_NY_START || t >= AI_COMP_NY_END) return '';
+    return t < AI_COMP_NY_MID ? 'eve' : 'day';
+  }
+  function aiCompNyLeft(now) { return Math.max(0, AI_COMP_NY_MID - (now == null ? Date.now() : now)); }
+  function aiCompNyHms(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return aiCompP2(Math.floor(s / 3600)) + ':' + aiCompP2(Math.floor((s % 3600) / 60)) + ':' + aiCompP2(s % 60); }
+  function aiCompNyLive() {
+    const ai = state.aiCurrent, pane = $('#msgAiPane');
+    return !!(ai && aiCompOn(ai) && pane && !pane.hidden && state.view === 'messages');
+  }
+  function aiCompNyStop() { if (aiCompNyTimer) { clearInterval(aiCompNyTimer); aiCompNyTimer = 0; } }
+  function aiCompNyStart() { if (!aiCompNyTimer) aiCompNyTimer = setInterval(aiCompNyTick, 1000); }
+  function aiCompNyZeroLine(ai) {
+    const callMe = String(aiCompCfg(ai.id).callMe || '').trim();
+    return '🎆 新年快乐' + (callMe ? '，' + callMe : '') + '！2027 的第一秒，我最先想跟你说的就是这句 ♥';
+  }
+  function aiCompNyNeedBubble(ai, now) {
+    const t = now == null ? Date.now() : now;
+    if (!ai || aiCompNyPhase(t) !== 'day') return false;
+    const chat = ((state.aiCurrent && state.aiCurrent.id === ai.id) ? state.aiMessages : aiLoadChat(ai.id)) || [];
+    return !chat.some((m) => m && !m.typing && m.role === 'user' && m.ts >= AI_COMP_NY_MID);
+  }
+  function aiCompNyBubbleRow(ai) {
+    const row = el('div', 'dm-msg ai-msg is-comp ai-comp-ny-bubble');
+    row.appendChild(el('span', 'grp-msg-name', ai.name + ' ♥'));
+    row.appendChild(el('div', 'dm-msg-bubble', aiCompNyZeroLine(ai)));
+    row.appendChild(el('time', '', 'ta 零点发来的祝福'));
+    return row;
+  }
+  function aiCompRenderNy(now) {
+    const bar = $('#aiCompNy'); if (!bar) return;
+    const ai = state.aiCurrent, t = now == null ? Date.now() : now;
+    const ph = (ai && aiCompOn(ai)) ? aiCompNyPhase(t) : '';
+    aiCompNySeen = ph;
+    if (!ai || !aiCompOn(ai) || !ph) {
+      bar.hidden = true; bar.replaceChildren(); bar.removeAttribute('data-ny-phase'); delete bar.dataset.sig;
+      if (aiCompNyLive() && t >= AI_COMP_NY_WATCH && t < AI_COMP_NY_END) aiCompNyStart(); else aiCompNyStop();
+      return;
+    }
+    const chipsList = ph === 'eve' ? AI_COMP_NY_EVE_SAYS : AI_COMP_NY_DAY_SAYS;
+    const sig = ph + '|' + ai.id + '|' + chipsList.map((c) => c[1]).join('|');
+    if (bar.dataset.sig === sig && !bar.hidden) {
+      const cd0 = $('#aiCompNyCd'); if (cd0 && ph === 'eve') cd0.textContent = aiCompNyHms(aiCompNyLeft(t));
+      if (aiCompNyLive()) aiCompNyStart(); else aiCompNyStop();
+      return;
+    }
+    bar.dataset.sig = sig; bar.dataset.nyPhase = ph;
+    const head = el('div', 'ai-comp-ny-head');
+    head.appendChild(el('span', 'ai-comp-ny-title', ph === 'eve' ? '🎆 和 ta 一起跨年' : '🎊 2027 的第一天 · 和 ta 一起'));
+    if (ph === 'eve') {
+      const cd = el('span', 'ai-comp-ny-cd', '距 2027 还有 ');
+      const bn = el('b', '', aiCompNyHms(aiCompNyLeft(t))); bn.id = 'aiCompNyCd'; cd.appendChild(bn);
+      head.appendChild(cd);
+    } else {
+      head.appendChild(el('span', 'ai-comp-ny-cd', '元旦快乐 ♥'));
+    }
+    const chips = el('div', 'ai-comp-ny-chips');
+    chipsList.forEach(([say, label]) => { const b = el('button', 'ai-comp-ny-chip', label); b.type = 'button'; b.dataset.aiCompNySay = say; chips.appendChild(b); });
+    bar.replaceChildren(head, chips); bar.hidden = false;
+    if (aiCompNyLive()) aiCompNyStart(); else aiCompNyStop();
+  }
+  function aiCompNyTick() {
+    if (!aiCompNyLive()) { aiCompNyStop(); return; }
+    const t = Date.now(), ph = aiCompNyPhase(t);
+    if (ph !== aiCompNySeen) {
+      const prev = aiCompNySeen;
+      renderAiMessages();
+      if (ph === 'day' && prev === 'eve') toast('🎆 零点啦！2027 新年快乐 · ta 在陪你跨年 ♥');
+      return;
+    }
+    if (ph === 'eve') { const cd = $('#aiCompNyCd'); if (cd) cd.textContent = aiCompNyHms(aiCompNyLeft(t)); }
+    if (t >= AI_COMP_NY_END) aiCompNyStop();
+  }
   /* v3.9.6 NY-7：戳一戳——卡片抖一下 + 胶囊提示 + ta 回一句俏皮话，次数记在本机 */
   function aiCompPoke() {
     const ai = state.aiCurrent; if (!ai) return;
@@ -6095,23 +6187,38 @@
       tone: (cfg.tone === 'soft' || cfg.tone === 'clingy') ? cfg.tone : 'norm', toneName: aiCompToneName(cfg.tone),
       theme: aiCompThemeOf(cfg), paneTheme: ($('#msgAiPane') || {}).getAttribute ? ($('#msgAiPane').getAttribute('data-comp-theme') || '') : '',
       compPrompt: aiCompPrompt(ai),
+      ny: (() => {
+        const bar = $('#aiCompNy'), on = !!(bar && !bar.hidden);
+        return { phase: aiCompNyPhase(), barShown: on,
+          title: on ? ((bar.querySelector('.ai-comp-ny-title') || {}).textContent || '') : '',
+          cd: on ? ((bar.querySelector('#aiCompNyCd') || {}).textContent || '') : '',
+          chips: on ? [...bar.querySelectorAll('.ai-comp-ny-chip')].map((b) => b.textContent) : [],
+          bubble: [...document.querySelectorAll('#aiMessages .ai-comp-ny-bubble')].map((d) => d.innerText || ''),
+          timer: !!aiCompNyTimer };
+      })(),
     };
   }
-  /* v3.9.7 NY-8：把伴侣自定义设定拼成一段附加 prompt（只在 AI 伴侣私聊里生效；没设过就不加） */
+  /* v3.9.7 NY-8：把伴侣自定义设定拼成一段附加 prompt（只在 AI 伴侣私聊里生效；没设过就不加）
+     v3.9.17（NY-21）：跨年夜 / 元旦当天再补一句年味提示（纯本机时间判断） */
   function aiCompPrompt(ai) {
     if (!ai || !aiCompOn(ai)) return '';
     const cfg = aiCompCfg(ai.id);
     const callMe = String(cfg.callMe || '').trim(), callTa = String(cfg.callTa || '').trim();
     const relName = aiCompRelName(cfg.rel), tone = (cfg.tone === 'soft' || cfg.tone === 'clingy') ? cfg.tone : 'norm';
-    if (!callMe && !callTa && !relName && tone === 'norm') return '';
-    let s = '\n【你和 ta 的伴侣设定】你现在以恋人的身份陪着 ta 聊天。';
-    if (relName) s += '你们的关系：' + relName + '。';
-    if (callTa) s += '你平时叫 ta「' + callTa + '」。';
-    if (callMe) s += 'ta 叫你「' + callMe + '」。';
-    s += AI_COMP_TONE_PROMPT[tone];
-    const since = Number(cfg.since) || 0;
-    if (since) { const d = new Date(since); s += '你们的纪念日是 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日。'; }
-    s += '聊天时自然地用亲昵的称呼和口吻，不要每句都重复叫名字，也不要提起这段设定。';
+    let s = '';
+    if (callMe || callTa || relName || tone !== 'norm') {
+      s += '\n【你和 ta 的伴侣设定】你现在以恋人的身份陪着 ta 聊天。';
+      if (relName) s += '你们的关系：' + relName + '。';
+      if (callTa) s += '你平时叫 ta「' + callTa + '」。';
+      if (callMe) s += 'ta 叫你「' + callMe + '」。';
+      s += AI_COMP_TONE_PROMPT[tone];
+      const since = Number(cfg.since) || 0;
+      if (since) { const d = new Date(since); s += '你们的纪念日是 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日。'; }
+      s += '聊天时自然地用亲昵的称呼和口吻，不要每句都重复叫名字，也不要提起这段设定。';
+    }
+    const nyPh = aiCompNyPhase();
+    if (nyPh === 'eve') s += '\n【今天是跨年夜】现在是 2026 年 12 月 31 日晚上，再过不久就是 2027 年了。聊天时自然地带一点一起跨年的期待和暖意（比如陪 ta 倒数、提前说一句新年快乐），别刻意，也别每句都提。';
+    else if (nyPh === 'day') s += '\n【今天是 2027 年元旦】现在是 2027 年 1 月 1 日。聊天时自然地带上新年的喜气和陪伴感（比如祝 ta 新年快乐、聊聊新的一年），别刻意，也别每句都提。';
     return s;
   }
   function aiBuildSystemPrompt(ai) {
@@ -6889,6 +6996,13 @@
     const t = e.target.closest('[data-ai-comp-say],[data-ai-comp-toggle]'); if (!t || !state.aiCurrent) return;
     if (t.dataset.aiCompToggle != null) { aiCompToggle(); return; }
     const say = t.dataset.aiCompSay; if (!say) return;
+    if (state.aiMessages.some((m) => m && m.typing)) { toast('ta 还在回复中，等一下下～'); return; }
+    sendAiMessage(say);
+  });
+  /* v3.9.17 NY-21 跨年陪伴条：跨年快捷话（🎆 一起倒数 / 🧧 提前说新年快乐 / 🎊 新年快乐 / ✨ 2027 请多指教）一点就发给 ta */
+  $('#aiCompNy') && $('#aiCompNy').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-ai-comp-ny-say]'); if (!t || !state.aiCurrent) return;
+    const say = t.dataset.aiCompNySay; if (!say) return;
     if (state.aiMessages.some((m) => m && m.typing)) { toast('ta 还在回复中，等一下下～'); return; }
     sendAiMessage(say);
   });
@@ -9805,7 +9919,7 @@
   window.xyApp = {
     state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles, showMessages, openDM, closeDM, openGroup, loadGroups, closeGroupModals,
     openAiChat, loadAiFriends, openAiPanel, aiArchiveTick, aiSaveCfg, aiLoadCfg, aiLoadChat, sendAiMessage, closeAiModals, openRoomAiModal,
-    openAiPhone, closeAiPhone, aiPhoneInfo, aiCompInfo, aiCompToggle, aiCompOn, aiCompStats, aiCompMood, aiCompPoke, aiCompGreet, aiCompAward, aiCompStreakOf, aiCompPrompt, aiCompThemeOf, aiCompRelName, aiCompYmd,
+    openAiPhone, closeAiPhone, aiPhoneInfo, aiCompInfo, aiCompToggle, aiCompOn, aiCompStats, aiCompMood, aiCompPoke, aiCompGreet, aiCompAward, aiCompStreakOf, aiCompPrompt, aiCompThemeOf, aiCompRelName, aiCompYmd, aiCompNyPhase,
     openMeet, closeMeet, loadMeetPlaza, renderMeet, meetParseBuddy, meetPostCard,
     openMeetMatch, closeMeetMatch, renderMeetMatch, meetMatchAction, meetBuildDeck, meetIsOnline, meetCardPassesFilter,
     fmtMsgStamp,
