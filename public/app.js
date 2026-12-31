@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.14';
+  const APP_VERSION = '3.9.15';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.14';
+      l.href = 'liquid-dock.css?v=3.9.15';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.14';
+    s.src = 'liquid-dock.js?v=3.9.15';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -802,6 +802,9 @@
     syncAndroidNotifyService();
     applyDressFromUser();
     renderMe(); applySettings(); renderRooms(); renderMembers();
+    // v3.9.15（NY-19）：启动后的第一次 SSE 连接不再立刻全量 resync —— enterApp 刚拉过同样的 bootstrap / 消息 / 默认数据，
+    // 重复请求 + 重复渲染只会跟首屏抢主线程；之后真正的断线重连（onopen 时 was=false）仍然照常补数据
+    state.bootFirstOpen = true;
     connectSSE();
     const saved = store.get('xy_last_room', '');
     const initial = state.rooms.find((r) => r.id === saved) || state.rooms[0];
@@ -809,8 +812,9 @@
     initMusicUI();
     try { bindV25Inputs(); bindDock(); } catch (e) { console.warn('v25 init', e); }
     player.autoplay();
-    loadDefaultData();
+    // v3.9.15（NY-19）：先拉首屏房间消息；好友 / 私聊列表 / 通知 / 收藏 / 漂流瓶这些不是首屏，等第一帧画完的空闲时间再去拉
     if (initial) selectRoom(initial.id).catch(() => {});
+    idle(() => loadDefaultData(), 0);
     // 活动模块只在登录成功后初始化；不会参与登录、令牌刷新或退出流程
     try { window.dispatchEvent(new CustomEvent('xy:app-ready')); } catch {}
   }
@@ -982,6 +986,8 @@
       state.connected = true;
       state.everConnected = true;
       updateMeState();
+      // v3.9.15（NY-19）：启动后的第一次连上 = enterApp 已经拿过整套数据，不再重复 resync；之后的断线重连照常补数据
+      if (state.bootFirstOpen) { state.bootFirstOpen = false; return; }
       // 重连后的数据补齐延后一点，避免和切回前台的动画/首帧撞在一起
       if (state.booted && !was) scheduleResync(lastHiddenAt && Date.now() - lastHiddenAt < 15000 ? 220 : 40);
     };
@@ -1524,6 +1530,8 @@
   /* ================= 房间与视图 ================= */
   const roomList = $('#roomList');
   let roomRenderSignature = '', mobileRoomRenderSignature = '', lastMobileActiveRoom = '';
+  // v3.9.15（NY-19）：缓存「上次同步过高亮时的 当前频道 + 房间列表版本」，没变就不再重复扫一遍 DOM
+  let roomActiveSig = '', roomActiveCenterRaf = 0;
   function activeRoomId() {
     return state.view === 'chat' ? state.currentRoomId : '';
   }
@@ -1546,6 +1554,10 @@
   function syncRoomActiveState() {
     // 只切高亮 class，不重建 DOM（切视图 / 切房间时用）
     const activeRoom = activeRoomId();
+    // v3.9.15（NY-19）：当前频道和房间列表都没变 → 上次已经切过一遍了，直接跳过（启动时 updateHeader → renderRooms 会连着调好几次）
+    const sig = String(activeRoom || '') + '|' + roomRenderSignature + '|' + mobileRoomRenderSignature;
+    if (sig === roomActiveSig) return;
+    roomActiveSig = sig;
     $$('#roomList .room-btn').forEach((b) => {
       b.classList.toggle('is-active', !!activeRoom && b.dataset.roomId === activeRoom);
     });
@@ -1556,9 +1568,16 @@
       });
       const shouldCenterActive = !!activeRoom && activeRoom !== lastMobileActiveRoom;
       lastMobileActiveRoom = activeRoom;
-      const active = box.querySelector('.is-active');
-      if (shouldCenterActive && active && box.scrollWidth > box.clientWidth) {
-        try { box.scrollTo({ left: Math.max(0, active.offsetLeft - 20), behavior: 'smooth' }); } catch {}
+      // v3.9.15（NY-19）：把「当前频道胶囊居中」挪到下一帧再做 —— 不在同一个任务里读 scrollWidth / offsetLeft 逼浏览器立刻同步排版（启动首屏最贵的那次强制排版就是它），效果一模一样
+      if (shouldCenterActive && !roomActiveCenterRaf) {
+        roomActiveCenterRaf = requestAnimationFrame(() => {
+          roomActiveCenterRaf = 0;
+          const b2 = $('#mobileRooms'); if (!b2) return;
+          const active = b2.querySelector('.mroom-chip.is-active');
+          if (active && b2.scrollWidth > b2.clientWidth) {
+            try { b2.scrollTo({ left: Math.max(0, active.offsetLeft - 20), behavior: 'smooth' }); } catch {}
+          }
+        });
       }
     } else {
       lastMobileActiveRoom = activeRoom;

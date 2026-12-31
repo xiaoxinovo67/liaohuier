@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.9.14 · 正式版 1.0 · 双版本包 + 跨年首页「🎲 随机玩一个」+ 今日已玩 N/15 + 新年祝福快捷短语（私聊/群聊/AI 私聊都有 ⚡ 入口）+ 今晚跨年时间表 + 跨年活动整站联动 + 聊天时间胶囊与群/频道成员打磨 + 交友广场 v2 认识新朋友与筛选 + 交友广场跨年找搭子 + AI 伴侣 v3 面板自定义 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
+# 昕屿 XIN ISLE · 聊天室（v3.9.15 · 正式版 1.0 · 双版本包 + 启动性能专项「开屏少做无用功」+ 跨年首页「🎲 随机玩一个」+ 今日已玩 N/15 + 新年祝福快捷短语（私聊/群聊/AI 私聊都有 ⚡ 入口）+ 今晚跨年时间表 + 跨年活动整站联动 + 聊天时间胶囊与群/频道成员打磨 + 交友广场 v2 认识新朋友与筛选 + 交友广场跨年找搭子 + AI 伴侣 v3 面板自定义 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,13 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.9.15（NY-19 启动性能专项：开屏少做无用功——打开软件时不再把整套数据重复拉两遍）
+
+- **首次连上 SSE 不再全量 resync**（`state.bootFirstOpen`）：`enterApp()` 先置 `state.bootFirstOpen = true`，`connectSSE()` 的 `es.onopen` 第一次触发时只做 `updateMeState()` 就 `return`，不再 `scheduleResync(40)` 把 bootstrap / 房间消息 / 好友 / AI 好友 / 漂流瓶 / 私聊列表 / 通知 / 收藏 / 游戏邀请 整套再拉一遍、再渲染一遍（旧版冷启动约 27 个 /api 请求 → 现在约 18 个）；真正断线重连（offline → online）时 `state.booted && !was` 仍照常 resync 补数据（探针模拟 offline→online 验证过，/api/bootstrap 会再拉 1 次）。
+- **非首屏数据挪到空闲时间**（`idle(() => loadDefaultData(), 0)`）：`enterApp()` 先 `selectRoom(initial.id)` 拉首屏房间消息，好友 / AI 好友 / 漂流瓶 / 私聊列表 / 通知 / 收藏 / 游戏邀请 等 `requestIdleCallback`（超时 400ms）空闲时再拉，不和首屏抢主线程。
+- **频道高亮同步缓存 + 居中挪帧**（`roomActiveSig` / `roomActiveCenterRaf`）：`syncRoomActiveState()` 开头比对 `activeRoom|roomRenderSignature|mobileRoomRenderSignature`，相同直接 `return`；「当前频道胶囊居中」从同步读 `box.scrollWidth / offsetLeft` 改成下一帧 `requestAnimationFrame` 里再对 `#mobileRooms` 的 `.mroom-chip.is-active` 做 `scrollTo`（启动任务里不再强制同步排版）。
+- **外观零变化 / 零新接口**：纯 `public/app.js` 前端优化，液态玻璃导航、主题、页面结构全部不动；perf（4x 降速）`longTasksAtBoot` 基线 2 个 / 总 124–144ms → 改动后最好 1 个 / 61ms（复测受机器噪声影响 61–137ms），bootMs 378–456 均 < 500ms；探针 `.testdata/probe-v3915-boot.cjs` 15/15、audit 145/145（--release 163/163）、回归 e2e-newyear 22/22 · e2e-local-archive 19/19 · e2e-login-restore 5/5 · probe-v3914-random 43/43（首跑一次 38/39 系深色胶囊背景在 0.2s 过渡中途被读到 0.08，复测 43/43）· probe-v3913-bless 39/39 · probe-v3912-sched 34/34 · probe-v3910-chat 42/42。
 
 ## v3.9.14（NY-18 跨年首页「🎲 随机玩一个」+ 今日已玩 N/15：不知道玩啥就摇一个，今天玩过几个一眼看到）
 
