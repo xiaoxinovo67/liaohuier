@@ -1,0 +1,29 @@
+name: Apply v3.9.22 bundle
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v3922.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify bundle
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/LD4DIc5NTI" -o /tmp/site.tgz && break
+            echo "curl attempt $i failed, retrying..."
+            sleep 3
+          done
+          test -s /tmp/site.tgz
+          echo "c94892f2b7a7238c83aebacd61047750b316088c23f0d83d60bcb3964b7ac314  /tmp/site.tgz" | sha256sum -c -
+          tar -xzf /tmp/site.tgz -C .
+      - name: Commit synced source
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add -A
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v3.9.22（NY-14 后半 · 2027 元旦收尾倒计时）" && git push; fi
