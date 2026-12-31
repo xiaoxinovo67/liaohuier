@@ -767,7 +767,15 @@
   function syncFirstWord() {
     if (!root || root.hidden || root.dataset.page !== 'home' || phase() !== 'newyear') return;
     if (now() - fwAt < 1200) return; fwAt = now();
-    const cur = $('#nyFirstWord', root); if (!cur) return;
+    const cur = $('#nyFirstWord', root);
+    if (!cur) {
+      /* v3.9.21（NY-14 跨零点值守发现）：23:59 就停在首页的人，renderHome 是在 peak 期跑的 → 零点后首页不会重绘，
+         第一句卡一直不出现。这里零点后把它补插到时间表 #nySched 后面（和重新进首页看到的位置一致；不重绘整页、不丢滚动位置） */
+      const anchor = $('#nySched', root);
+      const nw = anchor ? renderFirstWord() : null;
+      if (anchor && nw) anchor.insertAdjacentElement('afterend', nw);
+      return;
+    }
     const sig = firstWordSig(firstWordRec());
     if (cur.dataset.sig === sig) return;
     const nw = renderFirstWord(); if (nw) cur.replaceWith(nw);
