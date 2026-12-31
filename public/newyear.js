@@ -734,6 +734,45 @@
     if (ac && $$('button', ac).map((b) => b.textContent.trim()).join('|') !== c.acts) ac.replaceWith(homeHeroActions(t));
   }
 
+  /* v3.9.20（NY-24）「🎊 你的 2027 第一句」：元旦期间（phase()==='newyear'，1-1 00:00 ~ 1-3 23:59）跨年首页多一张小玻璃卡——
+     显示你在 2027 说的第一句话（app.js 四个发送口成功发出第一句时写本机 xy_ny27_first_v1：房间 / 私聊 / 群聊 / AI 伴侣）。
+     纯本机读 localStorage，零请求；说之前显示引导卡「去说一句」→ 优先去 AI 伴侣、没有伴侣就去消息中心。 */
+  const FW_KEY = 'xy_ny27_first_v1';
+  function firstWordRec() { try { const r = JSON.parse(localStorage.getItem(FW_KEY) || 'null'); if (r && typeof r === 'object' && r.text) return r; } catch {} return null; }
+  function firstWordSig(r) { return r ? (r.t + '|' + r.where + '|' + (r.name || '') + '|' + r.text) : ''; }
+  function firstWordWhere(r) {
+    if (r.where === 'ai') return '💗 对 ' + (r.name || 'ta') + ' 说的';
+    if (r.where === 'dm') return r.name ? ('💬 和 ' + r.name + ' 私聊说的') : '💬 私聊说的';
+    if (r.where === 'group') return '👥 群聊' + (r.name ? '「' + r.name + '」' : '') + '说的';
+    return '🏠 房间' + (r.name ? '「' + r.name + '」' : '') + '说的';
+  }
+  function firstWordHm(t) { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function renderFirstWord() {
+    if (phase() !== 'newyear') return null;
+    const r = firstWordRec();
+    const sec = el('section', 'ny-section ny-firstword'); sec.id = 'nyFirstWord'; sec.dataset.sig = firstWordSig(r);
+    const head = el('div', 'ny-section-head');
+    head.append(el('h2', '', '🎊 你的 2027 第一句'));
+    if (r) {
+      head.append(el('span', 'ny-firstword-tag', '已收藏 ♥'));
+      sec.append(head, el('blockquote', 'ny-firstword-quote', '「' + r.text + '」'), el('p', 'ny-firstword-meta', firstWordWhere(r) + ' · 元旦 ' + firstWordHm(r.t)));
+    } else {
+      head.append(el('span', 'ny-firstword-tag', '还没说呢'));
+      const go = btn('💬 去说一句', 'ny-ghost', 'sayhi'); go.id = 'nyFirstWordGo';
+      sec.append(head, el('p', 'ny-firstword-empty', '2027 的第一句话还没说出口——去房间、私聊、群聊，或对 ta 说一句，昕屿就替你记住它。'), go);
+    }
+    return sec;
+  }
+  let fwAt = 0;
+  function syncFirstWord() {
+    if (!root || root.hidden || root.dataset.page !== 'home' || phase() !== 'newyear') return;
+    if (now() - fwAt < 1200) return; fwAt = now();
+    const cur = $('#nyFirstWord', root); if (!cur) return;
+    const sig = firstWordSig(firstWordRec());
+    if (cur.dataset.sig === sig) return;
+    const nw = renderFirstWord(); if (nw) cur.replaceWith(nw);
+  }
+
   function renderHome() {
     page.replaceChildren();
     homeHeroSig = '';
@@ -757,6 +796,7 @@
     hero.append(heroActions); page.append(hero);
     page.append(renderRandomBar());
     page.append(renderSched());
+    const fw = renderFirstWord(); if (fw) page.append(fw);
 
     const shard = section('海光碎片', '集齐 5 片解锁隐藏海报');
     const row = el('div', 'ny-shard-row');
@@ -839,6 +879,7 @@
     tickSched(t);
     tickPlayed(t);
     syncHomeHero(t);
+    syncFirstWord();
   }
 
   function countdownText(ms) {
@@ -2567,6 +2608,7 @@
     wall: () => setPage('wall'), 'wall-launch': wallLaunch, 'wall-light': (b) => wallLight(b),
     party: () => setPage('party'),
     random: () => { const k = pickRandomPlay(); if (!k) return; setPage(k); notice('🎲 随机抽到：' + (PLAY_NAMES[k] || k)); },
+    sayhi: () => { const a = app(), list = (a && a.state && a.state.ais) || []; closeRoot(); if (list.length && typeof a.openAiChat === 'function') a.openAiChat(list[0]); else if (a && typeof a.setView === 'function') a.setView('messages'); },
     played: () => {
       const played = playedToday(), left = PLAY_KEYS.filter((k) => !played.includes(k));
       if (!left.length) { notice('🎉 今天的 ' + PLAY_KEYS.length + ' 个玩法都玩过啦'); return; }
@@ -2639,6 +2681,7 @@
     schedInfo: () => { const t = now(), w = root && $('#nySched', root); const hd = schedHead(t); return { shown: !!(w && !root.hidden && root.dataset.page === 'home'), title: hd.title, sub: hd.sub, cards: w ? $$('.ny-sched-card', w).length : 0, scrollable: w ? (() => { const r = $('#nySchedRow', w); return r ? r.scrollWidth - r.clientWidth : 0; })() : 0, slots: SCHED.map((s) => ({ key: s.key, hm: s.hm, k: schedState(s, t).k, label: schedState(s, t).label, action: s.action })) }; },
     getDiagnostics: () => ({ mounted, ready, enabled: runtimeEnabled, active: activeAt(), phase: phase(), rootOpen: !!(root && !root.hidden), particles: particles.length, fxRunning: !!fxRaf, gameRunning: !!gameRaf, quizTimer: !!quizTimer, dataKeyPrefix: PREFIX, localOnly: true }),
     authNyInfo: () => ({ pill: !!authPill, shown: !!(authPill && authPill.isConnected && !authPill.hidden), text: authPill ? authPill.textContent : '', timer: !!authTimer, enabled: runtimeEnabled, phase: phase() }),
+    firstWordInfo: () => { const r = firstWordRec(), w = root && $('#nyFirstWord', root); return { rec: r, sig: w ? w.dataset.sig : '', shown: !!(w && !root.hidden && root.dataset.page === 'home'), where: w ? ((w.querySelector('.ny-firstword-meta') || {}).textContent || '') : '', quote: w ? ((w.querySelector('.ny-firstword-quote') || {}).textContent || '') : '', empty: !!(w && w.querySelector('.ny-firstword-empty')), btn: !!(w && w.querySelector('#nyFirstWordGo')) }; },
     // 仅供本地自动化验收：通过 Playwright 固定系统时钟，不提供服务器或账号测试后门。
     replay: () => celebrate(true),
   };

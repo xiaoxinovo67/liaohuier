@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.19';
+  const APP_VERSION = '3.9.20';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.19';
+      l.href = 'liquid-dock.css?v=3.9.20';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.19';
+    s.src = 'liquid-dock.js?v=3.9.20';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -537,6 +537,24 @@
     bindSwipeDismiss(t, null, remove);
     setTimeout(remove, 2200);
   }
+
+  /* v3.9.20（NY-24）2027 第一句：元旦期间（2027-01-01 00:00 ~ 活动结束 1-4 00:00 前）你在昕屿发出的第一句话，
+     只在第一次成功发出时记一次（本机 localStorage xy_ny27_first_v1，零请求、不上传）——跨年首页会把它裱成一张小卡 */
+  const NY27_KEY = 'xy_ny27_first_v1';
+  const NY27_FROM = Date.parse('2027-01-01T00:00:00+08:00'), NY27_TO = Date.parse('2027-01-04T00:00:00+08:00');
+  function nyFirstWord(where, text, extra) {
+    try {
+      const t = Date.now();
+      if (t < NY27_FROM || t >= NY27_TO) return false;
+      if (store.get(NY27_KEY, '')) return false;
+      const s = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!s) return false;
+      store.set(NY27_KEY, JSON.stringify({ t, where: where || 'room', name: String((extra && extra.name) || '').slice(0, 24), text: s }));
+      toast('🎊 这是你 2027 的第一句话 · 昕屿替你记住了');
+      return true;
+    } catch { return false; }
+  }
+  function nyFirstWordInfo() { try { return JSON.parse(store.get(NY27_KEY, '') || 'null'); } catch { return null; } }
 
   /* ================= 弹层 ================= */
   const modals = ['#modalProfile', '#modalUser', '#modalRoom', '#modalSearch', '#modalConfirm', '#modalMusic', '#modalViewer', '#modalNotify'].map((s) => $(s));
@@ -2944,6 +2962,7 @@
         onIncomingMessage(roomId, d.message);
         try { if (d.message.text) aiTriggerInRoom(roomId, { ...d.message, userId: state.me.id }); } catch {}
       }
+      try { const rm = (state.rooms || []).find((r) => String(r.id) === String(roomId)); nyFirstWord('room', text, { name: (rm && rm.name) || '' }); } catch {}
       return true;
     } catch (err) {
       markPendingFailed(tmpId);
@@ -4183,6 +4202,7 @@
       const i = state.dmMessages.indexOf(pend);
       if (i >= 0) state.dmMessages.splice(i, 1, ...(d.message ? [d.message] : []));
       if (state.dmPeer && state.dmPeer.id === peerId) { renderDmMessages(); loadConversations(true).catch(() => {}); }
+      try { const pr = (state.dmPeer && state.dmPeer.id === peerId) ? state.dmPeer : null; nyFirstWord('dm', text, { name: (pr && (pr.name || pr.nickname)) || '' }); } catch {}
       return true;
     } catch (err) {
       pend._pending = false; pend._failed = true;
@@ -4928,6 +4948,7 @@
         renderGroupMessages(); loadGroups(true).catch(() => {});
         try { if (d.message) aiTriggerInGroup(state.groupCurrent, { ...d.message, fromMe: true, userId: state.me && state.me.id }); } catch {}
       }
+      try { const g = state.groupCurrent && state.groupCurrent.id === gid ? state.groupCurrent : null; nyFirstWord('group', text, { name: (g && g.name) || '' }); } catch {}
       return true;
     } catch (err) {
       pend._pending = false; pend._failed = true;
@@ -6439,6 +6460,7 @@
     renderAiMessages();
     if (compAward && compAward.lvUp) toast('💗 亲密度升级：' + compAward.prevLv + ' → ' + compAward.lv);
     else if (compAward && compAward.firstToday) toast('💗 今天第一句 · 亲密值 +' + compAward.added);
+    nyFirstWord('ai', text, { name: ai.name || '' });
     aiSaveChat(ai.id, state.aiMessages);
     aiArchiveTick();
     try {
@@ -9919,7 +9941,7 @@
   window.xyApp = {
     state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles, showMessages, openDM, closeDM, openGroup, loadGroups, closeGroupModals,
     openAiChat, loadAiFriends, openAiPanel, aiArchiveTick, aiSaveCfg, aiLoadCfg, aiLoadChat, sendAiMessage, closeAiModals, openRoomAiModal,
-    openAiPhone, closeAiPhone, aiPhoneInfo, aiCompInfo, aiCompToggle, aiCompOn, aiCompStats, aiCompMood, aiCompPoke, aiCompGreet, aiCompAward, aiCompStreakOf, aiCompPrompt, aiCompThemeOf, aiCompRelName, aiCompYmd, aiCompNyPhase,
+    openAiPhone, closeAiPhone, aiPhoneInfo, aiCompInfo, aiCompToggle, aiCompOn, aiCompStats, aiCompMood, aiCompPoke, aiCompGreet, aiCompAward, aiCompStreakOf, aiCompPrompt, aiCompThemeOf, aiCompRelName, aiCompYmd, aiCompNyPhase, nyFirstWordInfo,
     openMeet, closeMeet, loadMeetPlaza, renderMeet, meetParseBuddy, meetPostCard,
     openMeetMatch, closeMeetMatch, renderMeetMatch, meetMatchAction, meetBuildDeck, meetIsOnline, meetCardPassesFilter,
     fmtMsgStamp,

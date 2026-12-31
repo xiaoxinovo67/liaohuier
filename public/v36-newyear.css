@@ -330,3 +330,14 @@ html[data-fx-off] .ny-random-btn:before{display:none}
 html[data-fx-off] .ny-zero-cu{animation:none}
 @media(max-width:370px){.ny-zero-cu{font-size:12.5px;padding:0 16px}}
 @media(prefers-reduced-motion:reduce){.ny-zero-cu{animation:none}}
+
+/* v3.9.20（NY-24）跨年首页「🎊 你的 2027 第一句」：金边玻璃小卡——已收藏=你在 2027 说的第一句话（房间/私聊/群聊/AI 伴侣），还没说=引导去说一句 */
+.ny-firstword .ny-section-head{margin-bottom:10px}
+.ny-firstword .ny-firstword-tag{color:var(--ny-gold);font-weight:700}
+.ny-firstword-quote{margin:0;padding:13px 15px;border:1px solid rgba(255,217,138,.5);border-radius:18px;background:linear-gradient(135deg,rgba(255,196,120,.22),rgba(255,120,150,.15));box-shadow:inset 0 1px 0 rgba(255,255,255,.26);color:#fff7e6;font-size:16px;font-weight:600;line-height:1.55;word-break:break-word;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ny-firstword-meta{margin:9px 2px 0;color:rgba(234,248,255,.68);font-size:12px;line-height:1.5}
+.ny-firstword-empty{margin:0 2px 12px;color:rgba(234,248,255,.72);font-size:12.5px;line-height:1.6}
+.ny-firstword .ny-ghost{width:100%;min-height:44px}
+html.xy-dark .ny-firstword-quote{border-color:rgba(255,196,120,.42);background:linear-gradient(135deg,rgba(124,72,38,.5),rgba(104,60,78,.44) 55%,rgba(44,72,104,.42));color:#ffe8c8}
+html.xy-dark .ny-firstword-meta,html.xy-dark .ny-firstword-empty{color:rgba(255,232,204,.7)}
+@media(max-width:350px){.ny-firstword-quote{font-size:15px;padding:12px 13px}}
