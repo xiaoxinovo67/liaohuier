@@ -24,6 +24,9 @@
   const EVENT_ID = 'ny-2027';
   const PREFIX = 'xy_ny_v1_' + EVENT_ID + '_';
   const SHARDS = ['visit', 'catch', 'wish', 'poster', 'share'];
+  // v3.9.14（NY-18）今日已玩：跨年首页「海岛游园会」15 个玩法（顺序同首页网格），本机按天记录玩过哪些
+  const PLAY_KEYS = ['wall', 'firework', 'catch', 'bubbles', 'blindbox', 'quiz', 'rhythm', 'match', 'party', 'wish', 'sign', 'poster', 'report', 'badges', 'invite'];
+  const PLAY_NAMES = { wall: '烟花许愿墙', firework: '掌心烟花', catch: '接烟花', bubbles: '玻璃解压池', blindbox: '新年翻牌', quiz: '昕屿答题', rhythm: '节奏点灯塔', match: '双人默契题', party: '跨年一起玩', wish: '愿望时间胶囊', sign: '新年灵感签', poster: '新年海报', report: '2026 年度回忆册', badges: '跨年纪念章', invite: '房间邀请卡' };
   const SIGN_COLORS = ['#78C8FF', '#8EE6D0', '#C6B8FF', '#FFD98A', '#FFB9CC', '#A7D8FF'];
   const app = () => window.xyApp || null;
   const $ = (s, r = document) => r.querySelector(s);
@@ -125,6 +128,7 @@
       shards: [], badges: [], invited: false, guideSeen: false, midnightSeen: false, zeroAutoShown: false,
       lastSeenAt: 0, lastReturnCardDay: '', draws: {}, games: {}, capsule: null, wall: [], party: null,
       latestSign: null, commemorativeBubble: false, hiddenPoster: false, farewellSeen: false,
+      playDay: '', played: [],
     };
   }
   function normalizeData(raw) {
@@ -134,6 +138,8 @@
     d.draws = d.draws && typeof d.draws === 'object' ? d.draws : {};
     d.games = d.games && typeof d.games === 'object' ? d.games : {};
     d.wall = Array.isArray(d.wall) ? d.wall.filter((w) => w && typeof w.text === 'string' && w.text.trim()).slice(0, 30) : [];
+    d.playDay = typeof d.playDay === 'string' ? d.playDay : '';
+    d.played = Array.isArray(d.played) ? d.played.filter((x) => PLAY_KEYS.includes(x)) : [];
     return d;
   }
   function loadForUser() {
@@ -481,6 +487,7 @@
     stopLoops();
     revokePoster();
     root.dataset.page = name;
+    recordPlay(name);
     window.scrollTo(0, 0);
     const render = PAGES[name] || renderHome;
     render();
@@ -584,6 +591,59 @@
     });
   }
 
+  // v3.9.14（NY-18）🎲 随机玩一个 + 今日已玩 N/15：纯本机 localStorage（存 data.playDay / data.played），零接口零请求
+  function playedToday(t = now()) {
+    if (!data) return [];
+    if (data.playDay !== dayKey(t)) return [];
+    return data.played.filter((x) => PLAY_KEYS.includes(x));
+  }
+  function recordPlay(name) {
+    if (!ready || !PLAY_KEYS.includes(name)) return;
+    const k = dayKey();
+    if (data.playDay !== k) { data.playDay = k; data.played = []; }
+    if (!data.played.includes(name)) { data.played.push(name); save(); }
+  }
+  let lastRandomKey = '';
+  function pickRandomPlay() {
+    const cur = (root && root.dataset.page) || '';
+    let pool = PLAY_KEYS.filter((k) => k !== cur);
+    const played = playedToday();
+    const fresh = pool.filter((k) => !played.includes(k));
+    if (fresh.length) pool = fresh;
+    if (pool.length > 1 && lastRandomKey) pool = pool.filter((k) => k !== lastRandomKey);
+    if (!pool.length) pool = PLAY_KEYS.filter((k) => k !== cur);
+    if (!pool.length) pool = PLAY_KEYS.slice();
+    const pick = pool[Math.floor(Math.random() * pool.length)] || '';
+    lastRandomKey = pick;
+    return pick;
+  }
+  function updatePlayedPill(pill) {
+    if (!pill) pill = root && $('#nyPlayedPill', root);
+    if (!pill || !data) return;
+    const k = dayKey(), played = playedToday(), n = played.length, total = PLAY_KEYS.length;
+    pill.dataset.day = k; pill.dataset.n = String(n);
+    pill.classList.toggle('is-full', n >= total);
+    pill.replaceChildren();
+    const fill = el('i', 'ny-played-fill'); fill.style.width = Math.round(n / total * 100) + '%';
+    pill.append(el('span', 'ny-played-label', '今日已玩 '), el('b', 'ny-played-num', n + '/' + total), el('span', 'ny-played-ico', n >= total ? '🎉' : '🎯'), fill);
+    const tip = '今日已玩 ' + n + ' / ' + total + ' 个玩法' + (n >= total ? '，全玩遍啦 🎉' : '，点一下看今天还没玩什么');
+    pill.setAttribute('aria-label', tip); pill.title = tip;
+  }
+  function renderRandomBar() {
+    const bar = el('section', 'ny-random-bar'); bar.id = 'nyRandomBar';
+    const rb = el('button', 'ny-random-btn', '🎲 随机玩一个'); rb.type = 'button'; rb.id = 'nyRandomBtn'; rb.dataset.action = 'random';
+    rb.setAttribute('aria-label', '随机玩一个 · 优先抽今天还没玩的玩法');
+    const pill = el('button', 'ny-played-pill'); pill.type = 'button'; pill.id = 'nyPlayedPill'; pill.dataset.action = 'played';
+    bar.append(rb, pill); updatePlayedPill(pill);
+    return bar;
+  }
+  let playedTickAt = 0;
+  function tickPlayed(t) {
+    const pill = root && $('#nyPlayedPill', root); if (!pill) return;
+    if (t - playedTickAt < 5000) return; playedTickAt = t;
+    if (pill.dataset.day !== dayKey(t)) updatePlayedPill(pill);
+  }
+
   function renderHome() {
     page.replaceChildren();
     page.append(pageHead('HAI FENG COUNTDOWN', phase() === 'newyear' ? '2027，新年快乐' : (isYearEndDay(now()) ? '2026 最后一天 · 一起跨年' : '一起点亮昕屿'), '新玩法：烟花许愿墙 + 跨年一起玩；全部在本机完成。'));
@@ -603,6 +663,7 @@
     if (now() >= PEAK) heroActions.append(btn(phase() === 'newyear' ? '补看零点烟花' : '进入海岛倒数', 'ny-primary', 'countdown'));
     heroActions.append(btn('奏响新年', 'ny-ghost', 'music'), btn('加到日历', 'ny-ghost', 'calendar'));
     hero.append(heroActions); page.append(hero);
+    page.append(renderRandomBar());
     page.append(renderSched());
 
     const shard = section('海光碎片', '集齐 5 片解锁隐藏海报');
@@ -684,6 +745,7 @@
     }
     updateYearBar(t);
     tickSched(t);
+    tickPlayed(t);
   }
 
   function countdownText(ms) {
@@ -2363,6 +2425,13 @@
     firework: () => setPage('firework'),
     wall: () => setPage('wall'), 'wall-launch': wallLaunch, 'wall-light': (b) => wallLight(b),
     party: () => setPage('party'),
+    random: () => { const k = pickRandomPlay(); if (!k) return; setPage(k); notice('🎲 随机抽到：' + (PLAY_NAMES[k] || k)); },
+    played: () => {
+      const played = playedToday(), left = PLAY_KEYS.filter((k) => !played.includes(k));
+      if (!left.length) { notice('🎉 今天的 ' + PLAY_KEYS.length + ' 个玩法都玩过啦'); return; }
+      const names = left.slice(0, 3).map((k) => PLAY_NAMES[k] || k).join('、');
+      notice('今天还没玩 ' + left.length + ' 个：' + names + (left.length > 3 ? ' 等' : ''));
+    },
     zero: () => zeroOpen(false, now() >= MIDNIGHT),
     'fw-pattern': (b) => { if (!fwSession) return; fwSession.pattern = b.dataset.fwPattern || 'peony'; $$('[data-fw-pattern]', root).forEach((x) => x.classList.toggle('is-on', x === b)); },
     'fw-palette': (b) => { if (!fwSession) return; fwSession.palette = Math.max(0, FW_PALETTES.findIndex((p) => p.id === b.dataset.fwPalette)); $$('[data-fw-palette]', root).forEach((x) => x.classList.toggle('is-on', x === b)); },
@@ -2423,6 +2492,7 @@
     wallInfo: () => (wallSession ? { running: !!wallRaf, lanterns: wallSession.lanterns.length, parts: wallSession.parts.length, wishes: data ? data.wall.length : 0, reduced: wallSession.reduced, ys: wallSession.lanterns.map((l) => Math.round(l.y)) } : null),
     partyInfo: () => (partySession ? { stage: partySession.stage, turn: partySession.turn, total: partySession.total, completed: partySession.completed, type: partySession.card ? partySession.card.type : '', players: partySession.players.map((p) => ({ name: p.name, score: p.score })), ranked: partySession.ranked ? partySession.ranked.map((r) => r.name + ':' + r.score) : null, saved: !!(data && data.party) } : null),
     fireworkInfo: () => (fwSession ? { running: !!fwRaf, rockets: fwSession.rockets.length, particles: fwSession.parts.length, pattern: fwSession.pattern, palette: (FW_PALETTES[fwSession.palette] || FW_PALETTES[0]).id, show: fwSession.showUntil > 0, bursts: fwSession.bursts, sound: fwSession.sound, badges: data ? data.badges.length : 0 } : null),
+    randomInfo: () => { const played = data ? playedToday() : [], bar = root && $('#nyRandomBar', root); return { shown: !!(bar && !root.hidden && root.dataset.page === 'home'), total: PLAY_KEYS.length, day: data ? data.playDay : '', today: dayKey(), played: played.slice(), left: PLAY_KEYS.filter((k) => !played.includes(k)), lastPick: lastRandomKey, btnText: (($('#nyRandomBtn', root) || {}).textContent) || '', pillText: (($('#nyPlayedPill', root) || {}).textContent) || '', pillN: (($('#nyPlayedPill', root) || {}).dataset || {}).n || '' }; },
     schedInfo: () => { const t = now(), w = root && $('#nySched', root); const hd = schedHead(t); return { shown: !!(w && !root.hidden && root.dataset.page === 'home'), title: hd.title, sub: hd.sub, cards: w ? $$('.ny-sched-card', w).length : 0, scrollable: w ? (() => { const r = $('#nySchedRow', w); return r ? r.scrollWidth - r.clientWidth : 0; })() : 0, slots: SCHED.map((s) => ({ key: s.key, hm: s.hm, k: schedState(s, t).k, label: schedState(s, t).label, action: s.action })) }; },
     getDiagnostics: () => ({ mounted, ready, enabled: runtimeEnabled, active: activeAt(), phase: phase(), rootOpen: !!(root && !root.hidden), particles: particles.length, fxRunning: !!fxRaf, gameRunning: !!gameRaf, quizTimer: !!quizTimer, dataKeyPrefix: PREFIX, localOnly: true }),
     // 仅供本地自动化验收：通过 Playwright 固定系统时钟，不提供服务器或账号测试后门。
