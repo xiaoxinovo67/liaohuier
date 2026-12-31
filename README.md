@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.9.15 · 正式版 1.0 · 双版本包 + 启动性能专项「开屏少做无用功」+ 跨年首页「🎲 随机玩一个」+ 今日已玩 N/15 + 新年祝福快捷短语（私聊/群聊/AI 私聊都有 ⚡ 入口）+ 今晚跨年时间表 + 跨年活动整站联动 + 聊天时间胶囊与群/频道成员打磨 + 交友广场 v2 认识新朋友与筛选 + 交友广场跨年找搭子 + AI 伴侣 v3 面板自定义 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
+# 昕屿 XIN ISLE · 聊天室（v3.9.16 · 正式版 1.0 · 双版本包 + 跨零点自动翻篇「零点一到首页自己换好新文案」+ 启动性能专项「开屏少做无用功」+ 跨年首页「🎲 随机玩一个」+ 今日已玩 N/15 + 新年祝福快捷短语（私聊/群聊/AI 私聊都有 ⚡ 入口）+ 今晚跨年时间表 + 跨年活动整站联动 + 聊天时间胶囊与群/频道成员打磨 + 交友广场 v2 认识新朋友与筛选 + 交友广场跨年找搭子 + AI 伴侣 v3 面板自定义 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,16 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.9.16（NY-20 跨零点自动翻篇：停在首页 / 倒数页跨 23:55 与 00:00，标题、标签、说明、按钮原地换好 2027 新文案）
+
+- **首页 hero 自动翻篇**（`newyear.js`：`homeHeroCopy(t)` / `homeHeroActions(t)` / `syncHomeHero(t)`，`tickHome` 里每拍调一次）：停在跨年首页不动，23:55 一到自动多出金主按钮「进入海岛倒数」（`data-action="countdown"` + `ny-primary`）；00:00 一过标题变「2027，新年快乐」、标签变「🎊 2027 新年快乐」、说明变「错过零点也没关系，1 月 1–3 日都能补看烟花、补领纪念章。」、主按钮变「补看零点烟花」，倒计时牌同时换成「2027 · 新年快乐」，`root.dataset.nyPhase` 同步变 `newyear`。
+- **只原地改字，不重绘整页**（`syncHomeHero`）：先比对 `title|tag|sub|acts` 签名，没变直接 `return`；变了只改 `#nyHomeTitle` / `#nyHeroTag` / `#nyHeroSub` 的 `textContent`，按钮签名不同才 `#nyHeroActs.replaceWith(homeHeroActions(t))`；不调用 `renderHome` / `page.replaceChildren` / `setPage`，滑到哪就停在哪、不闪屏、零新请求。
+- **倒数页跨零点也翻篇**（`renderCountdown` 加 `#nyCountTitle` / `#nyCountLabel`；`tickCountdown` 的 `ms <= 0` 分支）：站在倒数页跨过 00:00，标题从「海岛倒数」原地变「新年已经靠岸」、说明变「愿新的一年，慢慢说，也有人听。」、主按钮变「🎆 全屏补看零点烟花」（同时照旧弹全屏零点烟花层）。
+- **跨天也跟着换**：`homeHeroCopy` 按 `phase()` + `isYearEndDay(t)` 算文案，12-30「🏮 海风跨年季」→ 12-31「🧧 2026 最后一天」→ 1-1 起「🎊 2027 新年快乐」都能在首页停留时自动跟上（顶栏可见时 1 秒一拍，最快 30 秒一拍兜底）。
+- **纯本机零新接口**：只改 `public/newyear.js`（+ 版本号全链路 `app.js/index.html/server.js/package.json/build.gradle/MainActivity.java/update.json`）；液态玻璃、深色、≤350 压缩样式全部未动（`v36-newyear.css` / `glass.css` sha 不变）。
+- 测试：新探针 `.testdata/probe-v3916-hero.cjs` **26/26**（18:40 首页原样 → 23:55:10 原地加「进入海岛倒数」→ 00:00:10 全组文案与按钮翻成 2027 + 倒数牌 + 同节点不重绘 + 滚动位置不丢 → 23:59:40 倒数页跨零点原地翻篇 → 360×640 深色 → 12-30→12-31→1-2 跨天自动换）；回归 e2e-newyear 22/22、probe-v393-zero 35/35、probe-v3912-sched 34/34、probe-v3914-random 43/43、e2e-local-archive 19/19、e2e-login-restore 5/5、probe-v390-ny 13/13、probe-v3911-ny12 23/23；audit 148/148 ・ `--release` 166/166；perf after-v3916（机器当时 load≈1.5 噪声大，并跑了旧 newyear.js 对照证明 boot 长任务与新代码无关）。
+- 诊断：`xyNewYear.zeroInfo()` 等不变；翻转标记可看 `#nyHomeTitle` / `#nyHeroTag` / `#nyHeroSub` / `#nyHeroActs` 的文案与按钮。
 
 ## v3.9.15（NY-19 启动性能专项：开屏少做无用功——打开软件时不再把整套数据重复拉两遍）
 

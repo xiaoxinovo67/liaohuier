@@ -644,12 +644,49 @@
     if (pill.dataset.day !== dayKey(t)) updatePlayedPill(pill);
   }
 
+  // v3.9.16（NY-20）跨零点自动翻篇：首页 hero 的标题/标签/说明/主按钮以前只在 renderHome 时按 phase() 算一次 →
+  // 停在首页跨过 23:55 看不到「进入海岛倒数」、跨过 00:00 还写着「2026 最后一天」。现在 tickHome 每秒比对签名，
+  // 变了就原地换文案/换按钮（不整页重绘、不丢滚动位置、不重新请求）
+  let homeHeroSig = '';
+  function homeHeroCopy(t) {
+    const ny = phase() === 'newyear', ye = isYearEndDay(t);
+    return {
+      title: ny ? '2027，新年快乐' : (ye ? '2026 最后一天 · 一起跨年' : '一起点亮昕屿'),
+      tag: ny ? '🎊 2027 新年快乐' : (ye ? '🧧 2026 最后一天' : '🏮 海风跨年季'),
+      sub: ny ? '错过零点也没关系，1 月 1–3 日都能补看烟花、补领纪念章。' : '12 月 31 日 23:55 全屏倒数 · 零点烟花齐放',
+      acts: t >= PEAK ? (ny ? '补看零点烟花' : '进入海岛倒数') + '|奏响新年|加到日历' : '奏响新年|加到日历',
+    };
+  }
+  function homeHeroActions(t) {
+    const w = el('div', 'ny-inline-actions'); w.id = 'nyHeroActs';
+    if (t >= PEAK) w.append(btn(phase() === 'newyear' ? '补看零点烟花' : '进入海岛倒数', 'ny-primary', 'countdown'));
+    w.append(btn('奏响新年', 'ny-ghost', 'music'), btn('加到日历', 'ny-ghost', 'calendar'));
+    return w;
+  }
+  function syncHomeHero(t) {
+    const c = homeHeroCopy(t);
+    const sig = c.title + '|' + c.tag + '|' + c.sub + '|' + c.acts;
+    if (!homeHeroSig) { homeHeroSig = sig; return; }
+    if (homeHeroSig === sig) return;
+    homeHeroSig = sig;
+    if (!root || root.dataset.page !== 'home') return;
+    const h1 = $('#nyHomeTitle', root); if (h1 && h1.textContent !== c.title) h1.textContent = c.title;
+    const tg = $('#nyHeroTag', root); if (tg && tg.textContent !== c.tag) tg.textContent = c.tag;
+    const sb = $('#nyHeroSub', root); if (sb && sb.textContent !== c.sub) sb.textContent = c.sub;
+    const ac = $('#nyHeroActs', root);
+    if (ac && $$('button', ac).map((b) => b.textContent.trim()).join('|') !== c.acts) ac.replaceWith(homeHeroActions(t));
+  }
+
   function renderHome() {
     page.replaceChildren();
-    page.append(pageHead('HAI FENG COUNTDOWN', phase() === 'newyear' ? '2027，新年快乐' : (isYearEndDay(now()) ? '2026 最后一天 · 一起跨年' : '一起点亮昕屿'), '新玩法：烟花许愿墙 + 跨年一起玩；全部在本机完成。'));
+    homeHeroSig = '';
+    const hc = homeHeroCopy(now());
+    const head = pageHead('HAI FENG COUNTDOWN', hc.title, '新玩法：烟花许愿墙 + 跨年一起玩；全部在本机完成。');
+    const titleEl = head.querySelector('h1'); if (titleEl) titleEl.id = 'nyHomeTitle';
+    page.append(head);
     const nyPh = phase();
     const hero = el('section', 'ny-hero glass ny-hero--festive');
-    const tag = el('div', 'ny-hero-tag', nyPh === 'newyear' ? '🎊 2027 新年快乐' : (isYearEndDay(now()) ? '🧧 2026 最后一天' : '🏮 海风跨年季'));
+    const tag = el('div', 'ny-hero-tag', hc.tag); tag.id = 'nyHeroTag';
     const badge = el('span', 'ny-version-badge', '正式版 1.0 纪念版');
     const time = el('div', 'ny-cd'); time.id = 'nyHomeTime'; time.setAttribute('role', 'timer');
     time.append(...countdownCells(MIDNIGHT - now()));
@@ -657,11 +694,9 @@
     const track = el('div', 'ny-yearbar-track'); const fill = el('div', 'ny-yearbar-fill'); fill.id = 'nyYearFill';
     track.append(fill); const ytext = el('p', 'ny-yearbar-text'); ytext.id = 'nyYearText';
     year.append(track, ytext);
-    const sub = el('p', '', nyPh === 'newyear' ? '错过零点也没关系，1 月 1–3 日都能补看烟花、补领纪念章。' : '12 月 31 日 23:55 全屏倒数 · 零点烟花齐放');
+    const sub = el('p', '', hc.sub); sub.id = 'nyHeroSub';
     hero.append(tag, badge, time, year, sub);
-    const heroActions = el('div', 'ny-inline-actions');
-    if (now() >= PEAK) heroActions.append(btn(phase() === 'newyear' ? '补看零点烟花' : '进入海岛倒数', 'ny-primary', 'countdown'));
-    heroActions.append(btn('奏响新年', 'ny-ghost', 'music'), btn('加到日历', 'ny-ghost', 'calendar'));
+    const heroActions = homeHeroActions(now());
     hero.append(heroActions); page.append(hero);
     page.append(renderRandomBar());
     page.append(renderSched());
@@ -746,6 +781,7 @@
     updateYearBar(t);
     tickSched(t);
     tickPlayed(t);
+    syncHomeHero(t);
   }
 
   function countdownText(ms) {
@@ -756,14 +792,17 @@
   }
   function renderCountdown() {
     celebratedThisOpen = false; lastCountSecond = -1;
-    page.replaceChildren(pageHead('ZERO O’CLOCK', now() >= MIDNIGHT ? '新年已经靠岸' : '海岛倒数', '这一页没有输入框，不会自动弹键盘；切后台会暂停动画与声音。'));
+    const after = now() >= MIDNIGHT;
+    const cdHead = pageHead('ZERO O’CLOCK', after ? '新年已经靠岸' : '海岛倒数', '这一页没有输入框，不会自动弹键盘；切后台会暂停动画与声音。');
+    const cdTitle = cdHead.querySelector('h1'); if (cdTitle) cdTitle.id = 'nyCountTitle';
+    page.replaceChildren(cdHead);
     const stage = el('section', 'ny-countdown glass');
     const ring = el('div', 'ny-count-ring');
     const num = el('div', 'ny-count-number'); num.id = 'nyCountNumber';
-    const label = el('p', '', now() >= MIDNIGHT ? '愿新的一年，慢慢说，也有人听。' : '最后 10 秒，光环会每秒亮起一次');
+    const label = el('p', '', after ? '愿新的一年，慢慢说，也有人听。' : '最后 10 秒，光环会每秒亮起一次'); label.id = 'nyCountLabel';
     ring.append(num); stage.append(ring, label);
     const actions = el('div', 'ny-inline-actions');
-    actions.append(btn(now() >= MIDNIGHT ? '🎆 全屏补看零点烟花' : '⛶ 全屏倒数', 'ny-primary', 'zero'), btn('奏响本地新年歌曲', 'ny-ghost', 'music'), btn('生成新年海报', 'ny-ghost', 'poster'));
+    actions.append(btn(after ? '🎆 全屏补看零点烟花' : '⛶ 全屏倒数', 'ny-primary', 'zero'), btn('奏响本地新年歌曲', 'ny-ghost', 'music'), btn('生成新年海报', 'ny-ghost', 'poster'));
     stage.append(actions); page.append(stage);
     de.setAttribute('data-ny-countdown-open', '1');
     unlockAudio();
@@ -786,6 +825,10 @@
       tickTimer = setTimeout(() => tickCountdown(), 200);
     } else {
       n.textContent = '2027';
+      // v3.9.16（NY-20）停在倒数页跨零点：标题/说明/主按钮也翻成元旦文案（原地改，不重绘整页）
+      const tH = $('#nyCountTitle', root); if (tH && tH.textContent !== '新年已经靠岸') tH.textContent = '新年已经靠岸';
+      const tL = $('#nyCountLabel', root); if (tL && tL.textContent !== '愿新的一年，慢慢说，也有人听。') tL.textContent = '愿新的一年，慢慢说，也有人听。';
+      const tZ = root.querySelector('.ny-countdown [data-action="zero"]'); if (tZ && tZ.textContent !== '🎆 全屏补看零点烟花') tZ.textContent = '🎆 全屏补看零点烟花';
       if (!celebratedThisOpen) { celebratedThisOpen = true; celebrate(false); }
     }
   }
