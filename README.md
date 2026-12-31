@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.9.5 · 正式版 1.0 · 双版本包 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
+# 昕屿 XIN ISLE · 聊天室（v3.9.6 · 正式版 1.0 · 双版本包 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,18 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.9.6（NY-7 AI 伴侣 v2：亲密值每日累计 + 连续天数 + 纪念日 + 早晚安问候 + 「想你了」气泡 + 戳一戳）
+
+- **亲密值改成每天累计**（`public/app.js` `aiCompLoad/aiCompAward/aiCompStreakOf/aiCompLv`，本机 `xy_ai_comp_<id>` 里的 `pts`）：用户每和 ta 说一句 +1；每天第一句再 +6（今日打卡）；连续第 N 天（N≥2）再 +(N-1)，最多 +7；上限 100%。发完消息卡片上的「亲密 N%」会飘出「+N」小字（`@keyframes aiCompPlus`），跨档时 toast「💗 亲密度升级：亲近 → 暧昧」；每天第一句 toast「💗 今天第一句 · 亲密值 +N」。
+- **v3.9.5 旧档平滑迁移**：`xy_ai_comp_<id>` 只有 `since/off` 的老数据第一次读取时按旧公式一次性换算初始 `pts`（并写 `days/v:2`），之后全部走每日累计，不丢进度。
+- **连续天数**：`days` 记每天聊了几句（保留最近 120 天），`aiCompStreakOf` 从今天/昨天往回数；≥2 天时卡片副标题显示「· 🔥连续 N 天」。
+- **纪念日**：`since`（认识/第一次聊天那天）显示成卡片右下角「📅 纪念日 MM-DD」；满一年的同月同日变成高亮胶囊「🎂 纪念日快乐」。
+- **早晚安问候条**（`#aiCompDaily` + `aiCompGreet/aiCompRenderDaily`）：5–11 点「☀️ 早安 · 名字：新的一天也要元气满满呀」+「回一句早安」，21 点–次日 5 点「🌙 晚安 · … 今天辛苦啦，早点休息，做个好梦」+「回一句晚安」，其余时间隐藏；点一下发对应问候（`greetDay/greetKind` 记本机），之后条子变「今天的早安/晚安已经送到啦 ♥」。
+- **「想你了」气泡**：最后一句消息超过 6 小时（`AI_COMP_MISS_MS`）且开了伴侣模式，消息区末尾临时冒出一条 ta 的气泡「💭 想你了… 已经 X 小时没来找我说话了」（不写进聊天记录，回一句即消失）。
+- **戳一戳**：卡片右上角「👉 戳一戳」按钮（`aiCompPoke`），点一下卡片抖一下（`@keyframes aiCompPoke`）+ 消息区出现小药丸「👉 你戳了戳 名字 · 俏皮话」+ toast，5 句俏皮话轮换，次数记在 `pokes`（按钮变「👉 戳×N」）。
+- **样式**（`public/glass.css` 末尾 v3.9.6 段）：`.ai-comp-moodrow/.ai-comp-anniv(.is-today)/.ai-comp-poke/.ai-comp-plus/.ai-comp-card.is-poked/.ai-comp-daily*/.ai-comp-poke-pill/.ai-comp-miss`，含 `html.xy-dark` 深色变体、`@media (max-height:700px)` 矮屏压缩（早安条按钮 30px）、`prefers-reduced-motion` 与 `html[data-fx-off]` 停抖/停飘字；`glass.css` 手机端 backdrop-filter 既有约定不变（半透渐变 + 描边 + 内高光呈现液态玻璃）。
+- **验证**：新探针 `.testdata/probe-v396-comp2.cjs` 25/25（390×844 20:30 迁移 52%→首句 +7→59%→第二句 60% 升级暧昧、深色纪念日；360×640 08:10 早安条+连续 3 天 +9→49%；390×844 22:30 纪念日快乐/晚安条/想你了 10 小时/戳一戳×2 刷新仍在/reduced-motion/关伴侣全收起；全程 0 新接口）；旧探针 probe-v395-comp 28/28、e2e-newyear 22/22、e2e-local-archive 19/19、e2e-login-restore 5/5、probe-v372-ai ok(54)、probe-v381-oc 26/26、probe-v388-phone 28/28、probe-v389-region 12/12、probe-v37a ok、probe-v371-groups ok；audit 111/111（--release 123/123）、perf r2 fps 60.2 / jank 0% / bootMs 313 / tabMeMs 69 / sendMs 61 / 0 报错。截图 `dist/v3.9.6-test-evidence/comp2-{chat-390,morning-360,poke-390,night-390}.png`。
 
 ## v3.9.5（NY-6 AI 伴侣私聊形态 v1：顶部伴侣卡 + 甜蜜气泡 + 快捷互动 抱抱·亲亲·想你了 + 氛围飘心）
 

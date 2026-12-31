@@ -1306,3 +1306,43 @@ html[data-fx-off] .ai-comp-aura{display:none}
   .ai-comp-bar{margin-top:3px; height:5px}
   .ai-comp-chips{padding-top:6px}
 }
+
+/* ===== v3.9.6（NY-7）AI 伴侣 v2：亲密值每日累计 / 纪念日 / 早晚安 / 想你了 / 戳一戳 ===== */
+.ai-comp-moodrow{display:flex; align-items:center; gap:6px; margin-top:4px; min-width:0}
+.ai-comp-moodrow .ai-comp-mood{margin-top:0; flex:1 1 auto; min-width:0}
+.ai-comp-anniv{flex:none; font-size:10.5px; font-weight:700; color:#b73a65; white-space:nowrap}
+html.xy-dark .ai-comp-anniv{color:#ffb3c9}
+.ai-comp-anniv.is-today{color:#c2185b; background:rgba(255,143,179,.24); border:1px solid rgba(255,143,179,.5); padding:1px 7px; border-radius:999px}
+html.xy-dark .ai-comp-anniv.is-today{color:#ffd0e0}
+.ai-comp-poke{flex:none; min-height:30px; padding:0 8px; border-radius:999px; border:1px dashed rgba(255,143,179,.55); background:rgba(255,255,255,.42); color:#b2255a; font-size:11px; font-weight:800; white-space:nowrap; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .12s}
+.ai-comp-poke:active{transform:scale(.94)}
+html.xy-dark .ai-comp-poke{background:rgba(255,143,179,.14); color:#ffc9da; border-color:rgba(255,143,179,.42)}
+.ai-comp-pct{position:relative}
+.ai-comp-plus{position:absolute; right:0; top:-2px; font-style:normal; font-size:11px; font-weight:800; color:#e0336e; pointer-events:none; animation:aiCompPlus 1.4s ease-out forwards}
+html.xy-dark .ai-comp-plus{color:#ff9fbe}
+@keyframes aiCompPlus{0%{opacity:0; transform:translateY(4px) scale(.8)} 20%{opacity:1; transform:translateY(0) scale(1.05)} 100%{opacity:0; transform:translateY(-14px) scale(1)}}
+.ai-comp-card.is-poked{animation:aiCompPoke .55s ease}
+@keyframes aiCompPoke{0%{transform:rotate(0)} 25%{transform:rotate(-1.6deg) scale(1.012)} 60%{transform:rotate(1.4deg) scale(1.01)} 100%{transform:rotate(0)}}
+.ai-comp-daily{position:relative; z-index:2; margin:6px 12px 0}
+.ai-comp-daily[hidden]{display:none}
+.ai-comp-daily-in{display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:14px; border:1px solid rgba(255,176,130,.42); background:linear-gradient(135deg,rgba(255,240,214,.62),rgba(255,222,232,.5)); box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
+html.xy-dark .ai-comp-daily-in{background:linear-gradient(135deg,rgba(96,58,70,.5),rgba(80,44,88,.42)); border-color:rgba(255,170,150,.3); box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.ai-comp-daily-txt{flex:1; min-width:0; font-size:11.5px; font-weight:600; color:#8a4a2a; line-height:1.35; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+html.xy-dark .ai-comp-daily-txt{color:#ffd2b8}
+.ai-comp-daily-btn{flex:none; min-height:34px; padding:0 10px; border-radius:999px; border:none; background:linear-gradient(135deg,#ffb86b,#ff8fb3); color:#7a2438; font-size:11.5px; font-weight:800; white-space:nowrap; cursor:pointer; -webkit-tap-highlight-color:transparent}
+.ai-comp-daily-in.is-done{opacity:.86}
+.ai-comp-miss .dm-msg-bubble{border-style:dashed}
+.ai-comp-poke-pill{flex:none; align-self:center; margin:6px auto 2px; padding:3px 12px; border-radius:999px; font-size:11px; font-weight:700; color:#a8406a; background:rgba(255,214,228,.6); border:1px solid rgba(255,143,179,.4); white-space:nowrap; max-width:92%; overflow:hidden; text-overflow:ellipsis}
+html.xy-dark .ai-comp-poke-pill{color:#ffc4d8; background:rgba(255,143,179,.16); border-color:rgba(255,160,195,.3)}
+@media (max-height:700px){
+  .ai-comp-card{padding:7px 10px; margin-top:5px}
+  .ai-comp-av{width:38px; height:38px; font-size:15px}
+  .ai-comp-moodrow{margin-top:0}
+  .ai-comp-daily{margin-top:3px}
+  .ai-comp-daily-in{padding:3px 8px; border-radius:12px}
+  .ai-comp-daily-txt{font-size:10.5px}
+  .ai-comp-daily-btn{min-height:30px; padding:0 8px; font-size:10.5px}
+  .ai-comp-chips{padding-top:5px}
+}
+@media (prefers-reduced-motion:reduce){ .ai-comp-card.is-poked{animation:none} .ai-comp-plus{animation:none; opacity:1} }
+html[data-fx-off] .ai-comp-card.is-poked{animation:none}
