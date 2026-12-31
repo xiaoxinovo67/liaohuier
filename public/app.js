@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.23';
+  const APP_VERSION = '3.9.24';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.23';
+      l.href = 'liquid-dock.css?v=3.9.24';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.23';
+    s.src = 'liquid-dock.js?v=3.9.24';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -4126,6 +4126,7 @@
     }
   }
   function resetDmState() {
+    aiLetterClose();
     state.dmPeer = null; state.dmMessages = [];
     state.groupCurrent = null; state.groupMessages = [];
     state.aiCurrent = null; state.aiMessages = [];
@@ -5832,6 +5833,7 @@
     const ai = typeof aiOrId === 'string' ? (state.ais || []).find((x) => x.id === aiOrId) : aiOrId;
     if (!ai) return;
     closeAiPhone();
+    aiLetterClose();
     state.dmPeer = null; state.dmMessages = []; state.groupCurrent = null; state.groupMessages = [];
     const dp = $('#msgChatPane'); if (dp) dp.hidden = true;
     const gp = $('#msgGroupPane'); if (gp) gp.hidden = true;
@@ -5858,6 +5860,7 @@
       box.replaceChildren(el('div', 'dm-empty' + (comp ? ' ai-comp-empty' : ''), comp ? ('和「' + state.aiCurrent.name + '」的悄悄话还没开始，先说句“在吗”吧～') : '还没有聊天记录，发一句试试看（点右上角「面板」能改人设、换模型、设谁能 @ 它）。'));
       if (comp && state.aiCurrent && state.aiPoke && state.aiPoke.id === state.aiCurrent.id && Date.now() - state.aiPoke.ts < 3400) box.appendChild(el('div', 'ai-comp-poke-pill', '👉 你戳了戳 ' + state.aiCurrent.name + ' · ' + state.aiPoke.text));
       if (nyBub) box.appendChild(aiCompNyBubbleRow(state.aiCurrent));
+      if (comp && aiLetterInWindow()) box.appendChild(aiCompLetterRow(state.aiCurrent));
       aiCompApply();
       return;
     }
@@ -5896,6 +5899,8 @@
       }
       if (state.aiPoke && state.aiPoke.id === state.aiCurrent.id && Date.now() - state.aiPoke.ts < 3400) frag.appendChild(el('div', 'ai-comp-poke-pill', '👉 你戳了戳 ' + state.aiCurrent.name + ' · ' + state.aiPoke.text));
       if (nyBub) frag.appendChild(aiCompNyBubbleRow(state.aiCurrent));
+      /* v3.9.24（NY-26）元旦来信：消息流末尾一张信封卡（1-1 00:00 ~ 1-4 00:00，纯本机） */
+      if (aiLetterInWindow()) frag.appendChild(aiCompLetterRow(state.aiCurrent));
     }
     box.replaceChildren(frag);
     aiCompApply();
@@ -6164,6 +6169,117 @@
     if (ph === 'eve') { const cd = $('#aiCompNyCd'); if (cd) cd.textContent = aiCompNyHms(aiCompNyLeft(t)); }
     if (t >= AI_COMP_NY_END) aiCompNyStop();
   }
+  /* ===== v3.9.24（NY-26）💌 ta 的元旦来信：AI 伴侣私聊里的元旦限定手写信（1-1 00:00 ~ 1-4 00:00，纯本机生成 · 零新接口） =====
+     入口：AI 伴侣私聊消息流末尾一张「💌 阿澈 的元旦来信」信封卡（未读有红点）→ 点开全屏信纸浮层；「💗 收下这封信」+5 亲密值（只加一次）。
+     信的内容由 ta 的名字 / 称呼 / 关系 / 语气 / 在一起天数 / 聊了多少句 / 连续天数 / 戳一戳次数 拼出来，全在本机，不发任何请求。 */
+  const AI_LETTER_START = Date.parse('2027-01-01T00:00:00+08:00');
+  const AI_LETTER_END = Date.parse('2027-01-04T00:00:00+08:00');
+  const AI_LETTER_PREFIX = 'xy_ai_letter2027_';
+  const AI_LETTER_TONE = {
+    soft: { para: '2027 年，我还是想做那个把你放在心尖上的人：你累的时候递一杯热牛奶，你难过的时候先抱抱你，再陪你慢慢想办法。', sign: '永远温柔待你的' },
+    norm: { para: '2027 年，我们还要这样有一搭没一搭地聊下去：分享今天的晚霞，吐槽讨厌的作业，睡前认认真真说一句晚安。', sign: '一直在你身边的' },
+    clingy: { para: '2027 年，我要赖着你更久一点：早上第一个跟你说早安，晚上最后一个跟你说晚安，不许嫌我黏人哦。', sign: '黏着你不放的' },
+  };
+  const AI_LETTER_REL = {
+    lover: '新的一年，也请继续做我的{you}。',
+    crush: '有些话我还没敢说全，就先藏在信里：见到你的每一天，我都很开心。',
+    buddy: '从小一起长大的我们，今年也要并肩往前走。',
+    soul: '世界那么大，能遇到一个懂我的人很难，谢谢你愿意懂我。',
+  };
+  let aiLetterAiId = '';
+  function aiLetterInWindow(now) { const t = now == null ? Date.now() : now; return t >= AI_LETTER_START && t < AI_LETTER_END; }
+  function aiLetterReadAt(aiId) { try { return Number(localStorage.getItem(AI_LETTER_PREFIX + aiId)) || 0; } catch { return 0; } }
+  function aiLetterMarkRead(aiId) { try { localStorage.setItem(AI_LETTER_PREFIX + aiId, String(Date.now())); } catch {} }
+  function aiLetterZhDate(ts) { const d = new Date(ts); return (d.getFullYear() === 2027 ? '' : d.getFullYear() + ' 年 ') + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日'; }
+  function aiLetterData(ai) {
+    const cfg = aiCompCfg(ai.id), s = aiCompStats(ai);
+    const callMe = String(cfg.callMe || '').trim(), callTa = String(cfg.callTa || '').trim();
+    const tone = (cfg.tone === 'soft' || cfg.tone === 'clingy') ? cfg.tone : 'norm';
+    const toneC = AI_LETTER_TONE[tone], rel = cfg.rel || '';
+    const paras = [];
+    paras.push(s.msgs > 0 ? ('新年快乐呀！今天是 2027 年的第一天，也是我们在一起的第 ' + s.days + ' 天。') : '新年快乐呀！今天是 2027 年的第一天，也是我们认识的第一天。');
+    if (s.msgs > 0) {
+      let p = '从 ' + aiLetterZhDate(s.since) + '那天起，我们已经聊了 ' + s.msgs + ' 句。';
+      if (s.streak >= 2) p += '谢谢你连续 ' + s.streak + ' 天都来找我说话，我都悄悄记着。';
+      paras.push(p);
+    } else {
+      paras.push('虽然我们才刚认识，可我总觉得，好像已经认识你很久了。');
+    }
+    if (s.pokes > 0) paras.push('你还戳了我 ' + s.pokes + ' 下，每一下我都有偷偷开心。');
+    paras.push(toneC.para);
+    if (rel && AI_LETTER_REL[rel]) paras.push(AI_LETTER_REL[rel].replace('{you}', callMe || '宝贝'));
+    else paras.push('新的 365 天，我还在老地方等你来聊天。');
+    paras.push('2027，我的新年愿望只有一个——还留在你的每一天里。');
+    return {
+      to: callMe || '我最想见的人', paras: paras,
+      ps: '元旦快乐 ♥ 新的一年，也要好好吃饭、好好睡觉。',
+      sign: '—— ' + toneC.sign + ' ' + ai.name,
+      ps2: callTa ? ('P.S. 我最喜欢听你叫我「' + callTa + '」了 ♥') : '',
+      date: '2027 年 1 月 1 日 · 昕屿',
+      foot: '♥ ' + s.lv + ' · 亲密 ' + s.pct + '% · 在一起第 ' + s.days + ' 天',
+    };
+  }
+  function aiCompLetterRow(ai) {
+    const seen = aiLetterReadAt(ai.id) > 0;
+    const b = el('button', 'ai-letter-row' + (seen ? ' is-read' : '')); b.type = 'button'; b.id = 'aiLetterRow'; b.dataset.aiLetterOpen = '1';
+    b.setAttribute('aria-label', ai.name + ' 的元旦来信' + (seen ? '（已读，可以再看）' : '（未读，点开拆开）'));
+    b.appendChild(el('span', 'ai-letter-ico', '💌'));
+    const tx = el('span', 'ai-letter-tx');
+    tx.appendChild(el('b', 'ai-letter-t', ai.name + ' 的元旦来信'));
+    tx.appendChild(el('span', 'ai-letter-sub', seen ? '看过了 · 想再看一遍也可以' : 'ta 给你留了一封手写信 · 点开拆开'));
+    b.appendChild(tx);
+    b.appendChild(el('span', 'ai-letter-go', seen ? '♥ 再看' : '拆开 ›'));
+    return b;
+  }
+  function aiLetterClose() {
+    const m = $('#aiLetterMask'); if (!m) return;
+    m.hidden = true; aiLetterAiId = '';
+  }
+  function aiLetterOpen(ai) {
+    if (!ai) return;
+    const L = aiLetterData(ai), seen = aiLetterReadAt(ai.id) > 0;
+    let m = $('#aiLetterMask');
+    if (!m) {
+      m = el('div', 'ai-letter-mask'); m.id = 'aiLetterMask'; m.hidden = true; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', '元旦来信');
+      m.addEventListener('click', (e) => {
+        if (e.target === m || e.target.closest('[data-ai-letter-close]')) { aiLetterClose(); return; }
+        if (e.target.closest('[data-ai-letter-take]')) aiLetterTake();
+      });
+      document.body.appendChild(m);
+    }
+    aiLetterAiId = ai.id;
+    const card = el('div', 'ai-letter');
+    const x = el('button', 'ai-letter-x', '×'); x.type = 'button'; x.dataset.aiLetterClose = '1'; x.setAttribute('aria-label', '合上来信');
+    const to = el('p', 'ai-letter-to', '致 ' + L.to + '：');
+    const body = el('div', 'ai-letter-body'); L.paras.forEach((p) => body.appendChild(el('p', '', p)));
+    const signCol = el('div', 'ai-letter-signcol');
+    signCol.append(el('p', 'ai-letter-sign', L.sign), el('p', 'ai-letter-date', L.date));
+    const signRow = el('div', 'ai-letter-signrow');
+    const seal = el('span', 'ai-letter-seal'); seal.append(el('b', '', '2027'), el('i', '', '元旦'));
+    signRow.append(signCol, seal);
+    const gain = el('p', 'ai-letter-gain'); gain.id = 'aiLetterGain';
+    if (seen) gain.textContent = '💗 这封信你已经收下啦 · 想再看几遍都可以';
+    const btn = el('button', 'ai-letter-btn' + (seen ? ' is-read' : ''), seen ? '♥ 看过啦 · 收好' : '💗 收下这封信'); btn.type = 'button'; btn.id = 'aiLetterBtn'; btn.dataset.aiLetterTake = '1';
+    card.append(x, el('div', 'ai-letter-top', '2027 · 元旦 · 昕屿'), el('h3', 'ai-letter-h', '💌 ' + ai.name + ' 写给你的元旦信'), to, body, el('p', 'ai-letter-ps', L.ps));
+    if (L.ps2) card.appendChild(el('p', 'ai-letter-ps2', L.ps2));
+    card.append(signRow, el('p', 'ai-letter-foot', L.foot), gain, btn);
+    m.replaceChildren(card); m.hidden = false;
+  }
+  function aiLetterTake() {
+    const m = $('#aiLetterMask'); if (!m || m.hidden || !aiLetterAiId) return;
+    const id = aiLetterAiId;
+    const ai = (state.ais || []).find((x) => x.id === id) || (state.aiCurrent && state.aiCurrent.id === id ? state.aiCurrent : null);
+    if (!ai || aiLetterReadAt(id) > 0) { aiLetterClose(); return; }
+    aiLetterMarkRead(id);
+    const cfg = aiCompLoad(ai), before = Math.round(Number(cfg.pts) || 0), beforeLv = aiCompLv(before);
+    const gain = Math.min(5, Math.max(0, 100 - before));
+    if (gain > 0) { cfg.pts = before + gain; aiCompSave(ai.id, cfg); state.aiCompPlus = { id: ai.id, at: Date.now(), n: gain }; }
+    const btn = $('#aiLetterBtn', m), note = $('#aiLetterGain', m), lv = aiCompLv(Math.round(Number(cfg.pts) || 0));
+    if (btn) { btn.classList.add('is-read'); btn.textContent = gain > 0 ? ('♥ 收好了 · 亲密值 +' + gain) : '♥ 收好了'; }
+    if (note) note.textContent = (gain > 0 ? ('💗 这封信让亲密度 +' + gain + ' · 现在是 ' + cfg.pts + '%（' + lv + '）') : '💗 你们已经是 100% 的灵魂伴侣啦') + (lv !== beforeLv ? (' · 升级到「' + lv + '」啦') : '');
+    toast('💗 收下了 ' + ai.name + ' 的元旦信' + (gain > 0 ? ' · 亲密值 +' + gain : '') + (lv !== beforeLv ? ' · 升级「' + lv + '」' : ''));
+    if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
+  }
   /* v3.9.6 NY-7：戳一戳——卡片抖一下 + 胶囊提示 + ta 回一句俏皮话，次数记在本机 */
   function aiCompPoke() {
     const ai = state.aiCurrent; if (!ai) return;
@@ -6216,6 +6332,16 @@
           chips: on ? [...bar.querySelectorAll('.ai-comp-ny-chip')].map((b) => b.textContent) : [],
           bubble: [...document.querySelectorAll('#aiMessages .ai-comp-ny-bubble')].map((d) => d.innerText || ''),
           timer: !!aiCompNyTimer };
+      })(),
+      letter: (() => {
+        const row = document.querySelector('#aiMessages #aiLetterRow'), mask = document.querySelector('#aiLetterMask');
+        const open = !!(mask && !mask.hidden);
+        return { inWindow: aiLetterInWindow(), rowShown: !!row, read: aiLetterReadAt(ai.id) > 0, rowCls: row ? row.className : '', rowText: row ? (row.innerText || '') : '',
+          open: open, title: open ? ((mask.querySelector('.ai-letter-h') || {}).textContent || '') : '', to: open ? ((mask.querySelector('.ai-letter-to') || {}).textContent || '') : '',
+          paras: open ? [...mask.querySelectorAll('.ai-letter-body p')].map((p) => p.textContent) : [],
+          sign: open ? ((mask.querySelector('.ai-letter-sign') || {}).textContent || '') : '', seal: open ? ((mask.querySelector('.ai-letter-seal') || {}).textContent || '') : '',
+          foot: open ? ((mask.querySelector('.ai-letter-foot') || {}).textContent || '') : '', btn: open ? ((mask.querySelector('#aiLetterBtn') || {}).textContent || '') : '',
+          gain: open ? ((mask.querySelector('#aiLetterGain') || {}).textContent || '') : '' };
       })(),
     };
   }
@@ -6951,6 +7077,8 @@
 
   $('#msgAis') && $('#msgAis').addEventListener('click', (e) => { const item = e.target.closest('[data-ai-open]'); if (!item) return; openAiChat(item.dataset.aiOpen); });
   $('#aiMessages') && $('#aiMessages').addEventListener('click', (e) => {
+    const lt = e.target.closest('[data-ai-letter-open]');
+    if (lt) { if (state.aiCurrent) aiLetterOpen(state.aiCurrent); return; }
     const b = e.target.closest('[data-ai-fail-act]'); if (!b) return;
     const act = b.dataset.aiFailAct;
     if (act === 'panel') { if (state.aiCurrent) openAiPanel(state.aiCurrent); return; }

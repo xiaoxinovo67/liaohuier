@@ -1623,3 +1623,52 @@ html.xy-dark .ai-conv-ny{color:#ffe0b8; background:rgba(255,186,120,.16); border
   .ai-comp-ny-chip{font-size:10.5px; padding:0 5px}
 }
 @media (prefers-reduced-motion:reduce){ .ai-comp-ny-chip{transition:none} }
+
+/* ===== v3.9.24（NY-26）💌 ta 的元旦来信：AI 伴侣私聊里的元旦限定手写信（消息流信封卡 + 全屏信纸浮层） ===== */
+.ai-letter-row{position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:60px; margin:4px 0 2px; padding:10px 12px; border-radius:18px; border:1px solid rgba(255,168,96,.55); background:linear-gradient(135deg,rgba(255,247,231,.95),rgba(255,226,233,.9) 62%,rgba(255,244,224,.93)); box-shadow:0 8px 20px rgba(255,150,90,.18), inset 0 1px 0 rgba(255,255,255,.72); color:#7a3330; text-align:left; cursor:pointer; font:inherit}
+.ai-letter-row:active{transform:scale(.985)}
+.ai-letter-row.is-read{filter:saturate(.8); opacity:.93}
+.ai-letter-ico{position:relative; flex:none; width:40px; height:40px; display:flex; align-items:center; justify-content:center; font-size:23px; border-radius:13px; background:linear-gradient(135deg,#ffd9a8,#ffb3c7); box-shadow:inset 0 1px 0 rgba(255,255,255,.7)}
+.ai-letter-row:not(.is-read) .ai-letter-ico::after{content:''; position:absolute; top:-3px; right:-3px; width:9px; height:9px; border-radius:50%; background:#ff4d6d; box-shadow:0 0 0 3px rgba(255,77,109,.2); animation:aiLetterDot 1.6s ease-in-out infinite}
+@keyframes aiLetterDot{0%,100%{transform:scale(1); opacity:1}50%{transform:scale(.72); opacity:.55}}
+.ai-letter-tx{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px}
+.ai-letter-t{font-size:13.5px; font-weight:800; line-height:1.25; color:#7a3330; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-letter-sub{font-size:11px; font-weight:600; line-height:1.3; color:#a05a48; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-letter-go{flex:none; font-size:12px; font-weight:800; padding:6px 10px; border-radius:999px; background:linear-gradient(135deg,#ff8fb3,#ff6f9c); color:#fff; box-shadow:0 3px 10px rgba(255,110,150,.3); white-space:nowrap}
+.ai-letter-row.is-read .ai-letter-go{background:rgba(255,170,120,.26); color:#8a4630; box-shadow:none}
+html.xy-dark .ai-letter-row{background:linear-gradient(135deg,rgba(120,74,40,.62),rgba(104,42,76,.55) 62%,rgba(112,66,40,.6)); border-color:rgba(255,190,120,.46); color:#ffe6c6}
+html.xy-dark .ai-letter-t{color:#ffe6c6}
+html.xy-dark .ai-letter-sub{color:#f2c9a6}
+html.xy-dark .ai-letter-row.is-read .ai-letter-go{background:rgba(255,186,120,.18); color:#ffd9ae}
+.ai-letter-mask{position:fixed; inset:0; z-index:430; display:flex; align-items:center; justify-content:center; padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px)); background:rgba(38,16,28,.55); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); animation:aiLetterFade .22s ease both}
+.ai-letter-mask[hidden]{display:none}
+@keyframes aiLetterFade{from{opacity:0}to{opacity:1}}
+.ai-letter{position:relative; width:min(100%,392px); max-height:88vh; overflow-y:auto; -webkit-overflow-scrolling:touch; border-radius:22px; padding:18px 20px 16px; color:#5a3626; border:1px solid rgba(226,170,110,.6); box-shadow:0 24px 60px rgba(40,10,20,.4), inset 0 1px 0 rgba(255,255,255,.85); background:repeating-linear-gradient(180deg, rgba(214,150,100,.12) 0 1px, transparent 1px 32px), linear-gradient(180deg,#fffaf0 0%,#fff3e0 46%,#ffe9d2 100%); animation:aiLetterIn .34s cubic-bezier(.2,.85,.25,1.05) both}
+@keyframes aiLetterIn{from{opacity:0; transform:translateY(20px) scale(.95)}to{opacity:1; transform:none}}
+.ai-letter-x{position:absolute; top:10px; right:10px; width:34px; height:34px; border-radius:50%; border:1px solid rgba(190,130,90,.4); background:rgba(255,255,255,.6); color:#8a5a44; font-size:19px; line-height:1; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0}
+.ai-letter-top{font-size:10.5px; letter-spacing:1.6px; font-weight:800; color:#b07a52}
+.ai-letter-h{margin:4px 34px 10px 0; font-size:17px; font-weight:800; color:#7a3a26; line-height:1.32}
+.ai-letter-to{margin:0 0 6px; font-size:15px; font-weight:800; color:#6b3524}
+.ai-letter-body p{margin:0 0 8px; font-size:14.5px; line-height:1.86; text-indent:2em; color:#5a3626; letter-spacing:.2px}
+.ai-letter-ps{margin:10px 0 12px; font-size:14px; line-height:1.7; font-weight:700; color:#7a3a26}
+.ai-letter-ps2{margin:-4px 0 12px; font-size:13px; line-height:1.6; font-weight:600; color:#8a5a44}
+.ai-letter-seal b{font-size:13px; font-weight:800; line-height:1.1; letter-spacing:.4px}
+.ai-letter-seal i{font-style:normal; font-size:11px; font-weight:800; line-height:1.1; letter-spacing:1px}
+.ai-letter-signrow{display:flex; align-items:flex-end; gap:10px}
+.ai-letter-signcol{flex:1; min-width:0; text-align:right}
+.ai-letter-sign{margin:0; font-size:14px; font-weight:800; color:#7a3a26; line-height:1.5}
+.ai-letter-date{margin:2px 0 0; font-size:11.5px; color:#a67a5c; letter-spacing:.4px}
+.ai-letter-seal{flex:none; width:56px; height:56px; border-radius:50%; border:2px solid rgba(206,48,56,.72); color:rgba(206,48,56,.86); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; text-align:center; font-size:11px; font-weight:800; line-height:1.1; letter-spacing:.5px; transform:rotate(-12deg); box-shadow:inset 0 0 0 2px rgba(206,48,56,.18); padding:4px; animation:aiLetterSeal .46s cubic-bezier(.3,1.5,.5,1) .22s both}
+@keyframes aiLetterSeal{from{opacity:0; transform:rotate(-12deg) scale(1.8)}to{opacity:1; transform:rotate(-12deg) scale(1)}}
+.ai-letter-foot{margin:12px 0 8px; padding-top:9px; border-top:1px dashed rgba(190,130,90,.5); font-size:11px; font-weight:700; color:#a06a4a; text-align:center; letter-spacing:.2px}
+.ai-letter-gain{min-height:16px; margin:0 0 8px; font-size:12px; font-weight:800; color:#c2416b; text-align:center; line-height:1.4}
+.ai-letter-btn{width:100%; min-height:48px; border-radius:999px; border:none; font-size:15px; font-weight:800; color:#fff; background:linear-gradient(135deg,#ff8fb3,#ff6f9c); box-shadow:0 8px 20px rgba(255,110,150,.34); cursor:pointer; padding:0 12px}
+.ai-letter-btn:active{transform:scale(.98)}
+.ai-letter-btn.is-read{background:linear-gradient(135deg,#f7c9a4,#f0a98d); box-shadow:0 6px 16px rgba(220,140,100,.26); color:#fff}
+html.xy-dark .ai-letter-mask{background:rgba(12,7,16,.66)}
+html[data-fx-off] .ai-letter-mask, html[data-fx-off] .ai-letter, html[data-fx-off] .ai-letter-seal{animation:none!important}
+html[data-fx-off] .ai-letter-mask{-webkit-backdrop-filter:none; backdrop-filter:none}
+html[data-fx-off] .ai-letter-row:not(.is-read) .ai-letter-ico::after{animation:none}
+@media (max-height:680px){ .ai-letter{padding:14px 16px 12px; border-radius:18px} .ai-letter-h{font-size:16px} .ai-letter-body p{font-size:13.5px; line-height:1.75} .ai-letter-btn{min-height:46px} }
+@media (max-width:350px){ .ai-letter{padding:14px 14px 12px} .ai-letter-body p{font-size:13.5px} }
+@media (prefers-reduced-motion:reduce){ .ai-letter-mask{animation:none} .ai-letter{animation:none} .ai-letter-seal{animation:none} .ai-letter-row:not(.is-read) .ai-letter-ico::after{animation:none} }
