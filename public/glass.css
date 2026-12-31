@@ -1346,3 +1346,55 @@ html.xy-dark .ai-comp-poke-pill{color:#ffc4d8; background:rgba(255,143,179,.16);
 }
 @media (prefers-reduced-motion:reduce){ .ai-comp-card.is-poked{animation:none} .ai-comp-plus{animation:none; opacity:1} }
 html[data-fx-off] .ai-comp-card.is-poked{animation:none}
+
+/* ===== v3.9.7（NY-8）AI 伴侣 v3：面板自定义（称呼 / 关系 / 语气 / 气泡配色 / 纪念日） ===== */
+/* 纪念日胶囊兼设定入口：按钮复位 + 小铅笔（文字本身不变） */
+.ai-comp-anniv{border:0; background:transparent; padding:4px 2px; margin:-4px -2px; font-family:inherit; line-height:1.3; cursor:pointer; -webkit-tap-highlight-color:transparent}
+.ai-comp-anniv.is-today{padding:1px 7px; margin:0}
+.ai-comp-anniv::after{content:' ✎'; font-weight:600; opacity:.72}
+.ai-comp-anniv:active{opacity:.75}
+/* 面板里的「💞 伴侣设定」 */
+.ai-comp-set{display:flex; flex-direction:column; gap:8px; margin-bottom:8px}
+.ai-comp-set-row{display:flex; gap:8px}
+.ai-comp-set-row .grp-field{flex:1 1 0; min-width:0; margin-bottom:0}
+.ai-comp-set .grp-field{margin-bottom:0}
+.ai-comp-set-lab{font-size:12px; font-weight:700; color:var(--ink-2); margin-top:2px}
+.ai-comp-opts{display:flex; flex-wrap:wrap; gap:6px}
+.ai-comp-opt{min-height:36px; padding:0 11px; border-radius:999px; border:1px solid rgba(255,143,179,.45); background:rgba(255,214,228,.4); color:#b2255a; font-size:12.5px; font-weight:700; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .12s}
+.ai-comp-opt:active{transform:scale(.96)}
+.ai-comp-opt.is-on{background:linear-gradient(135deg,#e0336e,#cf3f55); color:#fff; border-color:transparent; box-shadow:0 3px 10px rgba(224,51,110,.28)}
+html.xy-dark .ai-comp-opt{background:rgba(255,143,179,.14); color:#ffc9da; border-color:rgba(255,143,179,.4)}
+html.xy-dark .ai-comp-opt.is-on{background:linear-gradient(135deg,#c22c62,#a83348); color:#fff}
+.ai-comp-set .grp-hint{margin:0; font-size:11px; line-height:1.5}
+/* 气泡配色 2/4：薄荷青 */
+#msgAiPane.is-comp[data-comp-theme="mint"] .dm-msg.is-me .dm-msg-bubble{background:linear-gradient(135deg,#22b39a,#1c9a86); box-shadow:0 4px 12px rgba(34,179,154,.28)}
+html.xy-dark #msgAiPane.is-comp[data-comp-theme="mint"] .dm-msg.is-me .dm-msg-bubble{background:linear-gradient(135deg,#178a76,#116f62)}
+#msgAiPane.is-comp[data-comp-theme="mint"] .ai-comp-card{border-color:rgba(92,200,176,.5); background:linear-gradient(135deg,rgba(206,247,236,.62),rgba(214,244,255,.46) 52%,rgba(255,255,255,.3)); box-shadow:0 8px 22px rgba(46,170,150,.16), inset 0 1px 0 rgba(255,255,255,.6)}
+html.xy-dark #msgAiPane.is-comp[data-comp-theme="mint"] .ai-comp-card{background:linear-gradient(135deg,rgba(24,84,80,.58),rgba(24,66,92,.5) 52%,rgba(20,34,54,.44)); border-color:rgba(92,200,176,.34); box-shadow:0 8px 22px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.14)}
+#msgAiPane.is-comp[data-comp-theme="mint"] .ai-comp-lv{color:#0f7a68; background:rgba(92,200,176,.24); border-color:rgba(92,200,176,.55)}
+html.xy-dark #msgAiPane.is-comp[data-comp-theme="mint"] .ai-comp-lv{color:#b6f2e4; background:rgba(92,200,176,.18); border-color:rgba(92,200,176,.4)}
+#msgAiPane.is-comp[data-comp-theme="mint"] .ai-comp-bar i{background:linear-gradient(90deg,#3cc9ae,#7ee0c8)}
+#msgAiPane.is-comp[data-comp-theme="mint"] .dm-form button{background:linear-gradient(135deg,#22b39a,#1c9a86)}
+/* 气泡配色 3/4：晚霞橙 */
+#msgAiPane.is-comp[data-comp-theme="sunset"] .dm-msg.is-me .dm-msg-bubble{background:linear-gradient(135deg,#f08a3c,#e0556a); box-shadow:0 4px 12px rgba(232,120,60,.28)}
+html.xy-dark #msgAiPane.is-comp[data-comp-theme="sunset"] .dm-msg.is-me .dm-msg-bubble{background:linear-gradient(135deg,#c46a2c,#a83e55)}
+#msgAiPane.is-comp[data-comp-theme="sunset"] .ai-comp-card{border-color:rgba(255,170,110,.52); background:linear-gradient(135deg,rgba(255,232,206,.62),rgba(255,214,220,.46) 52%,rgba(255,255,255,.3)); box-shadow:0 8px 22px rgba(240,138,60,.16), inset 0 1px 0 rgba(255,255,255,.6)}
+html.xy-dark #msgAiPane.is-comp[data-comp-theme="sunset"] .ai-comp-card{background:linear-gradient(135deg,rgba(112,60,36,.56),rgba(88,44,60,.48) 52%,rgba(46,30,44,.44)); border-color:rgba(255,170,110,.34); box-shadow:0 8px 22px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.14)}
+#msgAiPane.is-comp[data-comp-theme="sunset"] .ai-comp-lv{color:#b34a14; background:rgba(255,170,110,.26); border-color:rgba(255,170,110,.55)}
+html.xy-dark #msgAiPane.is-comp[data-comp-theme="sunset"] .ai-comp-lv{color:#ffe0c2; background:rgba(255,170,110,.18); border-color:rgba(255,170,110,.4)}
+#msgAiPane.is-comp[data-comp-theme="sunset"] .ai-comp-bar i{background:linear-gradient(90deg,#ffb86b,#ff8a5c)}
+#msgAiPane.is-comp[data-comp-theme="sunset"] .dm-form button{background:linear-gradient(135deg,#f08a3c,#e0556a)}
+/* 气泡配色 4/4：星夜深空 */
+#msgAiPane.is-comp[data-comp-theme="night"] .dm-msg.is-me .dm-msg-bubble{background:linear-gradient(135deg,#5b6cf0,#8b5fe0); box-shadow:0 4px 12px rgba(91,108,240,.30)}
+html.xy-dark #msgAiPane.is-comp[data-comp-theme="night"] .dm-msg.is-me .dm-msg-bubble{background:linear-gradient(135deg,#4456c9,#6c46b8)}
+#msgAiPane.is-comp[data-comp-theme="night"] .ai-comp-card{border-color:rgba(140,150,255,.5); background:linear-gradient(135deg,rgba(214,222,255,.62),rgba(232,214,255,.48) 52%,rgba(255,255,255,.3)); box-shadow:0 8px 22px rgba(91,108,240,.18), inset 0 1px 0 rgba(255,255,255,.6)}
+html.xy-dark #msgAiPane.is-comp[data-comp-theme="night"] .ai-comp-card{background:linear-gradient(135deg,rgba(40,48,116,.58),rgba(62,40,108,.5) 52%,rgba(24,26,58,.46)); border-color:rgba(140,150,255,.34); box-shadow:0 8px 22px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.14)}
+#msgAiPane.is-comp[data-comp-theme="night"] .ai-comp-lv{color:#4347b8; background:rgba(140,150,255,.22); border-color:rgba(140,150,255,.5)}
+html.xy-dark #msgAiPane.is-comp[data-comp-theme="night"] .ai-comp-lv{color:#d6dcff; background:rgba(140,150,255,.18); border-color:rgba(140,150,255,.4)}
+#msgAiPane.is-comp[data-comp-theme="night"] .ai-comp-bar i{background:linear-gradient(90deg,#7d8cff,#b08cff)}
+#msgAiPane.is-comp[data-comp-theme="night"] .dm-form button{background:linear-gradient(135deg,#5b6cf0,#8b5fe0)}
+@media (prefers-reduced-motion:reduce){ .ai-comp-opt{transition:none} }
+@media (max-height:700px){
+  .ai-comp-opt{min-height:34px; padding:0 10px; font-size:12px}
+  .ai-comp-set{gap:6px}
+}

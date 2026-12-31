@@ -9,20 +9,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https: http:; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.9.6" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.9.6">
-<link rel="stylesheet" href="glass.css?v=3.9.6">
-<link rel="stylesheet" href="wallpapers.css?v=3.9.6">
-<link rel="stylesheet" href="games-online.css?v=3.9.6">
-<link rel="stylesheet" href="voice-hall.css?v=3.9.6">
-<link rel="stylesheet" href="listen-room.css?v=3.9.6">
-<link rel="stylesheet" href="points.css?v=3.9.6">
-<link rel="stylesheet" href="dress.css?v=3.9.6">
-<link rel="stylesheet" href="v32.css?v=3.9.6">
-<link rel="stylesheet" href="v33.css?v=3.9.6">
-<link rel="stylesheet" href="v34.css?v=3.9.6">
-<link rel="stylesheet" href="v35.css?v=3.9.6">
-<link rel="stylesheet" href="v36-newyear.css?v=3.9.6">
+<link rel="icon" href="favicon.svg?v=3.9.7" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.9.7">
+<link rel="stylesheet" href="glass.css?v=3.9.7">
+<link rel="stylesheet" href="wallpapers.css?v=3.9.7">
+<link rel="stylesheet" href="games-online.css?v=3.9.7">
+<link rel="stylesheet" href="voice-hall.css?v=3.9.7">
+<link rel="stylesheet" href="listen-room.css?v=3.9.7">
+<link rel="stylesheet" href="points.css?v=3.9.7">
+<link rel="stylesheet" href="dress.css?v=3.9.7">
+<link rel="stylesheet" href="v32.css?v=3.9.7">
+<link rel="stylesheet" href="v33.css?v=3.9.7">
+<link rel="stylesheet" href="v34.css?v=3.9.7">
+<link rel="stylesheet" href="v35.css?v=3.9.7">
+<link rel="stylesheet" href="v36-newyear.css?v=3.9.7">
 </head>
 <body>
 
@@ -601,6 +601,36 @@
         <div class="ai-tpl-row"><span>文游模板：</span><button type="button" class="btn btn-ghost btn-sm" data-ai-tpl="wuxia">武侠</button><button type="button" class="btn btn-ghost btn-sm" data-ai-tpl="xianxia">修仙</button><button type="button" class="btn btn-ghost btn-sm" data-ai-tpl="campus">校园</button><button type="button" class="btn btn-ghost btn-sm" data-ai-tpl="heal">温柔陪伴</button></div>
         <label class="grp-field"><span>性格 / 人设（它是谁、怎么说话）</span><textarea id="aiFormPersona" rows="2" maxlength="4000" placeholder="比如：豪爽的江湖侠客，重情重义，说话带点江湖气"></textarea></label>
         <label class="grp-field"><span>世界观 / 背景设定（文游世界、身份、规则等）</span><textarea id="aiFormWorld" rows="2" maxlength="4000" placeholder="比如：群雄并起的武侠江湖，你是隐世剑客，游历四方"></textarea></label>
+        <!-- v3.9.7 NY-8：AI 伴侣 v3 面板自定义（称呼 / 关系 / 语气 / 气泡配色 / 纪念日；只存本机，只在 AI 伴侣私聊生效） -->
+        <div class="ai-panel-sub ai-comp-set-head"><b>💞 伴侣设定</b><span class="ai-panel-hint">只在 AI 伴侣私聊生效 · 只存本机</span></div>
+        <div class="ai-comp-set" id="aiCompSet">
+          <div class="ai-comp-set-row">
+            <label class="grp-field"><span>ta 叫你</span><input id="aiFormCompCallMe" type="text" maxlength="12" placeholder="比如：宝宝" autocomplete="off"></label>
+            <label class="grp-field"><span>你叫 ta</span><input id="aiFormCompCallTa" type="text" maxlength="12" placeholder="比如：阿澈" autocomplete="off"></label>
+          </div>
+          <div class="ai-comp-set-lab">你们的关系（可再点一次取消）</div>
+          <div class="ai-comp-opts" role="group" aria-label="关系设定">
+            <button type="button" class="ai-comp-opt" data-comp-rel="lover" aria-pressed="false">💘 恋人</button>
+            <button type="button" class="ai-comp-opt" data-comp-rel="crush" aria-pressed="false">💓 暧昧对象</button>
+            <button type="button" class="ai-comp-opt" data-comp-rel="buddy" aria-pressed="false">🧸 青梅竹马</button>
+            <button type="button" class="ai-comp-opt" data-comp-rel="soul" aria-pressed="false">🌙 灵魂知己</button>
+          </div>
+          <div class="ai-comp-set-lab">ta 的语气</div>
+          <div class="ai-comp-opts" role="group" aria-label="语气强度">
+            <button type="button" class="ai-comp-opt" data-comp-tone="soft" aria-pressed="false">🌷 温柔体贴</button>
+            <button type="button" class="ai-comp-opt" data-comp-tone="norm" aria-pressed="true">🍃 刚刚好</button>
+            <button type="button" class="ai-comp-opt" data-comp-tone="clingy" aria-pressed="false">🍬 黏人撒娇</button>
+          </div>
+          <div class="ai-comp-set-lab">气泡配色</div>
+          <div class="ai-comp-opts" role="group" aria-label="气泡配色">
+            <button type="button" class="ai-comp-opt" data-comp-theme="peach" aria-pressed="true">🍑 蜜桃粉</button>
+            <button type="button" class="ai-comp-opt" data-comp-theme="mint" aria-pressed="false">🌿 薄荷青</button>
+            <button type="button" class="ai-comp-opt" data-comp-theme="sunset" aria-pressed="false">🌅 晚霞橙</button>
+            <button type="button" class="ai-comp-opt" data-comp-theme="night" aria-pressed="false">✨ 星夜深空</button>
+          </div>
+          <label class="grp-field ai-comp-set-anniv"><span>纪念日（在一起的第一天）</span><input id="aiFormCompAnniv" type="date"></label>
+          <p class="grp-hint">称呼会用在 ta 的问候和回复里；改完点最下面「保存」立即生效，之后的聊天会按新设定回复。</p>
+        </div>
         <div class="ai-panel-sub"><b>AI 接口</b><span id="aiTestState" class="ai-test-state"></span></div>
         <div class="ai-oc-hint" id="aiOcHint" hidden>用的是手机本地的 OpenCode 引擎（免费模型），下面的「接口地址」和「API Key」不用填；想用自己的 API，把上面的「类型」改成「自定义 API」。</div>
         <label class="grp-field" id="aiFieldBase"><span id="aiBaseLabel">接口地址（只有「自定义 API」要填；OpenCode 不用填）</span><input id="aiFormBase" type="url" inputmode="url" placeholder="https://api.example.com/v1" autocomplete="off"></label>
@@ -784,7 +814,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.9.6 · 进入软件时优先提醒新版本</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.9.7 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -1063,15 +1093,15 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.9.6"></script>
-<script src="app.js?v=3.9.6" defer></script>
-<script src="games-online.js?v=3.9.6" defer></script>
-<script src="voice-hall.js?v=3.9.6" defer></script>
-<script src="listen-room.js?v=3.9.6" defer></script>
-<script src="points.js?v=3.9.6" defer></script>
-<script src="dress.js?v=3.9.6" defer></script>
-<script src="v34.js?v=3.9.6" defer></script>
-<script src="v35.js?v=3.9.6" defer></script>
-<script src="newyear.js?v=3.9.6" defer></script>
+<script src="config.js?v=3.9.7"></script>
+<script src="app.js?v=3.9.7" defer></script>
+<script src="games-online.js?v=3.9.7" defer></script>
+<script src="voice-hall.js?v=3.9.7" defer></script>
+<script src="listen-room.js?v=3.9.7" defer></script>
+<script src="points.js?v=3.9.7" defer></script>
+<script src="dress.js?v=3.9.7" defer></script>
+<script src="v34.js?v=3.9.7" defer></script>
+<script src="v35.js?v=3.9.7" defer></script>
+<script src="newyear.js?v=3.9.7" defer></script>
 </body>
 </html>

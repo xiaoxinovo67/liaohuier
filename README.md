@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.9.6 · 正式版 1.0 · 双版本包 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
+# 昕屿 XIN ISLE · 聊天室（v3.9.7 · 正式版 1.0 · 双版本包 + AI 伴侣 v3 面板自定义 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,16 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.9.7（NY-8 AI 伴侣 v3：面板自定义称呼 / 关系 / 语气 / 气泡配色 / 纪念日）
+
+- **「💞 伴侣设定」进 AI 面板**（`public/index.html` `#aiCompSet`，在性格/世界观之后、AI 接口之前）：ta 叫你（`#aiFormCompCallMe`）、你叫 ta（`#aiFormCompCallTa`）各最多 12 字；关系 4 选 1 胶囊（`data-comp-rel`：💘 恋人 / 💓 暧昧对象 / 🧸 青梅竹马 / 🌙 灵魂知己，再点一次取消）；语气 3 档（`data-comp-tone`：🌷 温柔体贴 / 🍃 刚刚好 / 🍬 黏人撒娇）；气泡配色 4 套（`data-comp-theme`：🍑 蜜桃粉 / 🌿 薄荷青 / 🌅 晚霞橙 / ✨ 星夜深空）；纪念日日期（`#aiFormCompAnniv`，type=date）。
+- **保存即生效**：`saveAiPanel()` 把以上存进本机 `xy_ai_comp_<id>` 的 `callMe/callTa/rel/tone/theme/since`（先 `aiCompLoad(ai)` 保住 pts/days，不丢亲密进度）；只走现有 `POST /api/ai-friends/:id/update` + `GET /api/ai-friends`，零新接口、不占服务器。
+- **进 prompt**：`sendAiMessage` 改为 `aiBuildSystemPrompt(ai) + aiCompPrompt(ai)`（`aiCompPrompt` 只在 AI 伴侣私聊生效、关伴侣就返回空）：拼进「【你和 ta 的伴侣设定】」——关系、ta 叫你 / 你叫 ta、语气提示（`AI_COMP_TONE_PROMPT`）、纪念日 M 月 D 日。
+- **界面联动**：卡片名字显示「你叫 ta」的称呼（title 保留本名）；副标题加「· 💞 恋人」；早晚安问候条和「想你了」气泡带上 ta 叫你的称呼（「宝宝，新的一天也要元气满满呀」「💭 宝宝，想你了…」）；`#msgAiPane[data-comp-theme]` 切 4 套气泡配色（我的气泡 / 伴侣卡 / 等级胶囊 / 亲密条 / 发送键一起换色，含 `html.xy-dark` 深色版）。
+- **入口**：卡片右下角「📅 纪念日 ✎」就是按钮（`data-ai-comp-set`，点一下 `openAiPanel` 并滚到 `#aiCompSet`），纪念日日期也在这里改（清空则回退到第一次聊天）。
+- **样式**（`public/glass.css` 末尾 v3.9.7 段）：`.ai-comp-set*/.ai-comp-opt(.is-on)/.ai-comp-anniv::after` + 3 套 `[data-comp-theme]` 浅色/深色覆盖 + `prefers-reduced-motion` + `≤700 高` 压缩；手机端液态玻璃既有约定不变。
+- **验证**：新探针 `.testdata/probe-v397-comp3.cjs` 28/28（390×844 20:30 点纪念日→面板→填宝宝/阿澈/恋人/黏人撒娇/薄荷青/2025-12-31→保存→在一起第 366 天+🎂纪念日快乐+薄荷青气泡+prompt 带全设定；深色薄荷青；晚霞橙；星夜深空+取消关系；清空称呼/纪念日；360×640 08:10 问候条带称呼+面板不溢出+消息区 ≥140；22:30 想你了带称呼+关伴侣清主题+再开回来；全程 0 新接口）；旧探针 probe-v396-comp2 25/25、probe-v395-comp 28/28（顺带把 360 段的聊天时间改成按 fakeTime 基准造，避免早间跑探针时心情判定漂移）；e2e-newyear 22/22、e2e-local-archive 19/19、e2e-login-restore 5/5；probe-v372-ai 54、probe-v381-oc 26/26、probe-v388-phone 28/28、probe-v389-region 12/12、probe-v390-ny 13/13、probe-v391-wall 15/15、probe-v392-party 29/29、probe-v393-zero 35/35、probe-v394-book、probe-v387-fw 全过；audit 114/114（--release 127/127）、perf `after-v397` fps 59.8 / jank 1% / bootMs 417 / tabMeMs 61 / sendMs 63 / 0 报错；APK full `https://aka.doubaocdn.com/s/nSGyDwUyic`（sha `78cf304b52ab87ac662b7f0b9d0f9e3661fee9e3dedb58d3864c0afb86af5994`）/ lite `https://aka.doubaocdn.com/s/ewi7TVmkUN`（sha `7ab84868a2b2665e6a0b99ad5ed47b4d2462b6e917d2be1903b241753ea07ae7`）。截图 `dist/v3.9.7-test-evidence/comp3-{custom-390,custom-dark-390,night-theme-390,panel-360,morning-360,miss-390}.png`。
 
 ## v3.9.6（NY-7 AI 伴侣 v2：亲密值每日累计 + 连续天数 + 纪念日 + 早晚安问候 + 「想你了」气泡 + 戳一戳）
 
