@@ -994,10 +994,43 @@
     main.append(ring, kicker, num, sub);
     const acts = el('div', 'ny-zero-actions'); acts.id = 'nyZeroActions'; acts.hidden = true;
     acts.append(btn('🖼️ 新年海报', 'ny-primary', null, { zero: 'poster' }), btn('🎆 再放一次', 'ny-ghost', null, { zero: 'again' }), btn('💬 去聊天', 'ny-ghost', null, { zero: 'min' }));
-    zero.append(sky, canvas, bless, top, main, acts);
+    /* v3.9.19（NY-23）零点层「和 ta 一起跨年」：有 AI 伴侣才出现，点了直接进 ta 的伴侣私聊 */
+    const cu = el('button', 'ny-zero-cu', '💗 和 ta 一起倒数'); cu.id = 'nyZeroCu'; cu.type = 'button'; cu.dataset.zero = 'cu'; cu.hidden = true;
+    zero.append(sky, canvas, bless, top, main, acts, cu);
     zero.addEventListener('click', zeroHandleClick);
     document.body.appendChild(zero);
     return zero;
+  }
+  /* v3.9.19（NY-23）零点层的「ta」= 最近聊过的 AI 好友（读本机 xy_ai_chat_ 最后一条，零请求）；没有 AI 好友就不出现 */
+  function zeroBuddy() {
+    const list = (app() && app().state && app().state.ais) || [];
+    if (!list.length) return null;
+    let best = null, bestTs = -1;
+    for (const ai of list) {
+      if (!ai || ai.id == null) continue;
+      let ts = 0;
+      try { const arr = JSON.parse(localStorage.getItem('xy_ai_chat_' + ai.id) || '[]'); if (Array.isArray(arr) && arr.length) ts = Number(arr[arr.length - 1].ts) || 0; } catch {}
+      if (ts > bestTs) { bestTs = ts; best = ai; }
+    }
+    return best || list[0];
+  }
+  function zeroCuSync() {
+    const cu = zero && $('#nyZeroCu', zero); if (!cu) return;
+    const b = zeroBuddy();
+    if (!b) { cu.hidden = true; return; }
+    const txt = zero.classList.contains('is-newyear') ? '💗 去和 ta 说新年快乐' : '💗 和 ta 一起倒数';
+    if (cu.textContent !== txt) cu.textContent = txt;
+    cu.dataset.cu = b.name || 'ta';
+    cu.hidden = false;
+  }
+  function zeroGoAi() {
+    const b = zeroBuddy(), a = app();
+    if (!b || !a || typeof a.openAiChat !== 'function') { toast('还没有 AI 伴侣 · 先去消息中心新建一个'); return; }
+    const ny = now() >= MIDNIGHT;
+    closeZero();
+    if (root && !root.hidden) closeRoot(); /* 跨年活动页 / 邀请卡还开着的话一并收起，别挡着 ta 的聊天 */
+    a.openAiChat(b);
+    toast(ny ? ('💗 已回到 ' + (b.name || 'ta') + ' 身边 · 和 ta 说句新年快乐吧') : ('💗 已回到 ' + (b.name || 'ta') + ' 身边 · 和 ta 一起倒数'));
   }
   function zeroMarkSeen() {
     if (!ready || !data || data.midnightSeen) return false;
@@ -1005,7 +1038,10 @@
     return true;
   }
   function zeroShouldAuto(t = now()) {
-    return !!(ready && runtimeEnabled && !document.hidden && data && !data.zeroAutoShown && t >= PEAK && t <= ZERO_AUTO_UNTIL && !(zero && !zero.hidden));
+    if (!(ready && runtimeEnabled && !document.hidden && data && !(zero && !zero.hidden))) return false;
+    /* v3.9.19（NY-23）：23:55 的倒数弹过一次后，就算中途「去聊天」关掉，零点烟花也会为 ta 再准时炸开（只要还没看过零点时刻） */
+    if (t >= MIDNIGHT) return t <= ZERO_AUTO_UNTIL && !data.midnightSeen;
+    return t >= PEAK && !data.zeroAutoShown;
   }
   function tickZero() {
     if (!zeroShouldAuto()) return;
@@ -1037,6 +1073,7 @@
     const num = $('#nyZeroNum', zero); if (num) num.className = 'ny-zero-num';
     zeroLastSec = -1;
     zeroTick(true);
+    zeroCuSync();
   }
   function zeroLookNewyear(subText) {
     zero.classList.remove('is-static'); zero.dataset.fx = '';
@@ -1047,8 +1084,9 @@
     if (num) { num.className = 'ny-zero-num'; void num.offsetWidth; num.classList.add('is-year', 'is-beat'); num.textContent = '2027'; }
     const sub = $('#nyZeroSub', zero); if (sub) sub.textContent = subText;
     const acts = $('#nyZeroActions', zero); if (acts) acts.hidden = true;
+    zeroCuSync();
     clearTimeout(zeroActTimer);
-    zeroActTimer = setTimeout(() => { const a = zero && $('#nyZeroActions', zero); if (a && zero && !zero.hidden && zeroMode === 'newyear') a.hidden = false; }, reducedMotion() ? 900 : 5200);
+    zeroActTimer = setTimeout(() => { const a = zero && $('#nyZeroActions', zero); if (a && zero && !zero.hidden && zeroMode === 'newyear') a.hidden = false; zeroCuSync(); }, reducedMotion() ? 900 : 5200);
   }
   function zeroEnterNewyear(subText) {
     zeroMode = 'newyear';
@@ -1059,6 +1097,8 @@
   }
   function zeroTick(first = false) {
     if (!zero || zero.hidden || document.hidden) return;
+    /* v3.9.19：AI 好友是登录后空闲时才补齐的 → 倒数页开着期间，胶囊还没出来就顺手再对一次（出来之后就不再算了） */
+    const cu0 = $('#nyZeroCu', zero); if (cu0 && cu0.hidden) zeroCuSync();
     clearTimeout(zeroTimer); zeroTimer = 0;
     const ms = MIDNIGHT - now();
     if (ms > 0) {
@@ -1203,6 +1243,7 @@
     if (b) {
       const act = b.dataset.zero;
       if (act === 'min') closeZero();
+      else if (act === 'cu') { zeroGoAi(); return; }
       else if (act === 'again') { if (zeroMode === 'newyear' && zero) { zeroStartShow(); zeroBlessStart(); const a = $('#nyZeroActions', zero); if (a) a.hidden = false; } }
       else if (act === 'poster') { closeZero(); openRoot('poster'); }
       return;
@@ -2550,7 +2591,7 @@
     }
     applyActivityVisibility();
     if (zero && !zero.hidden) {
-      if (zeroMode === 'newyear') { const a = $('#nyZeroActions', zero); if (a) a.hidden = false; zeroStartShow(); zeroBlessStart(); }
+      if (zeroMode === 'newyear') { const a = $('#nyZeroActions', zero); if (a) a.hidden = false; zeroStartShow(); zeroBlessStart(); zeroCuSync(); }
       else { zeroLastSec = -1; zeroTick(true); }
     }
     if (root && !root.hidden) {
@@ -2586,6 +2627,7 @@
       num: ($('#nyZeroNum', zero) || {}).textContent || '', kicker: ($('#nyZeroKicker', zero) || {}).textContent || '', sub: ($('#nyZeroSub', zero) || {}).textContent || '',
       rockets: zeroRockets.length, particles: zeroParts.length, blessings: $$('.ny-zero-msg', zero).length,
       actionsShown: !!($('#nyZeroActions', zero) && !$('#nyZeroActions', zero).hidden), newyear: zero.classList.contains('is-newyear'),
+      cuShown: !!($('#nyZeroCu', zero) && !$('#nyZeroCu', zero).hidden), cuText: (($('#nyZeroCu', zero) || {}).textContent) || '', cuName: ((($('#nyZeroCu', zero) || {}).dataset) || {}).cu || '',
       reduced: reducedMotion(), static: zero.classList.contains('is-static'),
       autoShown: !!(data && data.zeroAutoShown), midnightSeen: !!(data && data.midnightSeen),
     } : { exists: false, open: false }),

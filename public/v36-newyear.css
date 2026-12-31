@@ -321,3 +321,12 @@ html[data-fx-off] .ny-random-btn:before{display:none}
 @keyframes nyAuthPulse{0%,100%{opacity:.55;transform:scale(.9)}50%{opacity:1;transform:scale(1.12)}}
 @media (max-width:700px){.ny-auth-pill{margin-top:10px;font-size:11.5px;padding:4px 11px 4px 9px;backdrop-filter:none;-webkit-backdrop-filter:none}}
 @media (prefers-reduced-motion:reduce){.ny-auth-pill::before{animation:none}}
+
+/* v3.9.19（NY-23）零点层「和 ta 一起跨年」直达 AI 伴侣：金边玻璃胶囊，倒数时在底部居中，零点后抬到 3 个按钮上面 */
+.ny-zero-cu{position:absolute;z-index:6;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);display:inline-flex;align-items:center;justify-content:center;max-width:calc(100vw - 32px);min-height:46px;padding:0 20px;border:1px solid rgba(255,217,138,.62);border-radius:999px;background:linear-gradient(135deg,rgba(255,196,120,.36),rgba(255,120,150,.3));color:#FFF3D6;font-family:inherit;font-size:13.5px;font-weight:700;letter-spacing:.02em;white-space:nowrap;text-shadow:0 1px 10px rgba(0,0,0,.32);box-shadow:inset 0 1px 0 rgba(255,255,255,.34),0 8px 24px rgba(0,0,0,.22),0 0 0 0 rgba(255,200,130,.42);backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;animation:nyCuPulse 2.4s ease-in-out infinite;transition:transform .15s ease,opacity .15s ease}
+.ny-zero-cu:active{transform:translateX(-50%) scale(.96);opacity:.86}
+.ny-zero.is-newyear .ny-zero-cu{bottom:calc(20px + env(safe-area-inset-bottom) + 54px)}
+@keyframes nyCuPulse{0%,100%{box-shadow:inset 0 1px 0 rgba(255,255,255,.34),0 8px 24px rgba(0,0,0,.22),0 0 0 0 rgba(255,200,130,.42)}50%{box-shadow:inset 0 1px 0 rgba(255,255,255,.34),0 8px 24px rgba(0,0,0,.22),0 0 0 7px rgba(255,200,130,0)}}
+html[data-fx-off] .ny-zero-cu{animation:none}
+@media(max-width:370px){.ny-zero-cu{font-size:12.5px;padding:0 16px}}
+@media(prefers-reduced-motion:reduce){.ny-zero-cu{animation:none}}
