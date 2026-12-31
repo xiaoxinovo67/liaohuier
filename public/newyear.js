@@ -128,7 +128,7 @@
       shards: [], badges: [], invited: false, guideSeen: false, midnightSeen: false, zeroAutoShown: false,
       lastSeenAt: 0, lastReturnCardDay: '', draws: {}, games: {}, capsule: null, wall: [], party: null,
       latestSign: null, commemorativeBubble: false, hiddenPoster: false, farewellSeen: false,
-      playDay: '', played: [],
+      playDay: '', played: [], riddleLit: [],
     };
   }
   function normalizeData(raw) {
@@ -140,6 +140,7 @@
     d.wall = Array.isArray(d.wall) ? d.wall.filter((w) => w && typeof w.text === 'string' && w.text.trim()).slice(0, 30) : [];
     d.playDay = typeof d.playDay === 'string' ? d.playDay : '';
     d.played = Array.isArray(d.played) ? d.played.filter((x) => PLAY_KEYS.includes(x)) : [];
+    d.riddleLit = Array.isArray(d.riddleLit) ? d.riddleLit.filter((x) => Number.isInteger(x) && x >= 0 && x < RIDDLES.length).slice(0, RIDDLES.length) : [];
     return d;
   }
   function loadForUser() {
@@ -535,7 +536,7 @@
     cancelAnimationFrame(rhythmRaf); rhythmRaf = 0;
     cancelAnimationFrame(fwRaf); fwRaf = 0; if (fwSession) clearTimeout(fwSession.holdTimer); fwSession = null;
     cancelAnimationFrame(wallRaf); wallRaf = 0; wallSession = null;
-    particles = []; fxBursts = 0; gameSession = null; quizSession = null; rhythmSession = null;
+    particles = []; fxBursts = 0; gameSession = null; quizSession = null; rhythmSession = null; riddleSess = null;
     const canvas = root && $('#nyFxCanvas', root); if (canvas) { canvas.hidden = true; clearCanvas(canvas); }
     de.removeAttribute('data-ny-countdown-open');
     if (nyMusic) { try { nyMusic.pause(); } catch {} }
@@ -856,6 +857,7 @@
     page.append(renderRandomBar());
     page.append(renderSched());
     const fw = renderFirstWord(); if (fw) page.append(fw);
+    const rdEntry = renderRiddleEntry(); if (rdEntry) page.append(rdEntry);
 
     const shard = section('海光碎片', '集齐 5 片解锁隐藏海报');
     const row = el('div', 'ny-shard-row');
@@ -1923,6 +1925,98 @@
     wrap.append(card, btn('再抽一缕海风', 'ny-primary')); wrap.querySelector('button').addEventListener('click', throttled(draw)); page.append(wrap);
   }
 
+  /* v3.9.23（NY-25）新年灯谜会：元旦限定（phase()==='newyear'，1-1 00:00 ~ 1-3 23:59）跨年首页入口卡 + 灯谜页。
+     12 条灯谜（字谜 + 物谜）：点选项即判对错——猜对点亮一盏灯笼（🏮 从灰变亮），猜错亮出正确答案 + 一句解释。
+     进度只存本机 data.riddleLit（已点亮的题号），零接口零请求；不改变 15 个游园会玩法与纪念章的计数。 */
+  let riddleSess = null;
+  const RIDDLES = [
+    { q: '一口咬掉牛尾巴（打一字）', opts: ['先', '生', '告', '件'], a: 2, why: '「牛」字去掉下面那一竖（尾巴），再添一个「口」，就是「告」。' },
+    { q: '十张口，一颗心（打一字）', opts: ['思', '恩', '想', '念'], a: 0, why: '把「十」放进「口」里成了「田」，下面再放一颗「心」，就是「思」。' },
+    { q: '十五天（打一字）', opts: ['胖', '半', '朋', '朝'], a: 0, why: '十五天正好是「半个月」——「半」+「月」=「胖」。' },
+    { q: '千里相逢（打一字）', opts: ['逢', '程', '远', '重'], a: 3, why: '「千」和「里」上下叠在一起，就是「重」。' },
+    { q: '四面都是山，山山都相连（打一字）', opts: ['出', '田', '山', '川'], a: 1, why: '四个「山」字围成一圈、山脚相连，中间就成了「田」。' },
+    { q: '有面没有口，有脚没有手，虽有四只脚，自己不会走（打一物）', opts: ['冰箱', '椅子', '桌子', '书架'], a: 2, why: '有桌面没有口，有四只脚却不会走——说的是桌子。' },
+    { q: '身穿绿衣裳，肚里水汪汪，生的子儿多，个个黑脸膛（打一水果）', opts: ['苹果', '葡萄', '西瓜', '草莓'], a: 2, why: '绿皮、红瓤、黑籽——夏天的西瓜。' },
+    { q: '小小诸葛亮，独坐军中帐，摆成八卦阵，专抓飞来将（打一动物）', opts: ['蜜蜂', '蜘蛛', '壁虎', '螳螂'], a: 1, why: '在网里坐着等飞虫的，就是蜘蛛。' },
+    { q: '红公鸡，绿尾巴，身体钻到地底下，又甜又脆营养大（打一蔬菜）', opts: ['西红柿', '胡萝卜', '黄瓜', '红薯'], a: 1, why: '红根绿缨的胡萝卜，长在泥土里。' },
+    { q: '一个黑孩，从不开口，要是开口，掉出舌头（打一食物）', opts: ['瓜子', '芝麻', '核桃', '花生'], a: 0, why: '黑黑的壳，一开口就掉出瓜子仁——说的是瓜子。' },
+    { q: '千条线，万条线，掉到水里看不见（打一自然现象）', opts: ['雪', '雨', '雾', '冰雹'], a: 1, why: '雨丝像千条万条线，落进水里就看不见了。' },
+    { q: '麻屋子，红帐子，里面住着白胖子（打一食物）', opts: ['荔枝', '花生', '核桃', '石榴'], a: 1, why: '壳是「麻屋子」，皮是「红帐子」，仁是「白胖子」——花生。' },
+  ];
+  function riddleLit() { return data && Array.isArray(data.riddleLit) ? data.riddleLit : []; }
+  function riddleNextUnlit() { const lit = riddleLit(); for (let i = 0; i < RIDDLES.length; i++) if (!lit.includes(i)) return i; return 0; }
+  function renderRiddleEntry() {
+    if (phase() !== 'newyear') return null;
+    const lit = riddleLit().length, total = RIDDLES.length;
+    const b = btn('', 'ny-rd-entry', 'riddle'); b.id = 'nyRiddleEntry';
+    const tx = el('span', 'ny-rd-entry-tx'); tx.append(el('b', '', '新年灯谜会'), el('span', '', '12 条灯谜 · 猜对点亮一盏灯笼'));
+    b.append(el('span', 'ny-rd-entry-ico', '🏮'), tx, el('span', 'ny-rd-entry-st', '已点亮 ' + lit + ' / ' + total));
+    b.setAttribute('aria-label', '新年灯谜会 · 已点亮 ' + lit + ' / ' + total + ' 盏灯笼');
+    return b;
+  }
+  function renderRiddle() {
+    if (!riddleSess) riddleSess = { idx: riddleNextUnlit(), picked: -1, right: 0, done: riddleLit().length >= RIDDLES.length, replay: false };
+    const s = riddleSess, n = RIDDLES.length, lit = riddleLit();
+    if (s.done) { renderRiddleResult(); return; }
+    const r = RIDDLES[s.idx];
+    page.replaceChildren(pageHead('LANTERN RIDDLES ' + (s.idx + 1) + ' / ' + n, '新年灯谜会', '元旦限定 · 猜对一条点亮一盏灯笼 · 全部在本机，零请求'));
+    const wrap = section('点亮灯笼', '已点亮 ' + lit.length + ' / ' + n);
+    const lamps = el('div', 'ny-rd-lamps'); lamps.id = 'nyRdLamps';
+    RIDDLES.forEach((_, i) => { const l = el('span', 'ny-rd-lamp' + (lit.includes(i) ? ' is-lit' : ''), '🏮'); l.dataset.lamp = String(i); lamps.append(l); });
+    const card = el('div', 'ny-rd-card'); card.id = 'nyRdCard';
+    card.append(el('span', 'ny-rd-no', '第 ' + (s.idx + 1) + ' 条'), el('p', 'ny-rd-q', r.q));
+    const opts = el('div', 'ny-rd-opts'); opts.id = 'nyRdOpts';
+    r.opts.forEach((text, i) => { const b = btn(text, 'ny-rd-opt'); b.dataset.rdOpt = String(i); b.addEventListener('click', () => riddlePick(i)); opts.append(b); });
+    card.append(opts);
+    wrap.append(lamps, card);
+    page.append(wrap);
+  }
+  function riddlePick(i) {
+    const s = riddleSess; if (!s || s.done || s.picked >= 0) return;
+    const r = RIDDLES[s.idx]; if (!r || i < 0 || i >= r.opts.length) return;
+    s.picked = i;
+    const right = i === r.a;
+    const card = root && $('#nyRdCard', root); if (!card) return;
+    $$('.ny-rd-opt', card).forEach((b, k) => { b.disabled = true; if (k === r.a) b.classList.add('is-right'); if (k === i && !right) b.classList.add('is-wrong'); });
+    if (right) {
+      if (!data.riddleLit.includes(s.idx)) { data.riddleLit.push(s.idx); save(); }
+      s.right++;
+      const lamp = root.querySelector('.ny-rd-lamp[data-lamp="' + s.idx + '"]'); if (lamp) lamp.classList.add('is-lit');
+      const sub = root.querySelector('.ny-section-head span'); if (sub) sub.textContent = '已点亮 ' + riddleLit().length + ' / ' + RIDDLES.length;
+      vibrate(15);
+    }
+    card.append(el('p', 'ny-rd-why' + (right ? ' is-right' : ''), (right ? '🎉 猜对啦！点亮一盏灯笼。' : '💡 正确答案是「' + r.opts[r.a] + '」。') + r.why));
+    const nb = btn(s.idx >= RIDDLES.length - 1 ? '看看我点亮了几盏 →' : '下一条灯谜 →', 'ny-primary'); nb.id = 'nyRdNext';
+    nb.addEventListener('click', throttled(riddleNext));
+    (card.parentNode || root).append(nb);
+    notice(right ? '🏮 又点亮一盏灯笼！' : '没关系，记住答案，下一条再来');
+  }
+  function riddleNext() {
+    const s = riddleSess; if (!s || s.done) return;
+    const n = RIDDLES.length, lit = riddleLit();
+    let i = s.idx + 1;
+    if (!s.replay) { while (i < n && lit.includes(i)) i++; }
+    if (i >= n) { s.done = true; renderRiddleResult(); return; }
+    s.idx = i; s.picked = -1;
+    renderRiddle();
+  }
+  function renderRiddleResult() {
+    const s = riddleSess || { right: 0 };
+    const lit = riddleLit().length, n = RIDDLES.length;
+    const title = lit >= n ? '灯谜大王 · 全部点亮' : (lit >= 8 ? '灯谜高手' : (lit >= 4 ? '灯谜小达人' : '灯谜气氛组'));
+    page.replaceChildren(pageHead('LANTERNS ' + lit + ' / ' + n, title, '你一共点亮了 ' + lit + ' / ' + n + ' 盏灯笼' + (s.replay ? ' · 本轮猜对 ' + s.right + ' 条' : '')));
+    const card = el('section', 'ny-rd-result glass');
+    const lamps = el('div', 'ny-rd-lamps is-big');
+    RIDDLES.forEach((_, i) => lamps.append(el('span', 'ny-rd-lamp' + (riddleLit().includes(i) ? ' is-lit' : ''), '🏮')));
+    card.append(lamps, el('p', 'ny-rd-rtext', lit >= n ? '12 盏灯笼全亮啦，2027 年的第一份聪明属于你！' : '还有 ' + (n - lit) + ' 盏没亮，再来一轮就能全部点亮。'));
+    page.append(card);
+    const row = el('div', 'ny-inline-actions');
+    const again = btn('🔁 再来一轮', 'ny-ghost'); again.id = 'nyRdAgain';
+    again.addEventListener('click', throttled(() => { riddleSess = { idx: 0, picked: -1, right: 0, done: false, replay: true }; renderRiddle(); }));
+    row.append(again, btn('回跨年首页', 'ny-primary', 'home'));
+    page.append(row);
+  }
+
   function downloadCalendar() {
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//XIN ISLE//New Year 2027//CN', 'BEGIN:VEVENT', 'UID:ny-2027@xinyu.local', 'DTSTAMP:20261229T000000Z', 'DTSTART:20261231T155500Z', 'DTEND:20261231T160500Z', 'SUMMARY:昕屿海风跨年倒数', 'DESCRIPTION:23:55 打开昕屿，自愿进入本地倒数页。无需联网即可看烟花。', 'BEGIN:VALARM', 'TRIGGER:-PT5M', 'ACTION:DISPLAY', 'DESCRIPTION:昕屿跨年倒数快开始了', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     downloadBlob(new Blob([ics], { type: 'text/calendar;charset=utf-8' }), 'xinyu-countdown-2027.ics');
@@ -2647,7 +2741,7 @@
     blindbox: renderBlindbox, quiz: renderQuiz, rhythm: renderRhythm, match: renderMatch,
     wish: renderWish, sign: renderSign, poster: renderPoster, report: renderReport,
     badges: renderBadges, invite: renderInvite, firework: renderFirework, wall: renderWall,
-    party: renderParty,
+    party: renderParty, riddle: renderRiddle,
   };
   const ACTIONS = {
     open: () => openRoot('home'), close: closeRoot, home: goHome,
@@ -2669,7 +2763,7 @@
     'invite-poster': () => { setPage('poster'); generatePoster('invite'); },
     firework: () => setPage('firework'),
     wall: () => setPage('wall'), 'wall-launch': wallLaunch, 'wall-light': (b) => wallLight(b),
-    party: () => setPage('party'),
+    party: () => setPage('party'), riddle: () => setPage('riddle'),
     random: () => { const k = pickRandomPlay(); if (!k) return; setPage(k); notice('🎲 随机抽到：' + (PLAY_NAMES[k] || k)); },
     sayhi: () => { const a = app(), list = (a && a.state && a.state.ais) || []; closeRoot(); if (list.length && typeof a.openAiChat === 'function') a.openAiChat(list[0]); else if (a && typeof a.setView === 'function') a.setView('messages'); },
     played: () => {
@@ -2746,6 +2840,7 @@
     authNyInfo: () => ({ pill: !!authPill, shown: !!(authPill && authPill.isConnected && !authPill.hidden), text: authPill ? authPill.textContent : '', timer: !!authTimer, enabled: runtimeEnabled, phase: phase() }),
     firstWordInfo: () => { const r = firstWordRec(), w = root && $('#nyFirstWord', root); return { rec: r, sig: w ? w.dataset.sig : '', shown: !!(w && !root.hidden && root.dataset.page === 'home'), where: w ? ((w.querySelector('.ny-firstword-meta') || {}).textContent || '') : '', quote: w ? ((w.querySelector('.ny-firstword-quote') || {}).textContent || '') : '', empty: !!(w && w.querySelector('.ny-firstword-empty')), btn: !!(w && w.querySelector('#nyFirstWordGo')) }; },
     tailInfo: () => { const w = root && $('#nyTailCd', root), t = now(), c = tailCdCopy(t); return { shown: !!(w && !root.hidden && root.dataset.page === 'home'), label: c.label, time: c.time, note: c.note, last: !!c.last, ms: Math.max(0, END - t), domLabel: w ? (($('#nyTailLb', w) || {}).textContent || '') : '', domTime: w ? (($('#nyTailTm', w) || {}).textContent || '') : '', domNote: w ? (($('#nyTailNote', w) || {}).textContent || '') : '', cls: w ? w.className : '', heroSub: (($('#nyHeroSub', root) || {}).textContent || ''), desc: (($('#nyHomeDesc', root) || {}).textContent || '') }; },
+    riddleInfo: () => { const s = riddleSess, lit = riddleLit(), e = root && $('#nyRiddleEntry', root), c = root && $('#nyRdCard', root); return { entryShown: !!(e && !root.hidden && root.dataset.page === 'home'), entryText: e ? (e.innerText || '').replace(/\s+/g, ' ').trim() : '', lit: lit.slice(), litCount: lit.length, total: RIDDLES.length, idx: s ? s.idx : -1, picked: s ? s.picked : -1, done: !!(s && s.done), replay: !!(s && s.replay), right: s ? s.right : 0, lampsLit: root ? $$('.ny-rd-lamp.is-lit', root).length : 0, q: (root && $('.ny-rd-q', root) || {}).textContent || '', opts: c ? $$('.ny-rd-opt', c).map((b) => b.textContent) : [], rightOpt: c ? (($('.ny-rd-opt.is-right', c) || {}).textContent || '') : '', why: (root && $('.ny-rd-why', root) || {}).textContent || '', sub: (root && $('.ny-section-head span', root) || {}).textContent || '' }; },
     // 仅供本地自动化验收：通过 Playwright 固定系统时钟，不提供服务器或账号测试后门。
     replay: () => celebrate(true),
   };
