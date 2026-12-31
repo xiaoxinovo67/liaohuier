@@ -238,3 +238,38 @@ html[data-ny-zero-open] #composer{visibility:hidden}
 .ny-badge-next small{flex-basis:100%;color:rgba(237,249,255,.66);font-size:10.5px}
 @media(max-width:370px){.ny-badge-prog{padding:10px 11px}.ny-badge-prog-text,.ny-badge-next{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.ny-badge-prog-fill{transition:none}}
+
+/* v3.9.12 今晚跨年时间表：跨年首页可横滑 6 档玻璃卡（正在进行流光高亮 / 零点后切「还能玩」 / 深色 / ≤370 压缩 / reduced-motion 不流光） */
+.ny-sched{padding-bottom:12px}
+.ny-sched .ny-section-head{display:block;margin-bottom:10px}
+.ny-sched .ny-section-head h2{line-height:1.3;white-space:nowrap}
+.ny-sched .ny-section-head>span{display:block;margin-top:3px;font-size:10.5px;line-height:1.4;text-align:left}
+.ny-sched-row{display:flex;gap:10px;margin:0 -2px;padding:2px 2px 8px;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;scrollbar-width:none}
+.ny-sched-row::-webkit-scrollbar{display:none}
+.ny-sched-card{position:relative;display:flex;flex:0 0 140px;flex-direction:column;align-items:flex-start;width:140px;min-height:118px;overflow:hidden;padding:11px 11px 10px;border:1px solid rgba(255,255,255,.24);border-radius:19px;background:rgba(255,255,255,.09);color:#f4fbff;font-family:inherit;text-align:left;cursor:pointer;scroll-snap-align:start;-webkit-tap-highlight-color:transparent;transition:transform .15s ease,opacity .2s ease,border-color .25s ease,background .25s ease}
+.ny-sched-card:active{transform:scale(.97)}
+.ny-sched-top{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;min-width:0}
+.ny-sched-time{font-size:14.5px;font-weight:800;line-height:1.15;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.ny-sched-st{flex:none;padding:2px 5px;border:1px solid rgba(255,255,255,.2);border-radius:99px;background:rgba(255,255,255,.1);color:rgba(234,248,255,.82);font-size:9px;font-style:normal;font-weight:700;line-height:1.35;white-space:nowrap}
+.ny-sched-ico{margin:9px 0 5px;font-size:21px;line-height:1}
+.ny-sched-name{font-size:13px;font-weight:700;line-height:1.3}
+.ny-sched-desc{margin-top:3px;color:rgba(233,248,255,.62);font-size:10px;line-height:1.45}
+.ny-sched-card.is-next{border-style:dashed;border-color:rgba(255,255,255,.24);background:rgba(255,255,255,.055);color:rgba(244,251,255,.88)}
+.ny-sched-card.is-next .ny-sched-ico{opacity:.82}
+.ny-sched-card.is-next .ny-sched-time{opacity:.86}
+.ny-sched-card.is-done{opacity:.56}
+.ny-sched-card.is-done .ny-sched-st{border-color:rgba(142,230,208,.32);background:rgba(142,230,208,.1);color:#b9f1de}
+.ny-sched-card.is-now{border-color:rgba(255,217,138,.78);background:linear-gradient(155deg,rgba(255,170,96,.34),rgba(255,255,255,.1) 58%,rgba(120,200,255,.2));box-shadow:0 0 0 1px rgba(255,217,138,.26),0 8px 22px rgba(255,150,80,.26)}
+.ny-sched-card.is-now .ny-sched-st{border-color:rgba(255,217,138,.6);background:linear-gradient(135deg,#ffb46a,#ff6a5c);color:#fff}
+.ny-sched-card.is-now:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 28%,rgba(255,255,255,.26) 48%,transparent 68%);transform:translateX(-120%);animation:nySchedShine 2.6s ease-in-out infinite}
+@keyframes nySchedShine{0%{transform:translateX(-120%)}60%,100%{transform:translateX(120%)}}
+.ny-sched-card.is-replay{border-color:rgba(255,217,138,.42);background:rgba(255,217,138,.09)}
+.ny-sched-card.is-replay .ny-sched-st{border-color:rgba(255,217,138,.45);background:rgba(255,217,138,.16);color:#ffe3b0}
+.ny-sched-hint{margin:2px 0 0;color:rgba(232,247,255,.5);font-size:10px;text-align:center}
+.xy-dark .ny-sched-card{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.18)}
+.xy-dark .ny-sched-card.is-next{background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.2)}
+.xy-dark .ny-sched-card.is-now{border-color:rgba(255,217,138,.7);background:linear-gradient(155deg,rgba(255,150,80,.28),rgba(255,255,255,.06) 58%,rgba(90,150,220,.16))}
+.xy-dark .ny-sched-card.is-replay{border-color:rgba(255,217,138,.36);background:rgba(255,217,138,.08)}
+html[data-fx-off] .ny-sched-card.is-now:after{display:none}
+@media(max-width:370px){.ny-sched-card{flex-basis:132px;width:132px;min-height:112px;padding:10px 10px 9px}.ny-sched-time{font-size:13.5px}.ny-sched-st{padding:2px 4px;font-size:8.5px}.ny-sched-name{font-size:12.5px}.ny-sched-desc{font-size:9.5px}}
+@media(prefers-reduced-motion:reduce){.ny-sched-card.is-now:after{display:none}.ny-sched-card{transition:none}}

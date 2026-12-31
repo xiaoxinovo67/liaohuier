@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v3.9.10 · 正式版 1.0 · 双版本包 + 聊天时间胶囊与群/频道成员打磨 + 交友广场 v2 认识新朋友与筛选 + 交友广场跨年找搭子 + AI 伴侣 v3 面板自定义 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
+# 昕屿 XIN ISLE · 聊天室（v3.9.12 · 正式版 1.0 · 双版本包 + 今晚跨年时间表 + 跨年活动整站联动 + 聊天时间胶囊与群/频道成员打磨 + 交友广场 v2 认识新朋友与筛选 + 交友广场跨年找搭子 + AI 伴侣 v3 面板自定义 + AI 伴侣 v2 亲密度与日常 + AI 伴侣私聊 + 2026 年度回忆册 + 零点跨年时刻 + 跨年一起玩 + 跨年许愿墙 + AI 好友「小手机」v2）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,24 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v3.9.12（NY-16 今晚跨年时间表：首页 6 档横滑卡片，几点玩什么一眼看懂，点卡直达）
+
+- **跨年首页第 3 块「🗓️ 今晚跨年时间表」**（`renderSched()` → `#nySched`）：hero 下方多一条可左右滑的玻璃卡片行，一晚 6 档全排开——22:00 许愿点灯 🏮 / 23:00 掌心烟花 ✨ / 23:55 全屏倒数 ⏳ / 00:00 零点烟花 🎆 / 00:10 跨年一起玩 🎉 / 01:00 新年海报 🖼️，每张卡写时间、图标、名字、一句说明。
+- **状态一眼看懂**（`schedState()` + `tickSched()`，每秒自动刷新，不用退出重进）：没到 → 虚线卡「⏭ 接下来」；正点 → 金边流光卡「🔥 正在进行」（`aria-current="true"`）；过点 → 半透明「✅ 已结束」；零点以后所有档变金边「🎮 还能玩」。
+- **不同日子不同标题**（`schedHead()`）：12-31 白天「🗓️ 今晚跨年时间表 · 12-31 晚 → 1-1 凌晨 · 点卡片直接去」；12-30「🗓️ 明晚跨年时间表」；1-1 零点后「🗓️ 跨年时间表 · 还能玩 · 零点已过 · 每一档现在都还能玩」；平时「🗓️ 跨年时间表」。
+- **点卡片直接跳**：6 张卡都带 `data-action` 复用现有 `ACTIONS`（wall / firework / countdown / zero / party / poster），零点卡走 `zeroOpen()` 全屏烟花；不新增接口、不写服务器数据、不多调 saveDb。
+- **手机端**：390 宽一屏正好露 3 张（第 3 张露一角提示能滑，`scroll-snap-type:x proximity`，滚动条隐藏）；≤370 宽卡片缩到 132px、字号同步缩；深色 `.xy-dark` 单独配色；`html[data-fx-off]` 与 `prefers-reduced-motion` 下关掉流光与过渡；卡内 `overflow:hidden` 裁掉流光层不撑出横向滚动。
+- 诊断：`xyNewYear.schedInfo()` 返回 `{shown,title,sub,cards,scrollable,slots:[{key,hm,k,label,action}]}`。
+
+## v3.9.11（NY-12 跨年活动整站联动：5 天氛围条 + 入口纪念章进度角标 + 纪念章墙进度条 + 结束收尾）
+
+- **氛围条 5 天全覆盖**：`isEveDay` / `isTailDay` / `isTopbarDay` / `eventDayKind` / `tailDaysLeft` / `topbarCompact` 重写 `topbarText(t)`——12-30「🏮 跨年活动提前开场 · 还有 X天HH:MM:SS」、12-31「2026 最后一天 · 距 2027 还有 HH:MM:SS」、1-1「2027 新年快乐 · 跨年活动进行中」、1-2「跨年活动还剩 2 天 · 纪念章还能补领」、1-3「跨年活动今天最后一天 · 纪念章还能补领」；`refreshTopbar` 改 `isTopbarDay(t) && data.topbarDismissDay !== dayKey()`，点 × 当天不再出现；文案压到 360 / 390 宽都不截断。
+- **顶部 🎆 入口纪念章进度角标**：`.ny-entry-count` 红色渐变小圆点显示还没拿到的纪念章数量（如 14），`updateEntryBadge()` 在 `unlock` / `applyActivityVisibility` / 重置后刷新（`has-count` / `is-done`，集齐变绿 ✓，`title`/`aria-label` 同步，侧栏 `.tag-soon` 显示 `N/15`）。
+- **纪念章墙更完整**：`renderBadges` 顶部新增 `.ny-badge-prog` 玻璃卡（`backdrop-filter:blur(8px)`）：渐变进度条 + 「已点亮 N / 15 · 还差 M 枚集齐」（全亮变「🎉 全部点亮！你是昕屿守夜人」），下面 `.ny-badge-next`「💡 下一枚」提示最近可拿的那枚徽章怎么拿。
+- **活动结束后的收尾**：`phase() === 'after'`（1 月 4 日起）`openRoot` 直接提示「🏝️ 海风跨年季已经结束啦，谢谢一起跨年」不打开活动；`onReady` 给参加过（点亮过 2 枚以上纪念章）且 `!farewellSeen` 的人一次性、不挡操作的 toast「🏝️ 海风跨年季已结束 · 你在岛上留下了 N 枚纪念章」并写 `farewellSeen:true`（只提示一次）；氛围条和入口到点自动隐藏，不弹窗打扰聊天。
+- **零新接口**：`server.js` 只改 `VERSION`；全部本机数据（`xy_ny_v1_ny-2027_<hash>`）。
+- **验证**：`.testdata/probe-v3911-ny12.cjs` 23/23（12-30 / 12-31 / 1-2 / 1-3 氛围条文案 + 不截断（scrollWidth<=clientWidth）；角标 14 → 解锁掌心烟花后 13；纪念章墙 1/15 7% → 2/15 13% + 下一枚 🎆 倒数见证人 + 玻璃卡 rgba(255,255,255,.08)/16px；1-4 结束 toast 一次 + `farewellSeen` + 二次不再提示 + 再点入口提示已结束；360×640 深色：角标深色描边 rgba(20,32,54)、进度条深色、下一枚 ≤11.5px、0 溢出、0 pageerror）；`scripts/audit-v36.cjs` 129/129 ・ `--release` 146/146；回归 e2e-newyear 22/22、v390-ny 13/13、v393-zero 35/35、v391-wall 15/15、v392-party 31/31、v394-book、v387-fw、e2e-local-archive 19/19、e2e-login-restore 5/5；perf after-v3911 fps 60.6 / jank 1% / p95 16.8 / 0 pageErrors。
 
 ## v3.9.10（NY-11 私聊 / 群聊 / 频道体验打磨：时间胶囊 + 群聊 / 频道成员更顺手）
 

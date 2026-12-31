@@ -522,6 +522,68 @@
     });
   }
 
+  // v3.9.12（NY-16）今晚跨年时间表：跨年首页可横滑的 6 档玻璃卡；按本机时间自动标 已结束 / 正在进行 / 接下来，零点后切「还能玩」；点卡片直达对应玩法
+  const SCHED = [
+    { key: 'wall', start: Date.parse('2026-12-31T22:00:00+08:00'), end: Date.parse('2026-12-31T23:00:00+08:00'), hm: '22:00', icon: '🏮', name: '许愿点灯', desc: '写个 2027 愿望 · 放上夜空', action: 'wall' },
+    { key: 'firework', start: Date.parse('2026-12-31T23:00:00+08:00'), end: Date.parse('2026-12-31T23:55:00+08:00'), hm: '23:00', icon: '✨', name: '掌心烟花', desc: '点哪炸哪 · 写下你的名字', action: 'firework' },
+    { key: 'countdown', start: Date.parse('2026-12-31T23:55:00+08:00'), end: MIDNIGHT, hm: '23:55', icon: '⏳', name: '全屏倒数', desc: '最后一分钟 · 一起倒数跨年', action: 'countdown' },
+    { key: 'zero', start: MIDNIGHT, end: Date.parse('2027-01-01T00:10:00+08:00'), hm: '00:00', icon: '🎆', name: '零点烟花 · 新年祝福', desc: '2027 新年快乐 · 烟花齐放', action: 'zero' },
+    { key: 'party', start: Date.parse('2027-01-01T00:10:00+08:00'), end: Date.parse('2027-01-01T01:00:00+08:00'), hm: '00:10', icon: '🎉', name: '跨年一起玩', desc: '2–6 人传手机抽卡派对', action: 'party' },
+    { key: 'poster', start: Date.parse('2027-01-01T01:00:00+08:00'), end: Date.parse('2027-01-01T02:00:00+08:00'), hm: '01:00', icon: '🖼️', name: '新年海报', desc: '生成 2027 第一张海报 · 存相册', action: 'poster' },
+  ];
+  function schedState(slot, t = now()) {
+    if (t < slot.start) return { k: 'next', cls: 'is-next', label: '⏭ 接下来' };
+    if (t < slot.end) return { k: 'now', cls: 'is-now', label: '🔥 正在进行' };
+    if (t >= MIDNIGHT) return { k: 'replay', cls: 'is-replay', label: '🎮 还能玩' };
+    return { k: 'done', cls: 'is-done', label: '✅ 已结束' };
+  }
+  function schedHead(t = now()) {
+    if (t >= MIDNIGHT) return { title: '🗓️ 跨年时间表 · 还能玩', sub: '零点已过 · 每一档现在都还能玩' };
+    if (isYearEndDay(t)) return { title: '🗓️ 今晚跨年时间表', sub: '12-31 晚 → 1-1 凌晨 · 点卡片直接去' };
+    if (isEveDay(t)) return { title: '🗓️ 明晚跨年时间表', sub: '12-31 晚 → 1-1 凌晨 · 明晚见' };
+    return { title: '🗓️ 跨年时间表', sub: '12-31 晚 → 1-1 凌晨' };
+  }
+  function renderSched() {
+    const t = now(), hd = schedHead(t);
+    const wrap = el('section', 'ny-section ny-sched'); wrap.id = 'nySched';
+    const head = el('div', 'ny-section-head');
+    const h2 = el('h2', '', hd.title); h2.id = 'nySchedTitle';
+    const sb = el('span', '', hd.sub); sb.id = 'nySchedSub';
+    head.append(h2, sb);
+    const row = el('div', 'ny-sched-row'); row.id = 'nySchedRow';
+    SCHED.forEach((slot) => {
+      const st = schedState(slot, t);
+      const c = el('button', 'ny-sched-card ' + st.cls); c.type = 'button';
+      c.dataset.action = slot.action; c.dataset.sched = slot.key; c.dataset.schedState = st.k;
+      if (st.k === 'now') c.setAttribute('aria-current', 'true');
+      c.setAttribute('aria-label', slot.hm + ' ' + slot.name + ' · ' + st.label);
+      const top = el('span', 'ny-sched-top');
+      top.append(el('b', 'ny-sched-time', slot.hm), el('em', 'ny-sched-st', st.label));
+      c.append(top, el('span', 'ny-sched-ico', slot.icon), el('b', 'ny-sched-name', slot.name), el('span', 'ny-sched-desc', slot.desc));
+      row.append(c);
+    });
+    wrap.append(head, row, el('p', 'ny-sched-hint', '← 左右滑一滑 · 点卡片直接过去 →'));
+    return wrap;
+  }
+  function tickSched(t) {
+    const wrap = root && $('#nySched', root); if (!wrap) return;
+    const hd = schedHead(t);
+    const h2 = $('#nySchedTitle', wrap), sb = $('#nySchedSub', wrap);
+    if (h2 && h2.textContent !== hd.title) h2.textContent = hd.title;
+    if (sb && sb.textContent !== hd.sub) sb.textContent = hd.sub;
+    SCHED.forEach((slot) => {
+      const c = wrap.querySelector('[data-sched="' + slot.key + '"]'); if (!c) return;
+      const st = schedState(slot, t);
+      if (c.dataset.schedState === st.k) return;
+      c.dataset.schedState = st.k;
+      c.classList.remove('is-next', 'is-now', 'is-done', 'is-replay');
+      c.classList.add(st.cls);
+      if (st.k === 'now') c.setAttribute('aria-current', 'true'); else c.removeAttribute('aria-current');
+      const s = c.querySelector('.ny-sched-st'); if (s) s.textContent = st.label;
+      c.setAttribute('aria-label', slot.hm + ' ' + slot.name + ' · ' + st.label);
+    });
+  }
+
   function renderHome() {
     page.replaceChildren();
     page.append(pageHead('HAI FENG COUNTDOWN', phase() === 'newyear' ? '2027，新年快乐' : (isYearEndDay(now()) ? '2026 最后一天 · 一起跨年' : '一起点亮昕屿'), '新玩法：烟花许愿墙 + 跨年一起玩；全部在本机完成。'));
@@ -541,6 +603,7 @@
     if (now() >= PEAK) heroActions.append(btn(phase() === 'newyear' ? '补看零点烟花' : '进入海岛倒数', 'ny-primary', 'countdown'));
     heroActions.append(btn('奏响新年', 'ny-ghost', 'music'), btn('加到日历', 'ny-ghost', 'calendar'));
     hero.append(heroActions); page.append(hero);
+    page.append(renderSched());
 
     const shard = section('海光碎片', '集齐 5 片解锁隐藏海报');
     const row = el('div', 'ny-shard-row');
@@ -620,6 +683,7 @@
       }
     }
     updateYearBar(t);
+    tickSched(t);
   }
 
   function countdownText(ms) {
@@ -2359,6 +2423,7 @@
     wallInfo: () => (wallSession ? { running: !!wallRaf, lanterns: wallSession.lanterns.length, parts: wallSession.parts.length, wishes: data ? data.wall.length : 0, reduced: wallSession.reduced, ys: wallSession.lanterns.map((l) => Math.round(l.y)) } : null),
     partyInfo: () => (partySession ? { stage: partySession.stage, turn: partySession.turn, total: partySession.total, completed: partySession.completed, type: partySession.card ? partySession.card.type : '', players: partySession.players.map((p) => ({ name: p.name, score: p.score })), ranked: partySession.ranked ? partySession.ranked.map((r) => r.name + ':' + r.score) : null, saved: !!(data && data.party) } : null),
     fireworkInfo: () => (fwSession ? { running: !!fwRaf, rockets: fwSession.rockets.length, particles: fwSession.parts.length, pattern: fwSession.pattern, palette: (FW_PALETTES[fwSession.palette] || FW_PALETTES[0]).id, show: fwSession.showUntil > 0, bursts: fwSession.bursts, sound: fwSession.sound, badges: data ? data.badges.length : 0 } : null),
+    schedInfo: () => { const t = now(), w = root && $('#nySched', root); const hd = schedHead(t); return { shown: !!(w && !root.hidden && root.dataset.page === 'home'), title: hd.title, sub: hd.sub, cards: w ? $$('.ny-sched-card', w).length : 0, scrollable: w ? (() => { const r = $('#nySchedRow', w); return r ? r.scrollWidth - r.clientWidth : 0; })() : 0, slots: SCHED.map((s) => ({ key: s.key, hm: s.hm, k: schedState(s, t).k, label: schedState(s, t).label, action: s.action })) }; },
     getDiagnostics: () => ({ mounted, ready, enabled: runtimeEnabled, active: activeAt(), phase: phase(), rootOpen: !!(root && !root.hidden), particles: particles.length, fxRunning: !!fxRaf, gameRunning: !!gameRaf, quizTimer: !!quizTimer, dataKeyPrefix: PREFIX, localOnly: true }),
     // 仅供本地自动化验收：通过 Playwright 固定系统时钟，不提供服务器或账号测试后门。
     replay: () => celebrate(true),
