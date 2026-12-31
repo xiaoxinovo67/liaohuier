@@ -273,3 +273,23 @@ html[data-ny-zero-open] #composer{visibility:hidden}
 html[data-fx-off] .ny-sched-card.is-now:after{display:none}
 @media(max-width:370px){.ny-sched-card{flex-basis:132px;width:132px;min-height:112px;padding:10px 10px 9px}.ny-sched-time{font-size:13.5px}.ny-sched-st{padding:2px 4px;font-size:8.5px}.ny-sched-name{font-size:12.5px}.ny-sched-desc{font-size:9.5px}}
 @media(prefers-reduced-motion:reduce){.ny-sched-card.is-now:after{display:none}.ny-sched-card{transition:none}}
+
+/* ===== v3.9.13（NY-17）新年祝福快捷短语 + 私聊/群聊/AI 私聊输入框左侧 ⚡ 快捷短语入口 ===== */
+.quick-bless{margin:1px 0 4px;padding:10px 10px 11px;border-radius:18px;border:1px solid rgba(255,190,110,.5);background:linear-gradient(150deg,rgba(255,240,212,.92),rgba(255,220,228,.82) 52%,rgba(222,240,255,.8));box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 8px 18px -14px rgba(196,112,44,.5)}
+.quick-bless-head{display:flex;align-items:baseline;gap:6px;margin-bottom:8px;min-width:0}
+.quick-bless-head b{flex:none;font-size:12.5px;font-weight:800;color:#8a4a1c}
+.quick-bless-head span{flex:1;min-width:0;font-size:10px;color:rgba(128,84,44,.74);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quick-bless-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.quick-bless-item{min-height:42px;padding:7px 9px;border-radius:13px;border:1px solid rgba(255,255,255,.88);background:rgba(255,255,255,.74);color:#5b2f12;font-size:12px;font-weight:700;line-height:1.32;text-align:left;cursor:pointer;display:flex;align-items:center;-webkit-tap-highlight-color:transparent;transition:transform .12s,background .15s}
+.quick-bless-item:active{transform:scale(.97);background:rgba(255,255,255,.95)}
+html.xy-dark .quick-bless{border-color:rgba(255,196,120,.34);background:linear-gradient(150deg,rgba(124,72,38,.52),rgba(104,60,78,.46) 52%,rgba(44,72,104,.46));box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+html.xy-dark .quick-bless-head b{color:#ffd28a}
+html.xy-dark .quick-bless-head span{color:rgba(255,226,192,.68)}
+html.xy-dark .quick-bless-item{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18);color:#ffe8c8}
+.dm-form .dm-quick-btn{flex:none;width:38px;height:38px;padding:0;border-radius:12px;border:1px solid rgba(120,150,190,.26);background:rgba(255,255,255,.62);color:#2b4a6b;font-size:17px;font-weight:400;line-height:1;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;transition:transform .12s,background .15s}
+.dm-form .dm-quick-btn:active{transform:scale(.94);background:rgba(255,255,255,.9)}
+html.xy-dark .dm-form .dm-quick-btn{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18);color:#ffe2a8}
+#msgAiPane.is-comp .dm-form .dm-quick-btn{background:rgba(255,255,255,.16);border-color:rgba(255,143,179,.4);color:#ffd7e2}
+html[data-fx-off] .quick-bless-item,html[data-fx-off] .dm-form .dm-quick-btn{transition:none}
+@media(max-width:350px){.quick-bless{padding:9px 8px 10px}.quick-bless-grid{gap:6px}.quick-bless-item{font-size:11.3px;padding:6px 7px;min-height:40px}.dm-form .dm-quick-btn{width:35px;height:35px;font-size:16px}}
+@media(prefers-reduced-motion:reduce){.quick-bless-item,.dm-form .dm-quick-btn{transition:none}}

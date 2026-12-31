@@ -9,20 +9,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https: http:; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=3.9.12" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3.9.12">
-<link rel="stylesheet" href="glass.css?v=3.9.12">
-<link rel="stylesheet" href="wallpapers.css?v=3.9.12">
-<link rel="stylesheet" href="games-online.css?v=3.9.12">
-<link rel="stylesheet" href="voice-hall.css?v=3.9.12">
-<link rel="stylesheet" href="listen-room.css?v=3.9.12">
-<link rel="stylesheet" href="points.css?v=3.9.12">
-<link rel="stylesheet" href="dress.css?v=3.9.12">
-<link rel="stylesheet" href="v32.css?v=3.9.12">
-<link rel="stylesheet" href="v33.css?v=3.9.12">
-<link rel="stylesheet" href="v34.css?v=3.9.12">
-<link rel="stylesheet" href="v35.css?v=3.9.12">
-<link rel="stylesheet" href="v36-newyear.css?v=3.9.12">
+<link rel="icon" href="favicon.svg?v=3.9.13" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=3.9.13">
+<link rel="stylesheet" href="glass.css?v=3.9.13">
+<link rel="stylesheet" href="wallpapers.css?v=3.9.13">
+<link rel="stylesheet" href="games-online.css?v=3.9.13">
+<link rel="stylesheet" href="voice-hall.css?v=3.9.13">
+<link rel="stylesheet" href="listen-room.css?v=3.9.13">
+<link rel="stylesheet" href="points.css?v=3.9.13">
+<link rel="stylesheet" href="dress.css?v=3.9.13">
+<link rel="stylesheet" href="v32.css?v=3.9.13">
+<link rel="stylesheet" href="v33.css?v=3.9.13">
+<link rel="stylesheet" href="v34.css?v=3.9.13">
+<link rel="stylesheet" href="v35.css?v=3.9.13">
+<link rel="stylesheet" href="v36-newyear.css?v=3.9.13">
 </head>
 <body>
 
@@ -524,6 +524,7 @@
         </div>
         <div class="dm-messages" id="dmMessages"></div>
         <form class="dm-form" id="dmForm">
+          <button class="dm-quick-btn" type="button" data-quick-open="dm" aria-label="快捷短语" title="快捷短语">⚡</button>
           <input id="dmInput" type="text" maxlength="1000" placeholder="发消息…" autocomplete="off" aria-label="私聊消息">
           <button type="submit" id="dmSend">发送</button>
         </form>
@@ -537,6 +538,7 @@
         </div>
         <div class="dm-messages" id="grpMessages"></div>
         <form class="dm-form" id="grpForm">
+          <button class="dm-quick-btn" type="button" data-quick-open="grp" aria-label="快捷短语" title="快捷短语">⚡</button>
           <input id="grpInput" type="text" maxlength="1000" placeholder="发群消息…" autocomplete="off" aria-label="群聊消息">
           <button type="submit" id="grpSend">发送</button>
         </form>
@@ -557,6 +559,7 @@
         <div class="dm-messages" id="aiMessages"></div>
         <div class="ai-comp-chips" id="aiCompChips" hidden></div>
         <form class="dm-form" id="aiForm">
+          <button class="dm-quick-btn" type="button" data-quick-open="ai" aria-label="快捷短语" title="快捷短语">⚡</button>
           <input id="aiInput" type="text" maxlength="2000" placeholder="和 AI 说点什么…" autocomplete="off" aria-label="AI 私聊消息">
           <button type="submit" id="aiSend">发送</button>
         </form>
@@ -889,7 +892,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.9.12 · 进入软件时优先提醒新版本</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v3.9.13 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -1168,15 +1171,15 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=3.9.12"></script>
-<script src="app.js?v=3.9.12" defer></script>
-<script src="games-online.js?v=3.9.12" defer></script>
-<script src="voice-hall.js?v=3.9.12" defer></script>
-<script src="listen-room.js?v=3.9.12" defer></script>
-<script src="points.js?v=3.9.12" defer></script>
-<script src="dress.js?v=3.9.12" defer></script>
-<script src="v34.js?v=3.9.12" defer></script>
-<script src="v35.js?v=3.9.12" defer></script>
-<script src="newyear.js?v=3.9.12" defer></script>
+<script src="config.js?v=3.9.13"></script>
+<script src="app.js?v=3.9.13" defer></script>
+<script src="games-online.js?v=3.9.13" defer></script>
+<script src="voice-hall.js?v=3.9.13" defer></script>
+<script src="listen-room.js?v=3.9.13" defer></script>
+<script src="points.js?v=3.9.13" defer></script>
+<script src="dress.js?v=3.9.13" defer></script>
+<script src="v34.js?v=3.9.13" defer></script>
+<script src="v35.js?v=3.9.13" defer></script>
+<script src="newyear.js?v=3.9.13" defer></script>
 </body>
 </html>

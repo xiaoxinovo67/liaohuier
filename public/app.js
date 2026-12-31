@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.12';
+  const APP_VERSION = '3.9.13';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.12';
+      l.href = 'liquid-dock.css?v=3.9.13';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.12';
+    s.src = 'liquid-dock.js?v=3.9.13';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -9693,6 +9693,25 @@
   /* ===== v3.8.6 F10：快捷短语（只存本机 localStorage，最多 8 条；聊天输入区 ＋ 面板 →「快捷短语」打开） ===== */
   const QUICK_KEY = 'xy_quick_phrases_v1', QUICK_MAX = 8;
   const QUICK_DEFAULT = ['收到！', '稍等一下，我马上来', '哈哈哈笑死我了'];
+  /* v3.9.13（NY-17）新年祝福快捷短语：12-31 00:00 ~ 1-1 23:59 出现在快捷短语弹层顶部，点一下填进输入框（不自动发、不写入 xy_quick_phrases_v1） */
+  const NY_BLESS = ['🎊 新年快乐！2027 一起加油～', '🎆 跨年快乐！新的一年万事顺意', '🧧 元旦快乐！愿新一年平安喜乐', '✨ 2027 请多指教，新年见！'];
+  function nyBlessOn(ts) { const d = new Date(ts || Date.now()); const m = d.getMonth(), dd = d.getDate(); return (m === 11 && dd === 31) || (m === 0 && dd === 1); }
+  function renderQuickBless(frag) {
+    if (!nyBlessOn()) return;
+    const box = el('div', 'quick-bless'); box.id = 'quickBless';
+    const head = el('div', 'quick-bless-head'); head.appendChild(el('b', '', '🎊 新年祝福')); head.appendChild(el('span', '', '点一下填进输入框 · 不发出去'));
+    const grid = el('div', 'quick-bless-grid'); grid.id = 'quickBlessGrid';
+    NY_BLESS.forEach((t, i) => { const b = el('button', 'quick-bless-item', t); b.type = 'button'; b.dataset.quickBless = String(i); grid.appendChild(b); });
+    box.appendChild(head); box.appendChild(grid); frag.appendChild(box);
+  }
+  /* 当前正在聊天的输入框：私聊 / 群聊 / AI 私聊 / 房间，哪个开着就用哪个（快捷短语都要能填） */
+  function activeQuickInput() {
+    const shown = (n) => !!n && !n.hidden && n.getClientRects().length > 0;
+    for (const [paneSel, inpSel] of [['#msgChatPane', '#dmInput'], ['#msgGroupPane', '#grpInput'], ['#msgAiPane', '#aiInput']]) {
+      const pane = $(paneSel); if (pane && shown(pane)) { const inp = $(inpSel); if (inp) return inp; }
+    }
+    return inputEl || $('#input');
+  }
   function quickGetList() {
     try {
       const raw = store.get(QUICK_KEY, '');
@@ -9704,6 +9723,7 @@
   function renderQuickList() {
     const box = $('#quickList'); if (!box) return;
     const list = quickGetList(); const frag = document.createDocumentFragment();
+    renderQuickBless(frag);
     if (!list.length) frag.appendChild(el('div', 'quick-empty', '还没有快捷语，下面加一条吧'));
     list.forEach((t, i) => {
       const row = el('div', 'quick-row');
@@ -9718,14 +9738,15 @@
     const m = $('#quickMask'); if (!m) return;
     closeAttachPanel(); closeEmojiPop();
     const ni = $('#quickNew'); if (ni) ni.value = '';
-    renderQuickList(); m.hidden = false;
+    renderQuickList(); const ql = $('#quickList'); if (ql) ql.scrollTop = 0; m.hidden = false;
   }
   function quickInsertPhrase(text) {
-    const inp = inputEl; if (!inp) { closeQuickSheet(); return; }
+    const inp = activeQuickInput(); if (!inp) { closeQuickSheet(); return; }
     let cur = inp.value || '';
     let cur2 = cur.replace(/\s+$/, '');
     let out = cur2 ? cur2 + ' ' + text : text;
-    if (out.length > 2000) { toast('输入框快满了，先发一条吧', 'warn'); return; }
+    const maxLen = (inp.maxLength && inp.maxLength > 0) ? Math.min(inp.maxLength, 2000) : 2000;
+    if (out.length > maxLen) { toast('输入框快满了，先发一条吧', 'warn'); return; }
     inp.value = out; closeQuickSheet();
     try { inp.dispatchEvent(new Event('input', { bubbles: true })); } catch {}
     try { inp.focus(); const n = inp.value.length; inp.setSelectionRange(n, n); } catch {}
@@ -9734,6 +9755,8 @@
     const mask = $('#quickMask'); if (!mask) return;
     mask.addEventListener('click', (e) => {
       if (e.target === mask || e.target.closest('#quickClose')) { closeQuickSheet(); return; }
+      const bless = e.target.closest('[data-quick-bless]');
+      if (bless) { const t = NY_BLESS[Number(bless.dataset.quickBless)]; if (t) quickInsertPhrase(t); return; }
       const use = e.target.closest('[data-quick-use]');
       if (use) { const list = quickGetList(); const t = list[Number(use.dataset.quickUse)]; if (t) quickInsertPhrase(t); return; }
       const del = e.target.closest('[data-quick-del]');
@@ -9751,6 +9774,14 @@
     if (ni) ni.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#quickAdd'); if (b) b.click(); } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mask && !mask.hidden) closeQuickSheet(); });
   })();
+  /* v3.9.13（NY-17）私聊 / 群聊 / AI 私聊输入框左侧的 ⚡ 快捷短语入口（房间里的入口还在 ＋ 面板里） */
+  (function bindQuickOpenBtns() {
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-quick-open]'); if (!b) return;
+      e.preventDefault(); e.stopPropagation();
+      openQuickSheet();
+    });
+  })();
 
   window.xyApp = {
     state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles, showMessages, openDM, closeDM, openGroup, loadGroups, closeGroupModals,
@@ -9762,6 +9793,7 @@
     ocRefresh, ocInstall, ocRender,
     isWeb: IS_WEB, APP_VERSION: APP_VERSION, autoRetryFailed,
     deliverDmMessage, deliverGroupMessage, openQuickSheet, closeQuickSheet, quickGetList,
+    quickBlessInfo: () => ({ on: nyBlessOn(), items: NY_BLESS.slice() }), activeQuickInput, quickInsertPhrase,
     openViewer, checkDayRollover,
     archiveRecent, archiveGetRoom, archiveStats, exportLocalArchive, importLocalArchive, loadOlderMessages,
     sendText: deliverTextMessage
