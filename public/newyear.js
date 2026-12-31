@@ -471,7 +471,7 @@
     clearTimeout(phaseTimer);
     if (document.hidden || !runtimeEnabled || !activeAt()) return;
     const t0 = now();
-    const fast = phase() === 'peak' || !!(topBar && !topBar.hidden) || zeroShouldAuto(t0) || (t0 < PEAK && PEAK - t0 < 61000);
+    const fast = phase() === 'peak' || !!(topBar && !topBar.hidden) || !!(root && !root.hidden && root.dataset.page === 'home') || zeroShouldAuto(t0) || (t0 < PEAK && PEAK - t0 < 61000);
     phaseTimer = setTimeout(() => {
       phaseTimer = 0; applyActivityVisibility();
       if (root) root.dataset.nyPhase = phase();
@@ -602,7 +602,10 @@
     return { k: 'done', cls: 'is-done', label: '✅ 已结束' };
   }
   function schedHead(t = now()) {
-    if (t >= MIDNIGHT) return { title: '🗓️ 跨年时间表 · 还能玩', sub: '零点已过 · 每一档现在都还能玩' };
+    if (t >= MIDNIGHT) {
+      if (t <= END && !isNewYearDay(t)) { const tl = tailDaysLeft(t); return { title: '🗓️ 跨年时间表 · 还能玩', sub: (tl <= 1 ? '活动今天最后一天' : '活动还剩 ' + tl + ' 天') + ' · 每一档现在都还能玩' }; }
+      return { title: '🗓️ 跨年时间表 · 还能玩', sub: '零点已过 · 每一档现在都还能玩' };
+    }
     if (isYearEndDay(t)) return { title: '🗓️ 今晚跨年时间表', sub: '12-31 晚 → 1-1 凌晨 · 点卡片直接去' };
     if (isEveDay(t)) return { title: '🗓️ 明晚跨年时间表', sub: '12-31 晚 → 1-1 凌晨 · 明晚见' };
     return { title: '🗓️ 跨年时间表', sub: '12-31 晚 → 1-1 凌晨' };
@@ -701,16 +704,60 @@
     if (pill.dataset.day !== dayKey(t)) updatePlayedPill(pill);
   }
 
+  /* v3.9.22（NY-14 后半）2027 元旦第一天 & 收尾倒计时：零点后首页 #nyHomeTime 除了大字「2027 · 新年快乐」，
+     下面多一条金边玻璃胶囊「🎁 跨年活动还剩 2 天 23:59:58」每秒自己走（倒向活动结束 1 月 3 日 23:59:59）；
+     1 月 3 日最后一天变「⏳ 今天最后一天 · 还剩 HH:MM:SS」高亮，最后 1 小时变「⏳ 就快收摊啦 · 还剩」。纯本机读时钟，零请求。 */
+  function tailCdCopy(t = now()) {
+    const ms = END - t;
+    if (ms <= 0) return { label: '🏝️ 跨年活动已结束', time: '', note: '谢谢一起跨年 · 明年见', last: true };
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const d = Math.floor(total / 86400);
+    const hms = String(Math.floor(total % 86400 / 3600)).padStart(2, '0') + ':' + String(Math.floor(total % 3600 / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+    if (d > 0) return { label: '🎁 跨年活动还剩', time: d + ' 天 ' + hms, note: isNewYearDay(t) ? '🎊 2027 元旦 · 跨年活动到 1 月 3 日 23:59' : '1 月 3 日 23:59 收摊 · 纪念章还能补领', last: false };
+    if (ms <= 3600000) return { label: '⏳ 就快收摊啦 · 还剩', time: hms, note: '今晚 23:59 收摊 · 最后 1 小时，纪念章还能补领', last: true };
+    return { label: '⏳ 今天最后一天 · 还剩', time: hms, note: '今晚 23:59 收摊 · 纪念章还能补领', last: true };
+  }
+  function tailSig(c) { return c.label + '|' + c.time + '|' + (c.last ? 1 : 0) + '|' + c.note; }
+  function renderTailCd(t = now()) {
+    const c = tailCdCopy(t);
+    const w = el('div', 'ny-tailcd' + (c.last ? ' is-last' : '')); w.id = 'nyTailCd';
+    const pill = el('div', 'ny-tailcd-pill');
+    const lb = el('span', 'ny-tailcd-lb', c.label); lb.id = 'nyTailLb';
+    const tm = el('b', 'ny-tailcd-tm', c.time); tm.id = 'nyTailTm'; tm.hidden = !c.time;
+    const nt = el('p', 'ny-tailcd-note', c.note); nt.id = 'nyTailNote';
+    pill.append(lb, tm); w.append(pill, nt); w.dataset.sig = tailSig(c);
+    return w;
+  }
+  function syncTailCd(t, box) {
+    box = box || (root && $('#nyHomeTime', root));
+    if (!box) return;
+    let w = $('#nyTailCd', box);
+    if (!w) {
+      box.classList.add('ny-cd--tail');
+      if (!$('.ny-cd-done', box)) box.replaceChildren(el('div', 'ny-cd-done', '2027 · 新年快乐'));
+      box.append(renderTailCd(t));
+      return;
+    }
+    const c = tailCdCopy(t), sig = tailSig(c);
+    if (w.dataset.sig === sig) return;
+    w.dataset.sig = sig;
+    w.classList.toggle('is-last', !!c.last);
+    const lb = $('#nyTailLb', w); if (lb && lb.textContent !== c.label) lb.textContent = c.label;
+    const tm = $('#nyTailTm', w); if (tm) { tm.hidden = !c.time; if (tm.textContent !== c.time) tm.textContent = c.time; }
+    const nt = $('#nyTailNote', w); if (nt && nt.textContent !== c.note) nt.textContent = c.note;
+  }
   // v3.9.16（NY-20）跨零点自动翻篇：首页 hero 的标题/标签/说明/主按钮以前只在 renderHome 时按 phase() 算一次 →
   // 停在首页跨过 23:55 看不到「进入海岛倒数」、跨过 00:00 还写着「2026 最后一天」。现在 tickHome 每秒比对签名，
   // 变了就原地换文案/换按钮（不整页重绘、不丢滚动位置、不重新请求）
   let homeHeroSig = '';
   function homeHeroCopy(t) {
     const ny = phase() === 'newyear', ye = isYearEndDay(t);
+    const nyd = ny && isNewYearDay(t), tl = ny ? tailDaysLeft(t) : 0;
     return {
       title: ny ? '2027，新年快乐' : (ye ? '2026 最后一天 · 一起跨年' : '一起点亮昕屿'),
       tag: ny ? '🎊 2027 新年快乐' : (ye ? '🧧 2026 最后一天' : '🏮 海风跨年季'),
-      sub: ny ? '错过零点也没关系，1 月 1–3 日都能补看烟花、补领纪念章。' : '12 月 31 日 23:55 全屏倒数 · 零点烟花齐放',
+      sub: ny ? (nyd ? '错过零点也没关系，1 月 1–3 日都能补看烟花、补领纪念章。' : (tl <= 1 ? '跨年活动今天最后一天 · 烟花、纪念章和 2027 第一句，今晚 23:59 收摊前都还能补。' : '跨年活动还剩 ' + tl + ' 天 · 零点烟花、纪念章，还有你的 2027 第一句都还能补。')) : '12 月 31 日 23:55 全屏倒数 · 零点烟花齐放',
+      desc: ny ? (tl <= 1 ? '2027 元旦 · 跨年活动今天最后一天；全部在本机完成。' : '2027 元旦 · 跨年活动还能玩 ' + tl + ' 天；全部在本机完成。') : '新玩法：烟花许愿墙 + 跨年一起玩；全部在本机完成。',
       acts: t >= PEAK ? (ny ? '补看零点烟花' : '进入海岛倒数') + '|奏响新年|加到日历' : '奏响新年|加到日历',
     };
   }
@@ -722,7 +769,7 @@
   }
   function syncHomeHero(t) {
     const c = homeHeroCopy(t);
-    const sig = c.title + '|' + c.tag + '|' + c.sub + '|' + c.acts;
+    const sig = c.title + '|' + c.tag + '|' + c.sub + '|' + c.desc + '|' + c.acts;
     if (!homeHeroSig) { homeHeroSig = sig; return; }
     if (homeHeroSig === sig) return;
     homeHeroSig = sig;
@@ -730,6 +777,7 @@
     const h1 = $('#nyHomeTitle', root); if (h1 && h1.textContent !== c.title) h1.textContent = c.title;
     const tg = $('#nyHeroTag', root); if (tg && tg.textContent !== c.tag) tg.textContent = c.tag;
     const sb = $('#nyHeroSub', root); if (sb && sb.textContent !== c.sub) sb.textContent = c.sub;
+    const ds = $('#nyHomeDesc', root); if (ds && ds.textContent !== c.desc) ds.textContent = c.desc;
     const ac = $('#nyHeroActs', root);
     if (ac && $$('button', ac).map((b) => b.textContent.trim()).join('|') !== c.acts) ac.replaceWith(homeHeroActions(t));
   }
@@ -785,15 +833,18 @@
     page.replaceChildren();
     homeHeroSig = '';
     const hc = homeHeroCopy(now());
-    const head = pageHead('HAI FENG COUNTDOWN', hc.title, '新玩法：烟花许愿墙 + 跨年一起玩；全部在本机完成。');
+    const head = pageHead('HAI FENG COUNTDOWN', hc.title, hc.desc);
     const titleEl = head.querySelector('h1'); if (titleEl) titleEl.id = 'nyHomeTitle';
+    const descEl = head.querySelector('.ny-page-desc'); if (descEl) descEl.id = 'nyHomeDesc';
     page.append(head);
     const nyPh = phase();
     const hero = el('section', 'ny-hero glass ny-hero--festive');
     const tag = el('div', 'ny-hero-tag', hc.tag); tag.id = 'nyHeroTag';
     const badge = el('span', 'ny-version-badge', '正式版 1.0 纪念版');
     const time = el('div', 'ny-cd'); time.id = 'nyHomeTime'; time.setAttribute('role', 'timer');
-    time.append(...countdownCells(MIDNIGHT - now()));
+    const tn0 = now();
+    if (tn0 >= MIDNIGHT) { time.classList.add('ny-cd--tail'); time.append(...countdownCells(0), renderTailCd(tn0)); }
+    else time.append(...countdownCells(MIDNIGHT - tn0));
     const year = el('div', 'ny-yearbar');
     const track = el('div', 'ny-yearbar-track'); const fill = el('div', 'ny-yearbar-fill'); fill.id = 'nyYearFill';
     track.append(fill); const ytext = el('p', 'ny-yearbar-text'); ytext.id = 'nyYearText';
@@ -873,7 +924,11 @@
     const box = $('#nyHomeTime', root); if (!box) return;
     const t = now(), ms = MIDNIGHT - t;
     if (ms <= 0) {
-      if (!box.querySelector('.ny-cd-done')) box.replaceChildren(...countdownCells(0));
+      if (!box.querySelector('.ny-cd-done') || !$('#nyTailCd', box)) {
+        box.classList.add('ny-cd--tail');
+        box.replaceChildren(...countdownCells(0), renderTailCd(t));
+      }
+      syncTailCd(t, box);
     } else {
       const cells = box.querySelectorAll('.ny-cd-cell');
       if (cells.length !== 4) box.replaceChildren(...countdownCells(ms));
@@ -2690,6 +2745,7 @@
     getDiagnostics: () => ({ mounted, ready, enabled: runtimeEnabled, active: activeAt(), phase: phase(), rootOpen: !!(root && !root.hidden), particles: particles.length, fxRunning: !!fxRaf, gameRunning: !!gameRaf, quizTimer: !!quizTimer, dataKeyPrefix: PREFIX, localOnly: true }),
     authNyInfo: () => ({ pill: !!authPill, shown: !!(authPill && authPill.isConnected && !authPill.hidden), text: authPill ? authPill.textContent : '', timer: !!authTimer, enabled: runtimeEnabled, phase: phase() }),
     firstWordInfo: () => { const r = firstWordRec(), w = root && $('#nyFirstWord', root); return { rec: r, sig: w ? w.dataset.sig : '', shown: !!(w && !root.hidden && root.dataset.page === 'home'), where: w ? ((w.querySelector('.ny-firstword-meta') || {}).textContent || '') : '', quote: w ? ((w.querySelector('.ny-firstword-quote') || {}).textContent || '') : '', empty: !!(w && w.querySelector('.ny-firstword-empty')), btn: !!(w && w.querySelector('#nyFirstWordGo')) }; },
+    tailInfo: () => { const w = root && $('#nyTailCd', root), t = now(), c = tailCdCopy(t); return { shown: !!(w && !root.hidden && root.dataset.page === 'home'), label: c.label, time: c.time, note: c.note, last: !!c.last, ms: Math.max(0, END - t), domLabel: w ? (($('#nyTailLb', w) || {}).textContent || '') : '', domTime: w ? (($('#nyTailTm', w) || {}).textContent || '') : '', domNote: w ? (($('#nyTailNote', w) || {}).textContent || '') : '', cls: w ? w.className : '', heroSub: (($('#nyHeroSub', root) || {}).textContent || ''), desc: (($('#nyHomeDesc', root) || {}).textContent || '') }; },
     // 仅供本地自动化验收：通过 Playwright 固定系统时钟，不提供服务器或账号测试后门。
     replay: () => celebrate(true),
   };

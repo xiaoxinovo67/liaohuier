@@ -11,7 +11,7 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const EVD = path.join(ROOT, 'dist/v3.9.21-test-evidence');
+const EVD = path.join(ROOT, 'dist/v3.9.22-test-evidence');
 const DATA_DIR = path.join(ROOT, '.testdata/e2e-newyear');
 const CHROME = process.env.XY_CHROME || '/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome';
 const PASS = 'Test123456';
@@ -423,7 +423,9 @@ function fakeTimeScript({ offset }) {
 
     // ===== 5) 断网后仍可本地游玩与倒数（offline） =====
     const ctx5 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-    await ctx5.addInitScript(fakeTimeScript, { offset: Date.parse('2026-12-31T23:59:50+08:00') - Date.now() });
+    // v3.9.22（测试时序修正，产品未改）：这段要「离线注册 → 开邀请 → 点进倒数」全程在 23:59:50 之后 10 秒内跑完，机器稍慢就会撞上 00:00 自动弹零点层挡住点击；
+    // 把起点提前到 23:59:35 留足余量，后面的跳表改成「跳到 00:00:03」的绝对值（语义不变：断网从倒数跨过零点）
+    await ctx5.addInitScript(fakeTimeScript, { offset: Date.parse('2026-12-31T23:59:35+08:00') - Date.now() });
     const p5 = await ctx5.newPage(); const errs5 = []; p5.on('pageerror', (e) => errs5.push(String(e)));
     await registerFresh(p5, 'nyf' + suffix, '跨年F');
     await waitNyReady(p5);
@@ -433,7 +435,7 @@ function fakeTimeScript({ offset }) {
     await p5.waitForFunction(() => !!document.querySelector('#nyPage [data-action="countdown"]'), { timeout: 5000 });
     await p5.click('#nyPage [data-action="countdown"]');
     await p5.waitForFunction(() => document.querySelector('#xyNewYearRoot').dataset.page === 'countdown', { timeout: 5000 });
-    await p5.evaluate(() => { window.__xyTimeOffset += 13000; });
+    await p5.evaluate(() => { window.__xyTimeOffset += Date.parse('2027-01-01T00:00:03+08:00') - Date.now(); });
     const offlineOk = await p5.waitForFunction(() => /2027/.test((document.querySelector('#nyCountNumber') || {}).textContent || ''), null, { timeout: 8000 }).then(() => true).catch(() => false);
     await p5.waitForFunction(() => { const z = xyNewYear.zeroInfo(); return z.open === true && z.mode === 'newyear' && z.fxState === 'running'; }, null, { timeout: 3000 }).catch(() => {});
     const z5 = await p5.evaluate(() => xyNewYear.zeroInfo());
