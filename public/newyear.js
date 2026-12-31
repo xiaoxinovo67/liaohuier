@@ -390,9 +390,66 @@
     runtimeEnabled = info.newYearEnabled;
     config.enabled = runtimeEnabled;
     applyActivityVisibility();
+    if (authTimer) refreshAuthNy();
+  }
+
+  /* v3.9.18（NY-22）跨年登录页：还没登录也能看到的海风跨年季玻璃小条（纯本机 1 秒计时，零请求）
+   * 只在 #authView 可见时跑计时器；登录成功（onReady）停掉，退出登录（xy:auth-hidden）再恢复。 */
+  let authPill = null, authTimer = 0;
+  function authNyText(t) {
+    if (!runtimeEnabled || !activeAt(t)) return '';
+    if (t >= MIDNIGHT && isNewYearDay(t)) return '🎊 2027 新年快乐 · 跨年活动进行中';
+    if (t >= MIDNIGHT && isTailDay(t)) { const left = tailDaysLeft(t); return left <= 1 ? '🎁 跨年活动今天最后一天 · 纪念章还能补领' : '🎁 跨年活动还剩 ' + left + ' 天 · 纪念章还能补领'; }
+    if (isEveDay(t)) return '🏮 跨年活动提前开场 · 还有 ' + topbarCompact(MIDNIGHT - t);
+    if (t >= PEAK) return '⏳ 一起倒数 · 距 2027 还有 ' + topbarCompact(MIDNIGHT - t);
+    return '🎆 跨年夜 · 距 2027 还有 ' + topbarCompact(MIDNIGHT - t);
+  }
+  function authNyPaint(t) {
+    if (!authPill) return;
+    const txt = authNyText(t);
+    authPill.hidden = !txt;
+    if (!txt) { authPill.textContent = ''; return; }
+    const seg = txt.split(' '), last = seg[seg.length - 1];
+    if (/\d/.test(last)) {
+      authPill.textContent = seg.slice(0, -1).join(' ') + ' ';
+      const b = document.createElement('b'); b.textContent = last; authPill.appendChild(b);
+    } else authPill.textContent = txt;
+  }
+  function ensureAuthPill() {
+    if (authPill && authPill.isConnected) return authPill;
+    const av = document.getElementById('authView'); if (!av) return null;
+    authPill = document.getElementById('nyAuthPill');
+    if (!authPill) {
+      authPill = el('div', 'ny-auth-pill'); authPill.id = 'nyAuthPill'; authPill.hidden = true; authPill.setAttribute('role', 'status');
+      const brand = av.querySelector('.auth-brand');
+      if (!brand || !brand.parentNode) { authPill = null; return null; }
+      brand.parentNode.insertBefore(authPill, brand.nextSibling);
+    }
+    return authPill;
+  }
+  function refreshAuthNy() {
+    const av = document.getElementById('authView');
+    if (!av || av.hidden) return false;
+    if (!ensureAuthPill()) return false;
+    authNyPaint(now());
+    return true;
+  }
+  function authNyTick() {
+    authTimer = 0;
+    if (!refreshAuthNy()) return; // 登录页不可见就停（登录成功 onReady 里也会 stopAuthNy）
+    authTimer = setTimeout(authNyTick, 1000);
+  }
+  function startAuthNy() {
+    if (authTimer) { clearTimeout(authTimer); authTimer = 0; }
+    authNyTick();
+  }
+  function stopAuthNy() {
+    if (authTimer) { clearTimeout(authTimer); authTimer = 0; }
+    if (authPill) { authPill.hidden = true; authPill.textContent = ''; }
   }
 
   function onReady() {
+    stopAuthNy();
     if (!loadForUser()) return;
     idle(() => {
       mount(); addEntryButtons(); unlock('arrive'); applyActivityVisibility();
@@ -2516,6 +2573,7 @@
     de.removeAttribute('data-ny-active'); de.removeAttribute('data-ny-bubble'); de.removeAttribute('data-ny-countdown-open');
     if (headButton) headButton.hidden = true; if (sideButton) sideButton.hidden = true;
     revokePoster();
+    startAuthNy();
   });
   window.addEventListener('pagehide', () => { stopLoops(); zeroPause(); });
 
@@ -2538,8 +2596,9 @@
     randomInfo: () => { const played = data ? playedToday() : [], bar = root && $('#nyRandomBar', root); return { shown: !!(bar && !root.hidden && root.dataset.page === 'home'), total: PLAY_KEYS.length, day: data ? data.playDay : '', today: dayKey(), played: played.slice(), left: PLAY_KEYS.filter((k) => !played.includes(k)), lastPick: lastRandomKey, btnText: (($('#nyRandomBtn', root) || {}).textContent) || '', pillText: (($('#nyPlayedPill', root) || {}).textContent) || '', pillN: (($('#nyPlayedPill', root) || {}).dataset || {}).n || '' }; },
     schedInfo: () => { const t = now(), w = root && $('#nySched', root); const hd = schedHead(t); return { shown: !!(w && !root.hidden && root.dataset.page === 'home'), title: hd.title, sub: hd.sub, cards: w ? $$('.ny-sched-card', w).length : 0, scrollable: w ? (() => { const r = $('#nySchedRow', w); return r ? r.scrollWidth - r.clientWidth : 0; })() : 0, slots: SCHED.map((s) => ({ key: s.key, hm: s.hm, k: schedState(s, t).k, label: schedState(s, t).label, action: s.action })) }; },
     getDiagnostics: () => ({ mounted, ready, enabled: runtimeEnabled, active: activeAt(), phase: phase(), rootOpen: !!(root && !root.hidden), particles: particles.length, fxRunning: !!fxRaf, gameRunning: !!gameRaf, quizTimer: !!quizTimer, dataKeyPrefix: PREFIX, localOnly: true }),
+    authNyInfo: () => ({ pill: !!authPill, shown: !!(authPill && authPill.isConnected && !authPill.hidden), text: authPill ? authPill.textContent : '', timer: !!authTimer, enabled: runtimeEnabled, phase: phase() }),
     // 仅供本地自动化验收：通过 Playwright 固定系统时钟，不提供服务器或账号测试后门。
     replay: () => celebrate(true),
   };
-  if (app() && app().state && app().state.booted) onReady();
+  if (app() && app().state && app().state.booted) onReady(); else startAuthNy();
 })();
