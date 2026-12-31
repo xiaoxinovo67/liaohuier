@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.9';
+  const APP_VERSION = '3.9.10';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.9';
+      l.href = 'liquid-dock.css?v=3.9.10';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.9';
+    s.src = 'liquid-dock.js?v=3.9.10';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -935,6 +935,10 @@
         if (document.hidden) return;
         presencePaintSig = presencePendingSig;
         repaintAvatars(); renderMembers();
+        /* v3.9.10 NY-11：在线状态一变，私聊头部/列表的「在线」和群聊头部/成员弹窗的「N 在线」也跟着刷新（纯本机，零请求） */
+        if (state.dmPeer) { const ds = $('#dmPeerState'); if (ds) ds.textContent = dmPeerLive(state.dmPeer) ? '在线' : '离线'; }
+        if (state.groupCurrent) { const gs = $('#grpState'); if (gs) gs.textContent = grpStateText(state.groupCurrent); const gm = $('#grpMembersModal'); if (gm && !gm.hidden) renderGroupMembersModal(); }
+        if (state.view === 'messages' && !$('#msgListPane').hidden) renderDmConversations();
         if (state.view === 'friends') renderFriendsView();
       });
     }, delay);
@@ -1528,15 +1532,15 @@
     return JSON.stringify([
       state.unread,
       draftRoomSig(),
-      state.rooms.map((r) => [r.id, r.name, r.last && r.last.ts || 0]),
+      state.rooms.map((r) => [r.id, r.name, r.last && r.last.ts || 0, r.online || 0]),
     ]);
   }
   function mobileRoomSignature() {
-    // 手机端频道条只显示 名称 + 未读数 + 有无草稿，不含最后消息时间 → 来新消息时不重建
+    // 手机端频道条只显示 名称 + 未读数 + 有无草稿（v3.9.10 加频道在线小绿点），不含最后消息时间 → 来新消息时不重建
     return JSON.stringify([
       state.unread,
       draftRoomSig(),
-      state.rooms.map((r) => [r.id, r.name]),
+      state.rooms.map((r) => [r.id, r.name, r.online || 0]),
     ]);
   }
   function syncRoomActiveState() {
@@ -1574,6 +1578,9 @@
       b.appendChild(icon('i-hash'));
       b.appendChild(el('span', '', r.name));
       if (hasRoomDraft(r.id)) { const dk = el('span', 'draft-mark', '草稿'); dk.title = '这个频道有没发完的草稿'; b.appendChild(dk); }
+      /* v3.9.10 NY-11：频道里现在聚了几个人（沿用服务端已有的 rooms:presence，零新接口） */
+      const roomOn = Number(r.online) || 0;
+      if (roomOn > 0) { const lv = el('b', 'room-live', '🟢 ' + roomOn); lv.title = '这个频道现在有 ' + roomOn + ' 人'; b.appendChild(lv); }
       const unread = state.unread[r.id] || 0;
       if (unread > 0) {
         const badge = el('b', 'unread', unread > 99 ? '99+' : String(unread));
@@ -1601,6 +1608,7 @@
       const b = el('button', 'mroom-chip');
       b.type = 'button'; b.dataset.roomId = r.id;
       b.appendChild(icon('i-hash'));
+      if ((Number(r.online) || 0) > 0) { const dot = el('i', 'mroom-live-dot'); dot.title = r.online + ' 人在这个频道'; b.appendChild(dot); }
       const unread = state.unread[r.id] || 0;
       b.appendChild(el('span', '', r.name + (unread > 0 ? ' · ' + (unread > 99 ? '99+' : unread) : '')));
       if (hasRoomDraft(r.id)) { const dk = el('span', 'draft-mark', '草稿'); dk.title = '这个频道有没发完的草稿'; b.appendChild(dk); }
@@ -3197,14 +3205,22 @@
     if (!online.length) {
       const li = el('li', 'mini-empty', '暂时没人在线'); frag.appendChild(li);
     }
-    online.forEach((u, idx) => {
+    /* v3.9.10 NY-11：在线成员按「管理员 → 我 → 好友 → 其他人」排，状态行标出管理员/好友 */
+    const meId = state.me && state.me.id;
+    const rank = (u) => (u.role === 'admin' && u.id !== meId ? 0 : (u.id === meId ? 1 : (state.friendSet && state.friendSet.has(u.id) ? 2 : 3)));
+    const sorted = online.slice().sort((a, b) => rank(a) - rank(b));
+    sorted.forEach((u, idx) => {
       const li = el('li', 'member');
       li.appendChild(makeAvatar(u.name, 'sm', u.id));
       const main = el('div', 'member-main');
       const mName = el('b', '', u.name);
       if (u.title) mName.appendChild(el('em', 'member-title', u.title));
       main.appendChild(mName);
-      main.appendChild(el('span', '', u.role === 'admin' ? '管理员 · 在线' : '在线'));
+      const tags = [];
+      if (u.role === 'admin') tags.push('管理员');
+      if (u.id !== meId && state.friendSet && state.friendSet.has(u.id)) tags.push('好友');
+      tags.push('在线');
+      main.appendChild(el('span', '', tags.join(' · ')));
       li.appendChild(main);
       if (state.me && u.id === state.me.id) {
         li.appendChild(el('span', 'me-tag', '我'));
@@ -3991,11 +4007,28 @@
       if (!silent && err && err.status !== 404) toast(err.message || '加载私聊失败', 'warn');
     }
   }
+  /* v3.9.10 NY-11：列表时间与聊天页日期同一套说法（今天 HH:MM / 昨天 / 12 月 30 日 / 2025 年 12 月 30 日） */
   function fmtMsgStamp(ts) {
     if (!ts) return '';
     const d = new Date(ts), n = new Date();
-    if (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) return fmtTime(ts);
-    return (d.getMonth() + 1) + '/' + d.getDate();
+    const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((start(n) - start(d)) / 86400000);
+    if (diff === 0) return fmtTime(ts);
+    if (diff === 1) return '昨天';
+    const md = (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
+    if (d.getFullYear() === n.getFullYear()) return md;
+    return d.getFullYear() + ' 年 ' + md;
+  }
+  const DM_TIME_GAP = 30 * 60 * 1000; /* v3.9.10 NY-11：两条消息隔了 30 分钟以上就插一枚时间胶囊，长聊天一眼看清时间线 */
+  function appendDmTimeSep(frag, prevTs, ts) { if (prevTs == null || ts - prevTs >= DM_TIME_GAP) frag.appendChild(el('div', 'dm-time-sep', fmtTime(ts))); }
+  function dmPeerLive(peer) { return state.connected ? meetIsOnline(peer && peer.id) : !!(peer && peer.online); }
+  /* v3.9.10 NY-11：打开私聊/群聊的一瞬间，接口还没回来就来了新消息（SSE 先到）→ 按 id 合并去重，别把刚到的那条冲掉 */
+  function mergeFetchedMessages(fetched, current) {
+    const got = (fetched || []).slice();
+    const seen = new Set(got.map((x) => x && x.id));
+    (current || []).forEach((x) => { if (x && x.id && !x._pending && !x._failed && !seen.has(x.id)) { got.push(x); seen.add(x.id); } });
+    got.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    return got;
   }
   function renderDmConversations() {
     const box = $('#msgConversations'); if (!box) return;
@@ -4010,7 +4043,7 @@
       item.appendChild(makeAvatar(c.peer.name, 'sm', c.peer.id));
       const main = el('div', 'dm-conv-main');
       const top = el('div', 'dm-conv-top');
-      top.appendChild(el('b', '', c.peer.name + (c.peer.online ? ' · 在线' : '')));
+      top.appendChild(el('b', '', c.peer.name + (dmPeerLive(c.peer) ? ' · 在线' : '')));
       if (c.last && c.last.ts) top.appendChild(el('time', 'dm-conv-time', fmtMsgStamp(c.last.ts)));
       main.appendChild(top);
       const preview = c.last ? ((c.last.fromMe ? '我：' : '') + c.last.text) : '还没有聊天，打个招呼吧';
@@ -4037,7 +4070,7 @@
     closeMeetMatch();
     state.groupCurrent = null; state.groupMessages = [];
     $('#dmPeerName').textContent = state.dmPeer.name;
-    $('#dmPeerState').textContent = state.dmPeer.online ? '在线' : '离线';
+    $('#dmPeerState').textContent = dmPeerLive(state.dmPeer) ? '在线' : '离线';
     const avBox = $('#dmPeerAvatar'); avBox.replaceChildren(makeAvatar(state.dmPeer.name, 'sm', state.dmPeer.id));
     const inp0 = $('#dmInput'); if (inp0) inp0.value = '';
     $('#dmMessages').replaceChildren(el('div', 'dm-empty', '加载消息中…'));
@@ -4045,9 +4078,9 @@
       const d = await api('/api/dm/' + encodeURIComponent(peer.id) + '/messages');
       if (!state.dmPeer || state.dmPeer.id !== peer.id) return;
       if (d.peer) state.dmPeer = { ...state.dmPeer, ...d.peer };
-      state.dmMessages = d.messages || [];
+      state.dmMessages = mergeFetchedMessages(d.messages, state.dmMessages);
       state.dmUnread = d.unreadTotal || 0;
-      $('#dmPeerState').textContent = state.dmPeer.online ? '在线' : '离线';
+      $('#dmPeerState').textContent = dmPeerLive(state.dmPeer) ? '在线' : '离线';
       renderDmMessages(); renderNavBadges(); loadConversations(true);
       /* 手机端优先：进私聊不自动聚焦输入框，免得键盘自己弹出来 */
     } catch (err) {
@@ -4090,10 +4123,11 @@
       return;
     }
     const frag = document.createDocumentFragment();
-    let lastDay = '';
+    let lastDay = '', prevTs = null;
     state.dmMessages.forEach((m) => {
       const dk = dayKey(m.ts);
       if (dk !== lastDay) { lastDay = dk; frag.appendChild(el('div', 'day-sep dm-day-sep', fmtDay(m.ts))); }
+      appendDmTimeSep(frag, prevTs, m.ts); prevTs = m.ts;
       const row = el('div', 'dm-msg' + (m.fromMe ? ' is-me' : '') + (m._pending ? ' is-pending' : '') + (m._failed ? ' is-failed' : ''));
       row.appendChild(el('div', 'dm-msg-bubble', m.text));
       const tm = el('time', '', m._failed ? '未发送' : fmtTime(m.ts)); row.appendChild(tm);
@@ -4600,7 +4634,15 @@
     });
     box.replaceChildren(frag);
   }
-  function grpStateText(g) { return (g.memberCount || (g.members || []).length || 1) + ' 人' + (g.owner ? ' · 我是群主' : ''); }
+  /* v3.9.10 NY-11：群聊头部显示「N 人 · 🟢 N 在线」（直接数本机在线列表，零请求） */
+  function grpOnlineCount(g) {
+    const ids = new Set(((g && g.members) || []).map((x) => x && x.id));
+    return (state.online || []).filter((u) => u && ids.has(u.id)).length;
+  }
+  function grpStateText(g) {
+    const on = grpOnlineCount(g);
+    return (g.memberCount || (g.members || []).length || 1) + ' 人' + (on > 0 ? ' · 🟢 ' + on + ' 在线' : '') + (g.owner ? ' · 我是群主' : '');
+  }
   async function openGroup(g) {
     if (!g || !g.id) return;
     state.dmPeer = null; state.dmMessages = [];
@@ -4623,7 +4665,7 @@
       const d = await api('/api/groups/' + encodeURIComponent(g.id) + '/messages');
       if (!state.groupCurrent || state.groupCurrent.id !== g.id) return;
       if (d.group) state.groupCurrent = { ...state.groupCurrent, ...d.group };
-      state.groupMessages = d.messages || [];
+      state.groupMessages = mergeFetchedMessages(d.messages, state.groupMessages);
       $('#grpName').textContent = state.groupCurrent.name;
       $('#grpState').textContent = grpStateText(state.groupCurrent);
       $('#grpAvatar').textContent = (state.groupCurrent.name || '群').slice(0, 1);
@@ -4637,19 +4679,29 @@
     const box = $('#grpMessages'); if (!box) return;
     if (!state.groupMessages.length) { box.replaceChildren(el('div', 'dm-empty', '群里还没有消息，先说第一句吧。')); return; }
     const frag = document.createDocumentFragment();
-    let lastDay = '';
+    let lastDay = '', prevTs = null;
     state.groupMessages.forEach((m) => {
       const dk = dayKey(m.ts);
       if (dk !== lastDay) { lastDay = dk; frag.appendChild(el('div', 'day-sep dm-day-sep', fmtDay(m.ts))); }
-      const row = el('div', 'dm-msg' + (m.fromMe ? ' is-me' : '') + (m._pending ? ' is-pending' : '') + (m._failed ? ' is-failed' : ''));
-      if (!m.fromMe) row.appendChild(el('span', 'grp-msg-name', m.name || '群友'));
-      row.appendChild(el('div', 'dm-msg-bubble', m.text));
-      row.appendChild(el('time', '', m._failed ? '未发送' : fmtTime(m.ts)));
+      appendDmTimeSep(frag, prevTs, m.ts); prevTs = m.ts;
+      const row = el('div', 'dm-msg' + (m.fromMe ? ' is-me' : ' grp-msg-other') + (m._pending ? ' is-pending' : '') + (m._failed ? ' is-failed' : ''));
+      let body = row;
+      if (!m.fromMe) {
+        /* v3.9.10 NY-11：别人的群消息带一个小头像，谁说的更一眼看清 */
+        const av = el('span', 'grp-msg-ava' + (m.ai ? ' is-ai' : ''));
+        av.appendChild(makeAvatar(m.name || '群友', 'sm', m.ai ? '' : (m.userId || '')));
+        row.appendChild(av);
+        body = el('div', 'grp-msg-body');
+        row.appendChild(body);
+        body.appendChild(el('span', 'grp-msg-name', m.name || '群友'));
+      }
+      body.appendChild(el('div', 'dm-msg-bubble', m.text));
+      body.appendChild(el('time', '', m._failed ? '未发送' : fmtTime(m.ts)));
       if (m._failed) {
         const fr = el('div', 'dm-fail-row');
         fr.appendChild(el('span', '', '发送失败'));
         const rb = el('button', 'dm-retry', '重试'); rb.type = 'button'; rb.dataset.grpRetry = m.id;
-        fr.appendChild(rb); row.appendChild(fr);
+        fr.appendChild(rb); body.appendChild(fr);
       }
       frag.appendChild(row);
     });
@@ -4708,11 +4760,23 @@
     const g = state.groupCurrent; if (!g) return;
     const me = state.me || {};
     const box = $('#grpMembersList'); if (!box) return;
-    const cnt = $('#grpMembersCount'); if (cnt) cnt.textContent = String(g.memberCount || (g.members || []).length || 0);
+    const isOn = (id) => (state.online || []).some((u) => u && u.id === id);
+    /* v3.9.10 NY-11：成员按「群主 → 我 → 在线 → 离线」排，带头像和在线状态，一眼看清谁在 */
+    const memb = (g.members || []).slice().sort((a, b) => {
+      const rank = (mb) => (mb.id === g.ownerId ? 0 : (me && mb.id === me.id ? 1 : (isOn(mb.id) ? 2 : 3)));
+      return rank(a) - rank(b);
+    });
+    const onN = memb.filter((mb) => isOn(mb.id)).length;
+    const cnt = $('#grpMembersCount'); if (cnt) cnt.textContent = String(g.memberCount || memb.length || 0) + (onN ? ' · 🟢 ' + onN + ' 在线' : '');
     const frag = document.createDocumentFragment();
-    (g.members || []).forEach((mb) => {
-      const row = el('div', 'grp-row');
-      row.appendChild(el('span', 'grp-row-name', (mb.name || '群友') + (mb.id === g.ownerId ? ' · 群主' : '') + (me && mb.id === me.id ? '（我）' : '')));
+    memb.forEach((mb) => {
+      const row = el('div', 'grp-row grp-mrow');
+      const av = el('span', 'grp-row-ava'); av.appendChild(makeAvatar(mb.name || '群友', 'sm', mb.id)); row.appendChild(av);
+      const main = el('div', 'grp-row-main');
+      main.appendChild(el('span', 'grp-row-name', (mb.name || '群友') + (mb.id === g.ownerId ? ' · 群主' : '') + (me && mb.id === me.id ? '（我）' : '')));
+      const on = isOn(mb.id);
+      main.appendChild(el('span', 'grp-row-sub' + (on ? ' is-on' : ''), on ? '🟢 在线' : '⚪ 离线'));
+      row.appendChild(main);
       if (g.owner && mb.id !== g.ownerId && mb.id !== (me && me.id)) {
         const kb = el('button', 'btn btn-ghost btn-sm', '移出'); kb.type = 'button'; kb.dataset.grpKick = mb.id;
         row.appendChild(kb);
@@ -4730,6 +4794,7 @@
         const f2 = document.createDocumentFragment();
         cand.forEach((f) => {
           const row = el('div', 'grp-row');
+          const av = el('span', 'grp-row-ava'); av.appendChild(makeAvatar(f.name || f.nickname || '好友', 'sm', f.id)); row.appendChild(av);
           row.appendChild(el('span', 'grp-row-name', f.name || f.nickname || '好友'));
           const ab = el('button', 'btn btn-ghost btn-sm', '拉进群'); ab.type = 'button'; ab.dataset.grpAdd = f.id;
           row.appendChild(ab);
@@ -4743,11 +4808,12 @@
       const inIds = new Set((g.aiMembers || []).map((x) => x.id));
       const rows = [];
       (g.aiMembers || []).forEach((a) => {
-        if (!a.owner && !(state.ais || []).some((x) => x.id === a.id)) { const row = el('div', 'grp-row'); row.appendChild(el('span', 'grp-row-name', (a.name || 'AI') + ' · 别人家的 AI')); rows.push(row); }
+        if (!a.owner && !(state.ais || []).some((x) => x.id === a.id)) { const row = el('div', 'grp-row'); row.appendChild(el('span', 'grp-row-ava is-ai', '🤖')); row.appendChild(el('span', 'grp-row-name', (a.name || 'AI') + ' · 别人家的 AI')); rows.push(row); }
       });
       if (g.owner) {
         (state.ais || []).forEach((ai) => {
           const row = el('div', 'grp-row');
+          row.appendChild(el('span', 'grp-row-ava is-ai', '🤖'));
           row.appendChild(el('span', 'grp-row-name', ai.name + (ai.banned ? ' · 已被管理员封禁' : '')));
           if (inIds.has(ai.id)) {
             const rb = el('button', 'btn btn-ghost btn-sm', '移出群'); rb.type = 'button'; rb.dataset.grpAiRemove = ai.id; row.appendChild(rb);
@@ -5751,10 +5817,11 @@
       return;
     }
     const frag = document.createDocumentFragment();
-    let lastDay = '';
+    let lastDay = '', prevTs = null;
     state.aiMessages.forEach((m) => {
       const dk = dayKey(m.ts);
       if (dk !== lastDay) { lastDay = dk; frag.appendChild(el('div', 'day-sep dm-day-sep' + (comp ? ' ai-comp-day' : ''), comp ? ('♥ ' + fmtDay(m.ts)) : fmtDay(m.ts))); }
+      appendDmTimeSep(frag, prevTs, m.ts); prevTs = m.ts;
       const row = el('div', 'dm-msg' + (m.role === 'user' ? ' is-me' : ' ai-msg') + (comp ? ' is-comp' : ''));
       if (m.role !== 'user' && state.aiCurrent) row.appendChild(el('span', 'grp-msg-name', comp ? (state.aiCurrent.name + ' ♥') : (state.aiCurrent.name + ' · AI')));
       row.appendChild(el('div', 'dm-msg-bubble', m.text));
@@ -9691,6 +9758,7 @@
     openAiPhone, closeAiPhone, aiPhoneInfo, aiCompInfo, aiCompToggle, aiCompOn, aiCompStats, aiCompMood, aiCompPoke, aiCompGreet, aiCompAward, aiCompStreakOf, aiCompPrompt, aiCompThemeOf, aiCompRelName, aiCompYmd,
     openMeet, closeMeet, loadMeetPlaza, renderMeet, meetParseBuddy, meetPostCard,
     openMeetMatch, closeMeetMatch, renderMeetMatch, meetMatchAction, meetBuildDeck, meetIsOnline, meetCardPassesFilter,
+    fmtMsgStamp,
     ocRefresh, ocInstall, ocRender,
     isWeb: IS_WEB, APP_VERSION: APP_VERSION, autoRetryFailed,
     deliverDmMessage, deliverGroupMessage, openQuickSheet, closeQuickSheet, quickGetList,

@@ -1553,3 +1553,37 @@ html.xy-dark .meet-match-hint{color:rgba(220,210,230,.6)}
 }
 @media (prefers-reduced-motion:reduce){ .meet-mcard{animation:none} .meet-mcard.is-fly-left,.meet-mcard.is-fly-right{animation:none} .meet-match-entry:active{transform:none} }
 html[data-fx-off] .meet-mcard{animation:none}
+
+/* ================= v3.9.10（NY-11 私聊 / 群聊 / 频道体验打磨） ================= */
+/* 消息时间胶囊：两条消息隔了 30 分钟以上（或每天第一条）才出现，长聊天一眼看清时间线；保留玻璃质感 */
+.dm-time-sep{align-self:center; margin:3px auto 0; padding:2px 10px; border-radius:999px; font-size:10px; font-weight:700; letter-spacing:.02em; line-height:1.4; color:var(--ink-3); background:rgba(255,255,255,.58); border:1px solid var(--line-2); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); text-shadow:none; flex:none}
+html.xy-dark .dm-time-sep{color:rgba(220,235,250,.68); background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.14)}
+/* 群聊消息：别人的消息带一个小头像 + 气泡/时间放在同一个竖排里，谁说的更一眼看清 */
+.dm-msg.grp-msg-other{flex-direction:row; align-items:flex-start; gap:7px; max-width:88%}
+.grp-msg-ava{flex:none; display:inline-flex; margin-top:1px}
+.grp-msg-ava .avatar{width:28px; height:28px; font-size:12px}
+.grp-msg-body{display:flex; flex-direction:column; align-items:flex-start; gap:2px; min-width:0}
+.grp-msg-body .dm-msg-bubble{max-width:100%}
+/* 群聊成员弹窗：头像 + 在线状态 + 群主/我/在线 排序 */
+.grp-mrow{padding:7px 10px}
+.grp-row-ava{flex:none; display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:50%; font-size:14px; line-height:1}
+.grp-row-ava .avatar{width:30px; height:30px; font-size:12px}
+.grp-row-ava.is-ai{background:linear-gradient(135deg,rgba(109,92,255,.16),rgba(34,184,255,.18)); border:1px solid rgba(109,92,255,.25)}
+.grp-row-main{flex:1; min-width:0; display:flex; flex-direction:column; gap:1px}
+.grp-row-main .grp-row-name{flex:none; display:block}
+.grp-row-sub{font-size:10.5px; font-weight:600; line-height:1.3; color:var(--ink-3)}
+.grp-row-sub.is-on{color:#1c9d6c}
+html.xy-dark .grp-row-sub.is-on{color:#6fe0b0}
+/* 频道（房间）列表：显示每个频道当前聚了几个人 */
+.room-btn b.room-live{flex:none; font-size:10px; font-weight:700; color:#1c9d6c; background:rgba(37,194,129,.12); border-radius:999px; padding:1px 5px}
+.mroom-live-dot{display:inline-block; width:6px; height:6px; border-radius:50%; background:#25c281; flex:none; box-shadow:0 0 0 2px rgba(37,194,129,.18)}
+html.xy-dark .room-btn b.room-live{color:#6fe0b0; background:rgba(37,194,129,.18)}
+/* AI 伴侣私聊里的时间胶囊跟着伴侣配色走（默认蜜桃粉 / 三套主题都用同一套粉玻璃） */
+#msgAiPane.is-comp .dm-time-sep{color:#a8406a; background:rgba(255,255,255,.55); border-color:rgba(255,143,179,.32)}
+html.xy-dark #msgAiPane.is-comp .dm-time-sep{color:#ffc4d8; background:rgba(255,255,255,.09); border-color:rgba(255,160,195,.28)}
+@media(max-width:720px){
+  .dm-time-sep{font-size:9.5px; padding:2px 9px}
+  .grp-msg-ava .avatar{width:26px; height:26px; font-size:11px}
+  .grp-row-ava, .grp-row-ava .avatar{width:28px; height:28px}
+  .grp-mrow{padding:6px 9px}
+}
