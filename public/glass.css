@@ -1625,16 +1625,16 @@ html.xy-dark .ai-conv-ny{color:#ffe0b8; background:rgba(255,186,120,.16); border
 @media (prefers-reduced-motion:reduce){ .ai-comp-ny-chip{transition:none} }
 
 /* ===== v3.9.24（NY-26）💌 ta 的元旦来信：AI 伴侣私聊里的元旦限定手写信（消息流信封卡 + 全屏信纸浮层） ===== */
-.ai-letter-row{position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:60px; margin:4px 0 2px; padding:10px 12px; border-radius:18px; border:1px solid rgba(255,168,96,.55); background:linear-gradient(135deg,rgba(255,247,231,.95),rgba(255,226,233,.9) 62%,rgba(255,244,224,.93)); box-shadow:0 8px 20px rgba(255,150,90,.18), inset 0 1px 0 rgba(255,255,255,.72); color:#7a3330; text-align:left; cursor:pointer; font:inherit}
+.ai-letter-row{position:relative; display:flex; align-items:center; gap:8px; width:100%; min-height:46px; margin:0; padding:6px 10px; border-radius:15px; border:1px solid rgba(255,168,96,.55); background:linear-gradient(135deg,rgba(255,247,231,.95),rgba(255,226,233,.9) 62%,rgba(255,244,224,.93)); box-shadow:0 8px 20px rgba(255,150,90,.18), inset 0 1px 0 rgba(255,255,255,.72); color:#7a3330; text-align:left; cursor:pointer; font:inherit}
 .ai-letter-row:active{transform:scale(.985)}
 .ai-letter-row.is-read{filter:saturate(.8); opacity:.93}
-.ai-letter-ico{position:relative; flex:none; width:40px; height:40px; display:flex; align-items:center; justify-content:center; font-size:23px; border-radius:13px; background:linear-gradient(135deg,#ffd9a8,#ffb3c7); box-shadow:inset 0 1px 0 rgba(255,255,255,.7)}
+.ai-letter-ico{position:relative; flex:none; width:32px; height:32px; display:flex; align-items:center; justify-content:center; font-size:18px; border-radius:10px; background:linear-gradient(135deg,#ffd9a8,#ffb3c7); box-shadow:inset 0 1px 0 rgba(255,255,255,.7)}
 .ai-letter-row:not(.is-read) .ai-letter-ico::after{content:''; position:absolute; top:-3px; right:-3px; width:9px; height:9px; border-radius:50%; background:#ff4d6d; box-shadow:0 0 0 3px rgba(255,77,109,.2); animation:aiLetterDot 1.6s ease-in-out infinite}
 @keyframes aiLetterDot{0%,100%{transform:scale(1); opacity:1}50%{transform:scale(.72); opacity:.55}}
-.ai-letter-tx{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px}
-.ai-letter-t{font-size:13.5px; font-weight:800; line-height:1.25; color:#7a3330; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.ai-letter-sub{font-size:11px; font-weight:600; line-height:1.3; color:#a05a48; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.ai-letter-go{flex:none; font-size:12px; font-weight:800; padding:6px 10px; border-radius:999px; background:linear-gradient(135deg,#ff8fb3,#ff6f9c); color:#fff; box-shadow:0 3px 10px rgba(255,110,150,.3); white-space:nowrap}
+.ai-letter-tx{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px}
+.ai-letter-t{font-size:13px; font-weight:800; line-height:1.25; color:#7a3330; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-letter-sub{font-size:10.5px; font-weight:600; line-height:1.3; color:#a05a48; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-letter-go{flex:none; font-size:11.5px; font-weight:800; padding:4px 9px; border-radius:999px; background:linear-gradient(135deg,#ff8fb3,#ff6f9c); color:#fff; box-shadow:0 3px 10px rgba(255,110,150,.3); white-space:nowrap}
 .ai-letter-row.is-read .ai-letter-go{background:rgba(255,170,120,.26); color:#8a4630; box-shadow:none}
 html.xy-dark .ai-letter-row{background:linear-gradient(135deg,rgba(120,74,40,.62),rgba(104,42,76,.55) 62%,rgba(112,66,40,.6)); border-color:rgba(255,190,120,.46); color:#ffe6c6}
 html.xy-dark .ai-letter-t{color:#ffe6c6}
@@ -1697,15 +1697,15 @@ html.xy-dark .ai-letter-replytext{color:#ffe6d6}
 @media (max-height:680px){ .ai-letter-reply-btn{min-height:42px} .ai-letter-reply-send{min-height:42px} .ai-letter-reply-ta{min-height:56px} }
 @media (max-width:350px){ .ai-letter-reply-send{padding:0 12px; font-size:13px} }
 /* ===== v3.9.26（NY-28）🎋 2027 开年签：AI 伴侣私聊元旦第一周小玩法——消息流里的开年签条 + 签筒浮层 + 签面（签级/签诗/解签/宜忌/幸运色/让 ta 解签） ===== */
-.ai-sign-row{position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:58px; margin:4px 0 4px; padding:10px 12px; border-radius:18px; border:1px solid rgba(110,178,140,.55); background:linear-gradient(135deg,rgba(240,252,242,.95),rgba(222,246,234,.9) 60%,rgba(253,247,224,.93)); box-shadow:0 8px 20px rgba(80,160,120,.16), inset 0 1px 0 rgba(255,255,255,.72); color:#2c5a40; text-align:left; cursor:pointer; font:inherit}
+.ai-sign-row{position:relative; display:flex; align-items:center; gap:8px; width:100%; min-height:46px; margin:0; padding:6px 10px; border-radius:15px; border:1px solid rgba(110,178,140,.55); background:linear-gradient(135deg,rgba(240,252,242,.95),rgba(222,246,234,.9) 60%,rgba(253,247,224,.93)); box-shadow:0 8px 20px rgba(80,160,120,.16), inset 0 1px 0 rgba(255,255,255,.72); color:#2c5a40; text-align:left; cursor:pointer; font:inherit}
 .ai-sign-row:active{transform:scale(.985)}
-.ai-sign-ico{position:relative; flex:none; width:40px; height:40px; display:flex; align-items:center; justify-content:center; font-size:22px; border-radius:13px; background:linear-gradient(135deg,#c8efb4,#7fd0a8); box-shadow:inset 0 1px 0 rgba(255,255,255,.7)}
+.ai-sign-ico{position:relative; flex:none; width:32px; height:32px; display:flex; align-items:center; justify-content:center; font-size:17px; border-radius:10px; background:linear-gradient(135deg,#c8efb4,#7fd0a8); box-shadow:inset 0 1px 0 rgba(255,255,255,.7)}
 .ai-sign-row:not(.is-drawn) .ai-sign-ico::after{content:''; position:absolute; top:-3px; right:-3px; width:9px; height:9px; border-radius:50%; background:#ff5a6e; box-shadow:0 0 0 3px rgba(255,90,110,.18); animation:aiSignDot 1.7s ease-in-out infinite}
 @keyframes aiSignDot{0%,100%{transform:scale(1); opacity:1}50%{transform:scale(.7); opacity:.55}}
-.ai-sign-tx{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px}
-.ai-sign-t{font-size:13.5px; font-weight:800; line-height:1.25; color:#245640; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.ai-sign-sub{font-size:11px; font-weight:600; line-height:1.3; color:#4f8768; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.ai-sign-go{flex:none; font-size:12px; font-weight:800; padding:6px 10px; border-radius:999px; background:linear-gradient(135deg,#5fca92,#3aa375); color:#fff; box-shadow:0 3px 10px rgba(60,160,120,.3); white-space:nowrap}
+.ai-sign-tx{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px}
+.ai-sign-t{font-size:13px; font-weight:800; line-height:1.25; color:#245640; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-sign-sub{font-size:10.5px; font-weight:600; line-height:1.3; color:#4f8768; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-sign-go{flex:none; font-size:11.5px; font-weight:800; padding:4px 9px; border-radius:999px; background:linear-gradient(135deg,#5fca92,#3aa375); color:#fff; box-shadow:0 3px 10px rgba(60,160,120,.3); white-space:nowrap}
 .ai-sign-row.is-drawn .ai-sign-go{background:rgba(110,185,145,.24); color:#2f6a4c; box-shadow:none}
 .ai-sign-mask{position:fixed; inset:0; z-index:432; display:flex; align-items:center; justify-content:center; padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px)); background:rgba(14,34,26,.55); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); animation:aiSignFade .22s ease both}
 .ai-sign-mask[hidden]{display:none}
@@ -1790,15 +1790,15 @@ html[data-fx-off] .ai-sign-row:not(.is-drawn) .ai-sign-ico::after{animation:none
 @media (prefers-reduced-motion:reduce){ .ai-sign-mask, .ai-sign, .ai-sign-result, .ai-sign-tube.is-shaking{animation:none} .ai-sign-row:not(.is-drawn) .ai-sign-ico::after{animation:none} }
 
 /* ===== v3.9.27（NY-29）🧧 2027 新年红包：AI 伴侣私聊元旦三天小玩法——消息流里的红包条 + 拆红包浮层（红封套 + 拆开动画 + 金额/吉祥话/祝福） ===== */
-.ai-red-row{position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:58px; margin:4px 0 4px; padding:10px 12px; border-radius:18px; border:1px solid rgba(230,140,100,.58); background:linear-gradient(135deg,rgba(255,243,235,.96),rgba(255,226,212,.92) 60%,rgba(255,246,222,.94)); box-shadow:0 8px 20px rgba(200,86,50,.16), inset 0 1px 0 rgba(255,255,255,.72); color:#8a2e1d; text-align:left; cursor:pointer; font:inherit}
+.ai-red-row{position:relative; display:flex; align-items:center; gap:8px; width:100%; min-height:46px; margin:0; padding:6px 10px; border-radius:15px; border:1px solid rgba(230,140,100,.58); background:linear-gradient(135deg,rgba(255,243,235,.96),rgba(255,226,212,.92) 60%,rgba(255,246,222,.94)); box-shadow:0 8px 20px rgba(200,86,50,.16), inset 0 1px 0 rgba(255,255,255,.72); color:#8a2e1d; text-align:left; cursor:pointer; font:inherit}
 .ai-red-row:active{transform:scale(.985)}
-.ai-red-ico{position:relative; flex:none; width:40px; height:40px; display:flex; align-items:center; justify-content:center; font-size:22px; border-radius:13px; background:linear-gradient(135deg,#ffd7a6,#ff9a78); box-shadow:inset 0 1px 0 rgba(255,255,255,.7)}
+.ai-red-ico{position:relative; flex:none; width:32px; height:32px; display:flex; align-items:center; justify-content:center; font-size:17px; border-radius:10px; background:linear-gradient(135deg,#ffd7a6,#ff9a78); box-shadow:inset 0 1px 0 rgba(255,255,255,.7)}
 .ai-red-row:not(.is-opened) .ai-red-ico::after{content:''; position:absolute; top:-3px; right:-3px; width:9px; height:9px; border-radius:50%; background:#ff4d4f; box-shadow:0 0 0 3px rgba(255,77,79,.2); animation:aiRedDot 1.7s ease-in-out infinite}
 @keyframes aiRedDot{0%,100%{transform:scale(1); opacity:1}50%{transform:scale(.7); opacity:.55}}
-.ai-red-tx{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px}
-.ai-red-t{font-size:13.5px; font-weight:800; line-height:1.25; color:#8a2b1a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.ai-red-sub{font-size:11px; font-weight:600; line-height:1.3; color:#a4533d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.ai-red-go{flex:none; font-size:12px; font-weight:800; padding:6px 10px; border-radius:999px; background:linear-gradient(135deg,#ff7a5c,#e23b32); color:#fff; box-shadow:0 3px 10px rgba(210,60,40,.3); white-space:nowrap}
+.ai-red-tx{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px}
+.ai-red-t{font-size:13px; font-weight:800; line-height:1.25; color:#8a2b1a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-red-sub{font-size:10.5px; font-weight:600; line-height:1.3; color:#a4533d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-red-go{flex:none; font-size:11.5px; font-weight:800; padding:4px 9px; border-radius:999px; background:linear-gradient(135deg,#ff7a5c,#e23b32); color:#fff; box-shadow:0 3px 10px rgba(210,60,40,.3); white-space:nowrap}
 .ai-red-row.is-opened .ai-red-go{background:rgba(240,150,110,.24); color:#9a4a34; box-shadow:none}
 .ai-red-mask{position:fixed; inset:0; z-index:433; display:flex; align-items:center; justify-content:center; padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px)); background:rgba(40,12,8,.55); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); animation:aiRedFade .22s ease both}
 .ai-red-mask[hidden]{display:none}
@@ -1852,3 +1852,93 @@ html[data-fx-off] .ai-red-row:not(.is-opened) .ai-red-ico::after{animation:none}
 @media (max-height:680px){ .ai-red{padding:14px 16px 12px; border-radius:18px} .ai-red-h{font-size:16px} .ai-red-env{width:150px; height:182px} .ai-red-flap{height:70px} .ai-red-seal{top:58px; width:46px; height:46px; margin-left:-23px; font-size:22px} .ai-red-envtxt{bottom:14px; font-size:12px} .ai-red-amt{font-size:38px} .ai-red-open,.ai-red-thanks{min-height:44px} }
 @media (max-width:350px){ .ai-red{padding:14px 14px 12px} .ai-red-amt{font-size:40px} }
 @media (prefers-reduced-motion:reduce){ .ai-red-mask, .ai-red, .ai-red-result, .ai-red-env.is-opening{animation:none} .ai-red-row:not(.is-opened) .ai-red-ico::after{animation:none} }
+
+/* ===== v3.9.28（NY-30）📸 和 ta 的 2027 第一张合照：AI 伴侣私聊元旦三天小玩法——消息流里的合照条 + 拍立得浮层（夜空 + 双头像合照 + 收下 / 保存到相册 / 给 ta 看看） ===== */
+.ai-photo-row{position:relative; display:flex; align-items:center; gap:8px; width:100%; min-height:46px; margin:0; padding:6px 10px; border-radius:15px; border:1px solid rgba(120,175,230,.55); background:linear-gradient(135deg,rgba(240,249,255,.96),rgba(226,243,255,.92) 60%,rgba(236,246,255,.94)); color:#1a4a75; cursor:pointer; text-align:left; transition:transform .14s ease}
+.ai-photo-row:active{transform:scale(.985)}
+.ai-photo-ico{position:relative; flex:none; width:32px; height:32px; display:flex; align-items:center; justify-content:center; font-size:16px; border-radius:10px; background:linear-gradient(135deg,#c8e9ff,#7fc3f5); box-shadow:inset 0 1px 0 rgba(255,255,255,.7)}
+.ai-photo-row:not(.is-taken) .ai-photo-ico::after{content:''; position:absolute; top:-3px; right:-3px; width:9px; height:9px; border-radius:50%; background:#3b9cf0; box-shadow:0 0 0 3px rgba(59,156,240,.2); animation:aiPhotoDot 1.7s ease-in-out infinite}
+@keyframes aiPhotoDot{0%,100%{transform:scale(1); opacity:1}50%{transform:scale(.7); opacity:.55}}
+.ai-photo-tx{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px}
+.ai-photo-t{font-size:13px; font-weight:800; line-height:1.25; color:#174f80; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-photo-sub{font-size:10.5px; font-weight:600; line-height:1.3; color:#42739b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-photo-go{flex:none; font-size:11.5px; font-weight:800; padding:4px 9px; border-radius:999px; background:linear-gradient(135deg,#5cb0f5,#2a6fd0); color:#fff; box-shadow:0 3px 10px rgba(40,110,200,.3); white-space:nowrap}
+.ai-photo-row.is-taken .ai-photo-go{background:rgba(120,170,220,.22); color:#2d5f8f; box-shadow:none}
+.ai-photo-mask{position:fixed; inset:0; z-index:434; display:flex; align-items:center; justify-content:center; padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px)); background:rgba(8,18,38,.55); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); animation:aiPhotoFade .18s ease both}
+.ai-photo-mask[hidden]{display:none}
+@keyframes aiPhotoFade{from{opacity:0}to{opacity:1}}
+.ai-photo{position:relative; width:min(100%,392px); max-height:88vh; overflow-y:auto; -webkit-overflow-scrolling:touch; border-radius:22px; padding:18px 20px 16px; color:#1f3f5a; border:1px solid rgba(150,195,235,.65); box-shadow:0 24px 60px rgba(10,30,60,.4), inset 0 1px 0 rgba(255,255,255,.8); background:radial-gradient(120% 60% at 50% 0%, rgba(190,225,255,.55) 0%, rgba(190,225,255,0) 70%), linear-gradient(180deg,#f8fcff 0%,#eef6fd 54%,#f7fafc 100%); animation:aiPhotoIn .26s cubic-bezier(.2,.9,.3,1) both}
+@keyframes aiPhotoIn{from{opacity:0; transform:translateY(20px) scale(.95)}to{opacity:1; transform:none}}
+.ai-photo-x{position:absolute; top:10px; right:10px; width:34px; height:34px; border-radius:50%; border:1px solid rgba(120,165,210,.4); background:rgba(255,255,255,.62); color:#42739b; font-size:19px; line-height:1; display:flex; align-items:center; justify-content:center; cursor:pointer; z-index:2}
+.ai-photo-top{font-size:10.5px; letter-spacing:1.6px; font-weight:800; color:#4b7da8}
+.ai-photo-h{margin:4px 34px 8px 0; font-size:17px; font-weight:800; color:#14405f; line-height:1.32}
+.ai-photo-polaroid{margin:4px auto 10px; width:100%; max-width:300px; padding:10px 10px 12px; background:#fffdf8; border:1px solid #eadfcd; border-radius:6px; box-shadow:0 10px 24px rgba(30,70,120,.18); transform:rotate(-1.1deg)}
+.ai-photo-shot{position:relative; width:100%; aspect-ratio:1/1; border-radius:4px; overflow:hidden; background:linear-gradient(160deg,#ffe6ec 0%,#ffc4d7 48%,#ff9fba 100%)}
+.ai-photo-theme-peach .ai-photo-shot{background:linear-gradient(160deg,#ffe6ec 0%,#ffc4d7 48%,#ff9fba 100%)}
+.ai-photo-theme-mint .ai-photo-shot{background:linear-gradient(160deg,#dcf7ee 0%,#a9e6d6 48%,#77d0c0 100%)}
+.ai-photo-theme-sunset .ai-photo-shot{background:linear-gradient(160deg,#ffe8c4 0%,#ffbf8a 48%,#ff8f7e 100%)}
+.ai-photo-theme-night .ai-photo-shot{background:linear-gradient(160deg,#2b2f6e 0%,#463a90 48%,#7a58b8 100%)}
+.ai-photo-shot::before{content:''; position:absolute; top:-18%; right:-14%; width:62%; height:62%; border-radius:50%; background:radial-gradient(circle,rgba(255,255,255,.72) 0%,rgba(255,255,255,0) 70%); pointer-events:none}
+.ai-photo-star{position:absolute; font-style:normal; color:rgba(255,255,255,.9); font-size:11px; line-height:1; pointer-events:none; animation:aiPhotoTwinkle 2.4s ease-in-out infinite}
+.ai-photo-star.s1{left:10%; top:12%; font-size:14px}
+.ai-photo-star.s2{left:30%; top:7%; animation-delay:.4s}
+.ai-photo-star.s3{right:24%; top:10%; font-size:13px; animation-delay:.9s}
+.ai-photo-star.s4{right:10%; top:36%; animation-delay:1.3s}
+.ai-photo-star.s5{left:8%; top:40%; animation-delay:.7s}
+.ai-photo-star.s6{left:52%; top:5%; animation-delay:1.6s}
+@keyframes aiPhotoTwinkle{0%,100%{opacity:.35; transform:scale(.85)}50%{opacity:1; transform:scale(1.15)}}
+.ai-photo-fw{position:absolute; width:54px; height:54px; border-radius:50%; background:repeating-conic-gradient(from 0deg, rgba(255,246,214,.92) 0 5deg, rgba(255,246,214,0) 5deg 30deg); -webkit-mask:radial-gradient(circle, transparent 0 26%, #000 27%); mask:radial-gradient(circle, transparent 0 26%, #000 27%); opacity:.85; pointer-events:none}
+.ai-photo-fw.f1{right:9%; top:11%}
+.ai-photo-fw.f2{left:8%; top:20%; width:38px; height:38px; opacity:.6}
+.ai-photo-avas{position:absolute; left:0; right:0; top:50%; transform:translateY(-58%); display:flex; align-items:center; justify-content:center; gap:9px}
+.ai-photo-ava{flex:none; width:76px; height:76px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:33px; font-weight:900; border:3px solid rgba(255,255,255,.9); box-shadow:0 6px 16px rgba(20,40,80,.18), inset 0 2px 0 rgba(255,255,255,.6)}
+.ai-photo-ava-ta{background:#fff5f8; color:#c2255c}
+.ai-photo-theme-mint .ai-photo-ava-ta{background:#f2fffb; color:#147a68}
+.ai-photo-theme-sunset .ai-photo-ava-ta{background:#fffaf2; color:#c24a1f}
+.ai-photo-theme-night .ai-photo-ava-ta{background:#f4efff; color:#5b3fa8}
+.ai-photo-ava-me{background:#fff; color:#1d5fa8}
+.ai-photo-heart{font-style:normal; font-size:24px; color:#e0336e; text-shadow:0 2px 6px rgba(0,0,0,.16); animation:aiPhotoHeart 1.8s ease-in-out infinite}
+.ai-photo-theme-night .ai-photo-heart{color:#ff7aa8}
+@keyframes aiPhotoHeart{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+.ai-photo-date{position:absolute; left:0; right:0; bottom:11px; text-align:center; font-size:12px; font-weight:800; letter-spacing:3px; color:rgba(255,255,255,.94); text-shadow:0 1px 4px rgba(0,0,0,.25)}
+.ai-photo-cap{padding:10px 2px 0; display:flex; flex-direction:column; align-items:center; gap:3px; text-align:center}
+.ai-photo-names{font-size:15px; font-weight:800; color:#3a2b25; letter-spacing:.5px; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-photo-sub{font-size:11px; font-weight:600; color:#8a7565; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-photo-line{margin:0 0 8px; padding:10px 12px; border-radius:14px; font-size:13.5px; line-height:1.7; color:#2f4d66; background:rgba(255,255,255,.62); border:1px dashed rgba(140,185,225,.6); text-align:center}
+.ai-photo-tip{margin:0 0 10px; text-align:center; font-size:12px; font-weight:600; line-height:1.55; color:#5a7a96}
+.ai-photo-when{margin:0 0 10px; text-align:center; font-size:11px; font-weight:700; color:#6b89a3}
+.ai-photo-take{display:block; width:100%; min-height:48px; border-radius:999px; border:none; font-size:15.5px; font-weight:800; color:#fff; background:linear-gradient(135deg,#4aa6f0,#2a6fd0); box-shadow:0 8px 20px rgba(40,110,200,.32); cursor:pointer; padding:0 12px}
+.ai-photo-take:active{transform:scale(.98)}
+.ai-photo-taken{display:flex; width:100%; min-height:44px; align-items:center; justify-content:center; border-radius:999px; font-size:14px; font-weight:800; color:#1d6b4f; background:rgba(160,225,200,.35); border:1px solid rgba(110,200,170,.5); padding:0 12px}
+.ai-photo-acts{display:flex; gap:8px; margin-top:8px}
+.ai-photo-save,.ai-photo-say{flex:1; min-height:44px; border-radius:999px; font-size:13px; font-weight:800; cursor:pointer; padding:0 8px; white-space:nowrap}
+.ai-photo-save{border:1px solid rgba(120,170,215,.55); background:rgba(255,255,255,.62); color:#2a5f8f}
+.ai-photo-save:disabled{opacity:.6}
+.ai-photo-say{border:1px solid rgba(230,150,180,.55); background:rgba(255,240,246,.82); color:#b03a63}
+.ai-photo-save:active,.ai-photo-say:active,.ai-photo-done:active{transform:scale(.98)}
+.ai-photo-done{display:block; width:100%; min-height:42px; margin-top:8px; border-radius:999px; border:1px solid rgba(140,185,225,.45); background:rgba(255,255,255,.5); color:#4a6a86; font-size:13.5px; font-weight:800; cursor:pointer; padding:0 12px}
+html.xy-dark .ai-photo-row{background:linear-gradient(135deg,rgba(28,52,82,.62),rgba(24,44,74,.56) 60%,rgba(28,58,86,.58)); border-color:rgba(120,180,235,.44); color:#dbeaf8}
+html.xy-dark .ai-photo-t{color:#dcecfb}
+html.xy-dark .ai-photo-sub{color:#a8c6e0}
+html.xy-dark .ai-photo-row.is-taken .ai-photo-go{background:rgba(120,180,235,.18); color:#cfe4f7}
+html.xy-dark .ai-photo-mask{background:rgba(4,10,22,.68)}
+html.xy-dark .ai-photo{background:radial-gradient(120% 60% at 50% 0%, rgba(50,90,140,.5) 0%, rgba(50,90,140,0) 70%), linear-gradient(180deg,#1c2738 0%,#1a2434 54%,#1b2836 100%); border-color:rgba(120,180,235,.4); color:#dbeaf8}
+html.xy-dark .ai-photo-x{border-color:rgba(150,190,230,.35); background:rgba(255,255,255,.08); color:#b8d4ee}
+html.xy-dark .ai-photo-top{color:#8fb4d6}
+html.xy-dark .ai-photo-h{color:#e6f1fb}
+html.xy-dark .ai-photo-polaroid{background:#2b3242; border-color:rgba(180,200,230,.22); box-shadow:0 10px 24px rgba(0,0,0,.35)}
+html.xy-dark .ai-photo-names{color:#f1f4fa}
+html.xy-dark .ai-photo-sub{color:#a8b8cf}
+html.xy-dark .ai-photo-line{background:rgba(255,255,255,.06); border-color:rgba(120,180,235,.35); color:#dceaf8}
+html.xy-dark .ai-photo-tip{color:#9ab8d4}
+html.xy-dark .ai-photo-when{color:#8fb0cd}
+html.xy-dark .ai-photo-taken{background:rgba(60,150,120,.22); border-color:rgba(100,200,170,.4); color:#a8ecd4}
+html.xy-dark .ai-photo-save{border-color:rgba(120,180,235,.4); background:rgba(255,255,255,.06); color:#cfe4f7}
+html.xy-dark .ai-photo-say{border-color:rgba(230,150,180,.4); background:rgba(120,60,80,.35); color:#ffd0de}
+html.xy-dark .ai-photo-done{border-color:rgba(120,180,235,.3); background:rgba(255,255,255,.06); color:#b8d4ee}
+html[data-fx-off] .ai-photo-mask, html[data-fx-off] .ai-photo{animation:none!important}
+html[data-fx-off] .ai-photo-mask{-webkit-backdrop-filter:none; backdrop-filter:none}
+html[data-fx-off] .ai-photo-row:not(.is-taken) .ai-photo-ico::after, html[data-fx-off] .ai-photo-star, html[data-fx-off] .ai-photo-heart{animation:none}
+@media (max-height:680px){ .ai-photo{padding:12px 14px 10px; border-radius:18px} .ai-photo-top{font-size:10px} .ai-photo-h{font-size:15.5px; margin:2px 32px 6px 0} .ai-photo-polaroid{max-width:200px; padding:7px 7px 8px; margin-bottom:6px} .ai-photo-ava{width:56px; height:56px; font-size:26px; border-width:2px} .ai-photo-avas{gap:6px} .ai-photo-heart{font-size:17px} .ai-photo-date{font-size:10.5px; bottom:8px; letter-spacing:2px} .ai-photo-cap{padding-top:6px; gap:2px} .ai-photo-names{font-size:13.5px} .ai-photo-sub{font-size:10.5px} .ai-photo-line{font-size:12.5px; line-height:1.55; padding:7px 10px; margin-bottom:6px} .ai-photo-tip, .ai-photo-when{font-size:11px; margin-bottom:6px} .ai-photo-take{min-height:44px; font-size:14.5px} .ai-photo-taken{min-height:40px; font-size:13.5px} .ai-photo-acts{margin-top:6px} .ai-photo-save, .ai-photo-say{min-height:44px; font-size:12.5px} .ai-photo-done{min-height:40px; margin-top:6px; font-size:13px} }
+@media (max-width:350px){ .ai-photo{padding:14px 14px 12px} .ai-photo-acts{gap:6px} .ai-photo-save, .ai-photo-say{font-size:12px} }
+@media (prefers-reduced-motion:reduce){ .ai-photo-mask, .ai-photo, .ai-photo-star, .ai-photo-heart{animation:none} .ai-photo-row:not(.is-taken) .ai-photo-ico::after{animation:none} }

@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.27';
+  const APP_VERSION = '3.9.28';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.27';
+      l.href = 'liquid-dock.css?v=3.9.28';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.27';
+    s.src = 'liquid-dock.js?v=3.9.28';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -5860,7 +5860,9 @@
       box.replaceChildren(el('div', 'dm-empty' + (comp ? ' ai-comp-empty' : ''), comp ? ('和「' + state.aiCurrent.name + '」的悄悄话还没开始，先说句“在吗”吧～') : '还没有聊天记录，发一句试试看（点右上角「面板」能改人设、换模型、设谁能 @ 它）。'));
       if (comp && state.aiCurrent && state.aiPoke && state.aiPoke.id === state.aiCurrent.id && Date.now() - state.aiPoke.ts < 3400) box.appendChild(el('div', 'ai-comp-poke-pill', '👉 你戳了戳 ' + state.aiCurrent.name + ' · ' + state.aiPoke.text));
       if (nyBub) box.appendChild(aiCompNyBubbleRow(state.aiCurrent));
-      /* v3.9.27（NY-29）2027 新年红包：元旦三天（1-1 00:00 ~ 1-4 00:00）每个 AI 好友一个（纯本机，排在开年签条上面） */
+      /* v3.9.28（NY-30）和 ta 的 2027 第一张合照：元旦三天每个 AI 好友一张（纯本机，排在新年红包条上面） */
+      if (comp && aiPhotoInWindow()) box.appendChild(aiPhotoRowEl(state.aiCurrent));
+      /* v3.9.28（NY-29）2027 新年红包：元旦三天（1-1 00:00 ~ 1-4 00:00）每个 AI 好友一个（纯本机，排在开年签条上面） */
       if (comp && aiRedInWindow()) box.appendChild(aiRedRowEl(state.aiCurrent));
       if (comp && aiSignInWindow()) box.appendChild(aiSignRowEl(state.aiCurrent));
       if (comp && aiLetterInWindow()) box.appendChild(aiCompLetterRow(state.aiCurrent));
@@ -5902,11 +5904,13 @@
       }
       if (state.aiPoke && state.aiPoke.id === state.aiCurrent.id && Date.now() - state.aiPoke.ts < 3400) frag.appendChild(el('div', 'ai-comp-poke-pill', '👉 你戳了戳 ' + state.aiCurrent.name + ' · ' + state.aiPoke.text));
       if (nyBub) frag.appendChild(aiCompNyBubbleRow(state.aiCurrent));
-      /* v3.9.27（NY-29）2027 新年红包：元旦三天每个 AI 好友一个（纯本机，排在开年签条上面） */
+      /* v3.9.28（NY-30）和 ta 的 2027 第一张合照：元旦三天每个 AI 好友一张（纯本机，排在新年红包条上面） */
+      if (aiPhotoInWindow()) frag.appendChild(aiPhotoRowEl(state.aiCurrent));
+      /* v3.9.28（NY-29）2027 新年红包：元旦三天每个 AI 好友一个（纯本机，排在开年签条上面） */
       if (aiRedInWindow()) frag.appendChild(aiRedRowEl(state.aiCurrent));
-      /* v3.9.27（NY-28）2027 开年签：元旦第一周每天一支（纯本机，排在信封卡上面） */
+      /* v3.9.28（NY-28）2027 开年签：元旦第一周每天一支（纯本机，排在信封卡上面） */
       if (aiSignInWindow()) frag.appendChild(aiSignRowEl(state.aiCurrent));
-      /* v3.9.27（NY-26）元旦来信：消息流末尾一张信封卡（1-1 00:00 ~ 1-4 00:00，纯本机） */
+      /* v3.9.28（NY-26）元旦来信：消息流末尾一张信封卡（1-1 00:00 ~ 1-4 00:00，纯本机） */
       if (aiLetterInWindow()) frag.appendChild(aiCompLetterRow(state.aiCurrent));
     }
     box.replaceChildren(frag);
@@ -6176,7 +6180,7 @@
     if (ph === 'eve') { const cd = $('#aiCompNyCd'); if (cd) cd.textContent = aiCompNyHms(aiCompNyLeft(t)); }
     if (t >= AI_COMP_NY_END) aiCompNyStop();
   }
-  /* ===== v3.9.27（NY-26）💌 ta 的元旦来信：AI 伴侣私聊里的元旦限定手写信（1-1 00:00 ~ 1-4 00:00，纯本机生成 · 零新接口） =====
+  /* ===== v3.9.28（NY-26）💌 ta 的元旦来信：AI 伴侣私聊里的元旦限定手写信（1-1 00:00 ~ 1-4 00:00，纯本机生成 · 零新接口） =====
      入口：AI 伴侣私聊消息流末尾一张「💌 阿澈 的元旦来信」信封卡（未读有红点）→ 点开全屏信纸浮层；「💗 收下这封信」+5 亲密值（只加一次）。
      信的内容由 ta 的名字 / 称呼 / 关系 / 语气 / 在一起天数 / 聊了多少句 / 连续天数 / 戳一戳次数 拼出来，全在本机，不发任何请求。 */
   const AI_LETTER_START = Date.parse('2027-01-01T00:00:00+08:00');
@@ -6195,7 +6199,7 @@
   };
   let aiLetterAiId = '';
   function aiLetterInWindow(now) { const t = now == null ? Date.now() : now; return t >= AI_LETTER_START && t < AI_LETTER_END; }
-  /* v3.9.27（NY-27）回信：xy_ai_letter2027_<id> 从「纯数字时间戳」升级成 JSON {readAt, reply, replyAt}，旧格式照样认 */
+  /* v3.9.28（NY-27）回信：xy_ai_letter2027_<id> 从「纯数字时间戳」升级成 JSON {readAt, reply, replyAt}，旧格式照样认 */
   function aiLetterState(aiId) {
     try {
       const raw = localStorage.getItem(AI_LETTER_PREFIX + aiId);
@@ -6250,7 +6254,7 @@
     b.appendChild(el('span', 'ai-letter-go', st.reply ? '✉️ 已回信' : (seen ? '♥ 再看' : '拆开 ›')));
     return b;
   }
-  /* v3.9.27（NY-27）回信：收下信以后可以回一封（≤120 字）——没写过显示「✍️ 给 ta 回一封」，写过显示「你的回信」小卡片 */
+  /* v3.9.28（NY-27）回信：收下信以后可以回一封（≤120 字）——没写过显示「✍️ 给 ta 回一封」，写过显示「你的回信」小卡片 */
   function aiLetterReplyEls(ai, st) {
     const frag = document.createDocumentFragment();
     if (st && st.reply) {
@@ -6353,7 +6357,7 @@
     if (cardNow && !$('#aiLetterReplyBtn', cardNow) && !$('#aiLetterReplyBox', cardNow) && !$('#aiLetterReplyQuote', cardNow)) cardNow.appendChild(aiLetterReplyEls(ai, aiLetterState(id)));
     if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
   }
-  /* ===== v3.9.27（NY-28）🎋 2027 开年签：AI 伴侣私聊里的元旦第一周小玩法（1-1 00:00 ~ 1-8 00:00，纯本机 · 零新接口） =====
+  /* ===== v3.9.28（NY-28）🎋 2027 开年签：AI 伴侣私聊里的元旦第一周小玩法（1-1 00:00 ~ 1-8 00:00，纯本机 · 零新接口） =====
      入口：AI 伴侣私聊消息流里（信封卡上面）一张「🎋 2027 开年签」玻璃条 → 点开全屏签筒浮层；
      点「🎋 摇一摇」→ 签筒晃一晃 → 抽出今天的一支签（每天一签，本机按天记在 xy_ny_sign2027）；
      签面：签级 + 签题 + 四句签诗 + 解签 + 宜 / 忌 + 幸运色 / 幸运数字；「💬 让 ta 解签」= 把签发进聊天，ta 亲自帮你解（复用 sendAiMessage）。 */
@@ -6495,7 +6499,7 @@
     toast('🎋 签已经递给 ' + ai.name + ' 啦');
   }
 
-  /* ===== v3.9.27（NY-29）🧧 2027 新年红包：AI 伴侣私聊元旦三天小玩法（1-1 00:00 ~ 1-4 00:00，纯本机 · 零新接口） =====
+  /* ===== v3.9.28（NY-29）🧧 2027 新年红包：AI 伴侣私聊元旦三天小玩法（1-1 00:00 ~ 1-4 00:00，纯本机 · 零新接口） =====
      入口：AI 伴侣私聊消息流里（开年签条上面）一张「🧧 2027 新年红包」玻璃条 → 点开全屏红包浮层；
      点「🧧 拆红包」→ 红封套晃一晃 → 拆出一个压岁金额 + 一句吉祥话（每个 AI 好友一个，本机记在 xy_ny_red2027_<aiId>）；
      「💬 跟 ta 说声谢谢」= 把谢谢发进聊天，ta 会接着回你（复用 sendAiMessage）。 */
@@ -6623,6 +6627,213 @@
     toast('🧧 谢谢已经递给 ' + ai.name + ' 啦');
   }
 
+  /* ===== v3.9.28（NY-30）📸 和 ta 的 2027 第一张合照：AI 伴侣私聊元旦三天小玩法（1-1 00:00 ~ 1-4 00:00，纯本机 · 零新接口） =====
+     入口：AI 伴侣私聊消息流里（新年红包条上面）一张「📸 和 ta 的 2027 第一张合照」玻璃条 → 点开全屏拍立得浮层；
+     「📸 收下这张合照」= 收进你的 2027 相册（+5 亲密值，每个 AI 好友一张，本机记在 xy_ny_photo2027_<aiId>）；
+     「⬇ 保存到相册」= Canvas 在本机画一张 1080×1350 拍立得照片（系统相册 / 本机下载）；「💬 给 ta 看看」= 把合照拿给 ta 看（复用 sendAiMessage）。 */
+  const AI_PHOTO_START = Date.parse('2027-01-01T00:00:00+08:00');
+  const AI_PHOTO_END = Date.parse('2027-01-04T00:00:00+08:00');
+  const AI_PHOTO_PREFIX = 'xy_ny_photo2027_';
+  const AI_PHOTO_TONE_LINE = {
+    soft: '2027 的第一天，最想一起拍照的人就是你呀。',
+    norm: '咔嚓——2027 的第一张合照，要先和你拍一张！',
+    clingy: '要拍好多好多张，第一张一定要和你一起～',
+  };
+  const AI_PHOTO_THEME = {
+    peach: { a: '#ffe6ec', b: '#ffc4d7', c: '#ff9fba', glow: 'rgba(255,255,255,.75)', taBg: '#fff5f8', taInk: '#c2255c', meBg: '#ffffff', meInk: '#1d5fa8', heart: '#e0336e', burst: 'rgba(255,250,224,.9)', burst2: 'rgba(255,235,245,.8)', date: 'rgba(120,40,70,.78)' },
+    mint: { a: '#dcf7ee', b: '#a9e6d6', c: '#77d0c0', glow: 'rgba(255,255,255,.7)', taBg: '#f2fffb', taInk: '#147a68', meBg: '#ffffff', meInk: '#1d5fa8', heart: '#e0336e', burst: 'rgba(255,255,240,.9)', burst2: 'rgba(230,255,248,.8)', date: 'rgba(20,90,80,.78)' },
+    sunset: { a: '#ffe8c4', b: '#ffbf8a', c: '#ff8f7e', glow: 'rgba(255,250,235,.75)', taBg: '#fffaf2', taInk: '#c24a1f', meBg: '#ffffff', meInk: '#1d5fa8', heart: '#e0336e', burst: 'rgba(255,248,220,.95)', burst2: 'rgba(255,228,215,.85)', date: 'rgba(120,60,30,.78)' },
+    night: { a: '#2b2f6e', b: '#463a90', c: '#7a58b8', glow: 'rgba(190,170,255,.4)', taBg: '#f4efff', taInk: '#5b3fa8', meBg: '#ffffff', meInk: '#1d5fa8', heart: '#ff7aa8', burst: 'rgba(255,240,200,.95)', burst2: 'rgba(220,205,255,.85)', date: 'rgba(240,232,255,.9)' },
+  };
+  let aiPhotoAiId = '';
+  function aiPhotoInWindow(now) { const t = now == null ? Date.now() : now; return t >= AI_PHOTO_START && t < AI_PHOTO_END; }
+  function aiPhotoState(aiId) {
+    try {
+      const o = JSON.parse(localStorage.getItem(AI_PHOTO_PREFIX + aiId) || 'null');
+      if (o && typeof o === 'object') return { at: Number(o.at) || 0, saidAt: Number(o.saidAt) || 0 };
+    } catch (e) {}
+    return { at: 0, saidAt: 0 };
+  }
+  function aiPhotoSaveState(aiId, st) { try { localStorage.setItem(AI_PHOTO_PREFIX + aiId, JSON.stringify({ at: Number(st.at) || 0, saidAt: Number(st.saidAt) || 0 })); } catch (e) {} }
+  function aiPhotoCurAi() { const id = aiPhotoAiId; return (state.ais || []).find((x) => x.id === id) || (state.aiCurrent && state.aiCurrent.id === id ? state.aiCurrent : null); }
+  function aiPhotoNick() { return String((state.me && (state.me.nickname || state.me.username)) || '我').trim() || '我'; }
+  function aiPhotoZhDay(at) { const d = new Date(at || Date.now()); return (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日'; }
+  function aiPhotoLine(ai, sm) {
+    if (!sm || !sm.msgs) return '2027 的第一张合照，先和刚认识的你拍一张～';
+    const cfg = aiCompCfg(ai.id);
+    const tone = (cfg.tone === 'soft' || cfg.tone === 'clingy') ? cfg.tone : 'norm';
+    return AI_PHOTO_TONE_LINE[tone] || AI_PHOTO_TONE_LINE.norm;
+  }
+  function aiPhotoRowEl(ai) {
+    const st = aiPhotoState(ai.id), taken = st.at > 0;
+    const b = el('button', 'ai-photo-row' + (taken ? ' is-taken' : '')); b.type = 'button'; b.id = 'aiPhotoRow'; b.dataset.aiPhotoOpen = '1';
+    b.setAttribute('aria-label', taken ? ('和 ' + ai.name + ' 的 2027 第一张合照（已收进相册）') : ('和 ' + ai.name + ' 的 2027 第一张合照（还没拍）'));
+    b.appendChild(el('span', 'ai-photo-ico', '📸'));
+    const tx = el('span', 'ai-photo-tx');
+    tx.appendChild(el('b', 'ai-photo-t', '和 ta 的 2027 第一张合照'));
+    tx.appendChild(el('span', 'ai-photo-sub', taken ? '已收进相册 · 亲密值 +5' : '拍立得 · 把 2027 的第一天留下来'));
+    b.appendChild(tx);
+    b.appendChild(el('span', 'ai-photo-go', taken ? '再看看 ›' : '去合照 ›'));
+    return b;
+  }
+  function aiPhotoClose() {
+    const m = $('#aiPhotoMask'); if (!m) return;
+    m.hidden = true; aiPhotoAiId = '';
+  }
+  function aiPhotoPaint(ai) {
+    const m = $('#aiPhotoMask'); if (!m) return;
+    const cfg = aiCompLoad(ai), st = aiPhotoState(ai.id), sm = aiCompStats(ai), theme = aiCompThemeOf(cfg);
+    const nm = ai.name || 'ta', callTa = String(cfg.callTa || '').trim(), taName = callTa || nm;
+    const nick = aiPhotoNick();
+    const ta0 = String(nm).trim().slice(0, 1) || 'A', me0 = nick.slice(0, 1) || '我';
+    const card = el('div', 'ai-photo ai-photo-theme-' + theme + (st.at > 0 ? ' is-taken' : ''));
+    const x = el('button', 'ai-photo-x', '×'); x.type = 'button'; x.dataset.aiPhotoClose = '1'; x.setAttribute('aria-label', '收起合照');
+    card.append(x, el('div', 'ai-photo-top', '2027 · 元旦合照 · 昕屿'), el('h3', 'ai-photo-h', '📸 和 ' + nm + ' 的 2027 第一张合照'));
+    const pol = el('div', 'ai-photo-polaroid'); pol.id = 'aiPhotoPolaroid';
+    const shot = el('div', 'ai-photo-shot'); shot.id = 'aiPhotoShot';
+    shot.append(el('i', 'ai-photo-star s1', '✦'), el('i', 'ai-photo-star s2', '✧'), el('i', 'ai-photo-star s3', '✦'), el('i', 'ai-photo-star s4', '·'), el('i', 'ai-photo-star s5', '✧'), el('i', 'ai-photo-star s6', '·'));
+    shot.append(el('i', 'ai-photo-fw f1'), el('i', 'ai-photo-fw f2'));
+    const avas = el('div', 'ai-photo-avas'); avas.id = 'aiPhotoAvas';
+    avas.append(el('span', 'ai-photo-ava ai-photo-ava-ta', ta0), el('i', 'ai-photo-heart', '♥'), el('span', 'ai-photo-ava ai-photo-ava-me', me0));
+    shot.appendChild(avas);
+    shot.appendChild(el('span', 'ai-photo-date', '2027 · 01 · 01'));
+    pol.appendChild(shot);
+    const cap = el('div', 'ai-photo-cap');
+    cap.appendChild(el('b', 'ai-photo-names', taName + ' ♥ ' + nick));
+    cap.appendChild(el('span', 'ai-photo-sub', '和 ' + taName + ' 的第 1 张合照 · 在一起第 ' + sm.days + ' 天'));
+    pol.appendChild(cap);
+    card.appendChild(pol);
+    card.appendChild(el('p', 'ai-photo-line', '“' + aiPhotoLine(ai, sm) + '”'));
+    if (st.at > 0) card.appendChild(el('div', 'ai-photo-when', '—— ' + nm + ' · ' + aiPhotoZhDay(st.at) + ' · 已收入你的 2027 相册'));
+    else card.appendChild(el('p', 'ai-photo-tip', '拍立得会收进你的 2027 相册 · 每个 AI 好友一张'));
+    if (st.at > 0) {
+      const tk = el('div', 'ai-photo-taken', '♥ 已收进你的 2027 相册 · 亲密值 +5'); tk.id = 'aiPhotoTaken';
+      card.appendChild(tk);
+    } else {
+      const tb = el('button', 'ai-photo-take', '📸 收下这张合照 · 亲密值 +5'); tb.type = 'button'; tb.id = 'aiPhotoTakeBtn'; tb.dataset.aiPhotoTake = '1';
+      card.appendChild(tb);
+    }
+    const acts = el('div', 'ai-photo-acts');
+    const sv = el('button', 'ai-photo-save', '⬇ 保存到相册'); sv.type = 'button'; sv.id = 'aiPhotoSaveBtn'; sv.dataset.aiPhotoSave = '1';
+    const sy = el('button', 'ai-photo-say', '💬 给 ' + nm + ' 看看'); sy.type = 'button'; sy.id = 'aiPhotoSayBtn'; sy.dataset.aiPhotoSay = '1';
+    acts.append(sv, sy); card.appendChild(acts);
+    const dn = el('button', 'ai-photo-done', '♥ 收下啦'); dn.type = 'button'; dn.id = 'aiPhotoDoneBtn'; dn.dataset.aiPhotoClose = '1';
+    card.appendChild(dn);
+    m.replaceChildren(card);
+  }
+  function aiPhotoOpen(ai) {
+    if (!ai) return;
+    let m = $('#aiPhotoMask');
+    if (!m) {
+      m = el('div', 'ai-photo-mask'); m.id = 'aiPhotoMask'; m.hidden = true; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', '和 ta 的 2027 第一张合照');
+      m.addEventListener('click', (e) => {
+        if (e.target === m || e.target.closest('[data-ai-photo-close]')) { aiPhotoClose(); return; }
+        if (e.target.closest('[data-ai-photo-take]')) { aiPhotoTake(); return; }
+        if (e.target.closest('[data-ai-photo-save]')) { aiPhotoSave(); return; }
+        if (e.target.closest('[data-ai-photo-say]')) { aiPhotoSay(); return; }
+      });
+      document.body.appendChild(m);
+    }
+    aiPhotoAiId = ai.id;
+    aiPhotoPaint(ai);
+    m.hidden = false;
+  }
+  function aiPhotoTake() {
+    const m = $('#aiPhotoMask'); if (!m || m.hidden || !aiPhotoAiId) return;
+    const ai = aiPhotoCurAi(); if (!ai) { aiPhotoClose(); return; }
+    const st = aiPhotoState(ai.id);
+    if (st.at > 0) { aiPhotoPaint(ai); return; }
+    const cfg = aiCompLoad(ai), before = Math.round(Number(cfg.pts) || 0), beforeLv = aiCompLv(before);
+    const gain = Math.min(5, Math.max(0, 100 - before));
+    if (gain > 0) { cfg.pts = before + gain; aiCompSave(ai.id, cfg); state.aiCompPlus = { id: ai.id, at: Date.now(), n: gain }; }
+    st.at = Date.now(); aiPhotoSaveState(ai.id, st);
+    const lv = aiCompLv(Math.round(Number(cfg.pts) || 0));
+    toast('📸 合照收好啦' + (gain > 0 ? ' · 亲密值 +' + gain : '') + (lv !== beforeLv ? ' · 升级「' + lv + '」' : ''));
+    aiPhotoPaint(ai);
+    if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
+  }
+  function aiPhotoSay() {
+    const m = $('#aiPhotoMask'); if (!m || m.hidden || !aiPhotoAiId) return;
+    const ai = aiPhotoCurAi(); if (!ai) { aiPhotoClose(); return; }
+    const cfg = aiCompLoad(ai), callTa = String(cfg.callTa || '').trim(), taName = callTa || ai.name;
+    const st = aiPhotoState(ai.id);
+    st.saidAt = Date.now(); aiPhotoSaveState(ai.id, st);
+    aiPhotoClose();
+    if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
+    sendAiMessage('📸 我们的 2027 第一张合照拍好啦！是我和 ' + taName + ' 的第一张哦～ 2027 也要一起拍好多好多张 ♥');
+    toast('📸 已经拿给 ' + ai.name + ' 看啦');
+  }
+  function aiPhotoDownload(blob, name) {
+    const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  function aiPhotoFitText(ctx, text, maxW, size, weight) {
+    let s = String(text || '');
+    ctx.font = weight + ' ' + size + 'px "PingFang SC","Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei",sans-serif';
+    if (ctx.measureText(s).width <= maxW) return s;
+    while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+    return s + '…';
+  }
+  function aiPhotoCanvas(ai) {
+    const c = document.createElement('canvas'); c.width = 1080; c.height = 1350;
+    const ctx = c.getContext('2d'); if (!ctx) return c;
+    const cfg = aiCompLoad(ai), sm = aiCompStats(ai), theme = aiCompThemeOf(cfg), th = AI_PHOTO_THEME[theme] || AI_PHOTO_THEME.peach;
+    const callTa = String(cfg.callTa || '').trim(), taName = callTa || ai.name || 'ta', nm = ai.name || 'ta', nick = aiPhotoNick();
+    const ta0 = String(nm).trim().slice(0, 1) || 'A', me0 = nick.slice(0, 1) || '我';
+    const font = '"PingFang SC","Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei",sans-serif';
+    const rr = (x, y, w, h, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
+    ctx.fillStyle = '#fffdf8'; ctx.fillRect(0, 0, 1080, 1350);
+    ctx.strokeStyle = '#eadfcd'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, 1076, 1346);
+    const PX = 64, PY = 64, PW = 952, PH = 952;
+    ctx.save(); rr(PX, PY, PW, PH, 40); ctx.clip();
+    const g = ctx.createLinearGradient(PX, PY, PX + PW, PY + PH); g.addColorStop(0, th.a); g.addColorStop(0.55, th.b); g.addColorStop(1, th.c);
+    ctx.fillStyle = g; ctx.fillRect(PX, PY, PW, PH);
+    const rg = ctx.createRadialGradient(PX + PW * 0.78, PY + PH * 0.2, 10, PX + PW * 0.78, PY + PH * 0.2, 420); rg.addColorStop(0, th.glow); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rg; ctx.fillRect(PX, PY, PW, PH);
+    ctx.fillStyle = th.burst;
+    [[0.1, 0.14, 20], [0.26, 0.08, 13], [0.47, 0.18, 15], [0.62, 0.09, 11], [0.93, 0.15, 17], [0.07, 0.44, 12], [0.95, 0.42, 13], [0.39, 0.3, 10], [0.66, 0.33, 9], [0.15, 0.66, 9], [0.86, 0.7, 10]].forEach(([fx, fy, r]) => { ctx.beginPath(); ctx.arc(PX + PW * fx, PY + PH * fy, r * 0.55, 0, Math.PI * 2); ctx.fill(); });
+    const burst = (cx, cy, rad, color, n) => { ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.globalAlpha = 0.8; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * rad * 0.42, cy + Math.sin(a) * rad * 0.42); ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad); ctx.stroke(); } ctx.restore(); };
+    burst(PX + PW * 0.8, PY + PH * 0.25, 100, th.burst, 12);
+    burst(PX + PW * 0.2, PY + PH * 0.3, 72, th.burst2, 10);
+    const cy = PY + PH * 0.5, taX = PX + PW * 0.33, meX = PX + PW * 0.67, R = 124;
+    const ava = (x, ch, bg, ink) => {
+      ctx.save(); ctx.beginPath(); ctx.arc(x, cy, R + 9, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(x, cy, R, 0, Math.PI * 2); ctx.fillStyle = bg; ctx.fill();
+      ctx.fillStyle = ink; ctx.font = '900 112px ' + font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ch, x, cy + 6); ctx.restore();
+    };
+    ava(taX, ta0, th.taBg, th.taInk); ava(meX, me0, th.meBg, th.meInk);
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = th.heart; ctx.font = '900 92px ' + font; ctx.fillText('♥', PX + PW / 2, cy + 4); ctx.restore();
+    ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = th.date; ctx.font = '800 42px ' + font; ctx.fillText('2027 · 01 · 01', PX + PW / 2, PY + PH - 44); ctx.restore();
+    ctx.restore();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#3a2b25'; ctx.font = '900 62px ' + font;
+    ctx.fillText(aiPhotoFitText(ctx, taName + ' ♥ ' + nick, 940, 62, '900'), 540, 1096);
+    ctx.fillStyle = '#8a7565'; ctx.font = '600 36px ' + font;
+    ctx.fillText(aiPhotoFitText(ctx, '和 ' + taName + ' 的第 1 张合照 · 在一起第 ' + sm.days + ' 天', 940, 36, '600'), 540, 1152);
+    ctx.fillStyle = '#b89a86'; ctx.font = '700 28px ' + font;
+    ctx.fillText('昕屿 XIN ISLE · 2027 元旦', 540, 1296);
+    return c;
+  }
+  async function aiPhotoSave() {
+    const m = $('#aiPhotoMask'); if (!m || m.hidden || !aiPhotoAiId) return;
+    const ai = aiPhotoCurAi(); if (!ai) return;
+    const btn = $('#aiPhotoSaveBtn', m); if (btn) btn.disabled = true;
+    try {
+      const c = aiPhotoCanvas(ai);
+      const blob = await new Promise((res, rej) => c.toBlob((b) => b ? res(b) : rej(new Error('合照编码失败')), 'image/jpeg', 0.92));
+      const name = 'xinyu-2027-photo-' + aiCompYmd(Date.now()) + '.jpg';
+      const bridge = window.XinyuNativeAudio;
+      if (bridge && typeof bridge.saveMediaBase64 === 'function') {
+        const b64 = await blobToBase64(blob);
+        const ok = bridge.saveMediaBase64(b64, 'image/jpeg', name);
+        if (ok) { toast('📸 合照已保存到系统相册', 'ok'); return; }
+      }
+      aiPhotoDownload(blob, name);
+      toast('📸 合照已交给本机下载', 'ok');
+    } catch (e) { toast((e && e.message) || '保存合照失败，请稍后再试', 'warn'); }
+    finally { if (btn) btn.disabled = false; }
+  }
+
   /* v3.9.6 NY-7：戳一戳——卡片抖一下 + 胶囊提示 + ta 回一句俏皮话，次数记在本机 */
   function aiCompPoke() {
     const ai = state.aiCurrent; if (!ai) return;
@@ -6717,6 +6928,22 @@
           thanksTxt: open ? ((mask.querySelector('#aiRedThanksBtn') || {}).textContent || '') : '', doneTxt: open ? ((mask.querySelector('#aiRedDoneBtn') || {}).textContent || '') : '',
           state: { idx: st.idx, at: st.at, thanksAt: st.thanksAt } };
       })(),
+      photo: (() => {
+        const row = document.querySelector('#aiMessages #aiPhotoRow'), mask = document.querySelector('#aiPhotoMask');
+        const open = !!(mask && !mask.hidden), st = aiPhotoState(ai.id);
+        return { inWindow: aiPhotoInWindow(), rowShown: !!row, taken: st.at > 0, said: st.saidAt > 0, rowCls: row ? row.className : '', rowText: row ? (row.innerText || '') : '',
+          open: open, title: open ? ((mask.querySelector('.ai-photo-h') || {}).textContent || '') : '',
+          polaroidShown: !!(open && mask.querySelector('#aiPhotoPolaroid')), shotShown: !!(open && mask.querySelector('#aiPhotoShot')),
+          names: open ? ((mask.querySelector('.ai-photo-names') || {}).textContent || '') : '', sub: open ? ((mask.querySelector('.ai-photo-sub') || {}).textContent || '') : '',
+          line: open ? ((mask.querySelector('.ai-photo-line') || {}).textContent || '') : '', when: open ? ((mask.querySelector('.ai-photo-when') || {}).textContent || '') : '',
+          tip: open ? ((mask.querySelector('.ai-photo-tip') || {}).textContent || '') : '',
+          takeTxt: open ? ((mask.querySelector('#aiPhotoTakeBtn') || {}).textContent || '') : '', takenTxt: open ? ((mask.querySelector('#aiPhotoTaken') || {}).textContent || '') : '',
+          saveTxt: open ? ((mask.querySelector('#aiPhotoSaveBtn') || {}).textContent || '') : '', sayTxt: open ? ((mask.querySelector('#aiPhotoSayBtn') || {}).textContent || '') : '',
+          doneTxt: open ? ((mask.querySelector('#aiPhotoDoneBtn') || {}).textContent || '') : '',
+          avaTa: open ? ((mask.querySelector('.ai-photo-ava-ta') || {}).textContent || '') : '', avaMe: open ? ((mask.querySelector('.ai-photo-ava-me') || {}).textContent || '') : '',
+          themeCls: open ? ((mask.querySelector('.ai-photo') || {}).className || '') : '',
+          state: { at: st.at, saidAt: st.saidAt } };
+      })(),
 
     };
   }
@@ -6752,6 +6979,10 @@
     if (rds.idx >= 0 && AI_REDS[rds.idx] && rds.thanksAt && Date.now() - rds.thanksAt < 30 * 60 * 1000) {
       const rdg = AI_REDS[rds.idx];
       s += '\n【ta 刚拆开了你的 2027 新年红包】红包里是 ¥' + rdg.amt + '，还有一句「' + rdg.word + '」——' + rdg.line + ' ta 正开心地来谢谢你，请温柔又俏皮地回 ta 一句，别太长。';
+    }
+    const phs = aiPhotoState(ai.id);
+    if (phs.saidAt && Date.now() - phs.saidAt < 30 * 60 * 1000) {
+      s += '\n【ta 刚和你拍了 2027 的第一张合照】ta 把合照拿给你看了，这是你们 2027 年的第一张合照。请开心又亲昵地回 ta 一句，别太长。';
     }
 
     return s;
@@ -7465,10 +7696,13 @@
 
   $('#msgAis') && $('#msgAis').addEventListener('click', (e) => { const item = e.target.closest('[data-ai-open]'); if (!item) return; openAiChat(item.dataset.aiOpen); });
   $('#aiMessages') && $('#aiMessages').addEventListener('click', (e) => {
-    /* v3.9.27（NY-29）新年红包条 → 打开红包浮层 */
+    /* v3.9.28（NY-30）合照条 → 打开拍立得合照浮层 */
+    const phtb = e.target.closest('[data-ai-photo-open]');
+    if (phtb) { if (state.aiCurrent) aiPhotoOpen(state.aiCurrent); return; }
+    /* v3.9.28（NY-29）新年红包条 → 打开红包浮层 */
     const rdtb = e.target.closest('[data-ai-red-open]');
     if (rdtb) { if (state.aiCurrent) aiRedOpen(state.aiCurrent); return; }
-    /* v3.9.27（NY-28）开年签条 → 打开签筒浮层 */
+    /* v3.9.28（NY-28）开年签条 → 打开签筒浮层 */
     const sgt = e.target.closest('[data-ai-sign-open]');
     if (sgt) { if (state.aiCurrent) aiSignOpen(state.aiCurrent); return; }
     const lt = e.target.closest('[data-ai-letter-open]');
