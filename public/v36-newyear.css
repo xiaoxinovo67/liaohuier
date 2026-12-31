@@ -221,3 +221,20 @@ html[data-ny-zero-open] #composer{visibility:hidden}
 .ny-book .ny-poster-preview{margin-top:10px}.ny-book .ny-poster-preview img{width:min(100%,200px)}
 .ny-book .ny-inline-actions .ny-btn{flex:1}
 @media(prefers-reduced-motion:reduce){.ny-book-card{animation:none}}
+
+/* v3.9.11 跨年活动整站联动：顶部入口纪念章进度角标 / 纪念章墙进度条 + 下一枚提示（保留玻璃质感 + 深色 + 手机端） */
+.ny-entry-count{position:absolute;top:-5px;right:-5px;display:none;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:linear-gradient(180deg,#ff9a6a,#ff6a5c);color:#fff;font:800 10px/17px system-ui;text-align:center;box-shadow:0 0 0 2px rgba(255,255,255,.88),0 3px 8px rgba(180,50,30,.35);pointer-events:none}
+.ny-head-entry.has-count .ny-entry-count{display:block}
+.ny-head-entry.has-count:after{display:none}
+.ny-head-entry.is-done .ny-entry-count{display:block;background:linear-gradient(180deg,#4fd39a,#1fa971)}
+.xy-dark .ny-entry-count{box-shadow:0 0 0 2px rgba(20,32,54,.92),0 3px 8px rgba(0,0,0,.4)}
+.ny-badge-prog{margin:0 0 12px;padding:11px 13px;border:1px solid rgba(255,255,255,.26);border-radius:16px;background:rgba(255,255,255,.08);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.ny-badge-prog-track{height:8px;border-radius:99px;background:rgba(255,255,255,.16);overflow:hidden}
+.ny-badge-prog-fill{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#ffd98a,#ff9a6a,#78c8ff);box-shadow:0 0 10px rgba(255,210,130,.5);transition:width .4s ease}
+.ny-badge-prog-text{margin:7px 0 0;font-size:11.5px;color:rgba(255,240,214,.9);font-variant-numeric:tabular-nums}
+.ny-badge-next{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.18);font-size:11.5px;color:rgba(237,249,255,.82)}
+.ny-badge-next-k{flex:none;padding:2px 8px;border-radius:99px;background:rgba(255,217,138,.18);color:#ffe2a6;font-weight:700}
+.ny-badge-next b{color:#fff}
+.ny-badge-next small{flex-basis:100%;color:rgba(237,249,255,.66);font-size:10.5px}
+@media(max-width:370px){.ny-badge-prog{padding:10px 11px}.ny-badge-prog-text,.ny-badge-next{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.ny-badge-prog-fill{transition:none}}

@@ -124,7 +124,7 @@
       version: 1,
       shards: [], badges: [], invited: false, guideSeen: false, midnightSeen: false, zeroAutoShown: false,
       lastSeenAt: 0, lastReturnCardDay: '', draws: {}, games: {}, capsule: null, wall: [], party: null,
-      latestSign: null, commemorativeBubble: false, hiddenPoster: false,
+      latestSign: null, commemorativeBubble: false, hiddenPoster: false, farewellSeen: false,
     };
   }
   function normalizeData(raw) {
@@ -191,11 +191,26 @@
     { id: 'shards', icon: '💎', name: '五光齐聚', desc: '集齐五片海光碎片' },
     { id: 'all', icon: '🏝️', name: '昕屿守夜人', desc: '获得其余全部纪念章' },
   ];
+  // v3.9.11（NY-12）顶部 🎆 入口的纪念章进度角标：显示「还差几枚」，全部集齐变 ✓；侧栏入口同步显示 N/15
+  function updateEntryBadge() {
+    if (!data) return;
+    const total = BADGES.length, got = data.badges.length, left = Math.max(0, total - got);
+    if (headButton) {
+      const cnt = headButton.querySelector('.ny-entry-count');
+      if (cnt) cnt.textContent = left > 0 ? String(left) : '✓';
+      headButton.classList.toggle('has-count', left > 0);
+      headButton.classList.toggle('is-done', left === 0);
+      const tip = left > 0 ? '海风跨年季 · 还差 ' + left + ' 枚纪念章集齐' : '海风跨年季 · 纪念章已全部点亮';
+      headButton.title = tip; headButton.setAttribute('aria-label', tip);
+    }
+    if (sideButton) { const t = sideButton.querySelector('.tag-soon'); if (t) t.textContent = got + '/' + total; }
+  }
   function unlock(id) {
     if (!ready || !BADGES.some((b) => b.id === id) || data.badges.includes(id)) return;
     data.badges.push(id);
     if (data.badges.length === BADGES.length - 1 && !data.badges.includes('all')) data.badges.push('all');
     save();
+    updateEntryBadge();
     const b = BADGES.find((x) => x.id === id);
     if (b) notice('获得纪念章：' + b.icon + ' ' + b.name);
   }
@@ -297,6 +312,8 @@
       headButton = btn('🎆', 'ny-head-entry', 'open');
       headButton.type = 'button'; headButton.setAttribute('aria-label', '海风跨年季'); headButton.title = '海风跨年季';
       headButton.addEventListener('click', () => openRoot('home'));
+      const cnt = el('span', 'ny-entry-count'); cnt.id = 'nyEntryCount'; cnt.setAttribute('aria-hidden', 'true');
+      headButton.append(cnt);
       const actions = $('.head-actions');
       if (actions) actions.insertBefore(headButton, actions.firstChild);
     }
@@ -329,18 +346,28 @@
     if (sideButton) sideButton.hidden = !show;
     if (root) root.dataset.nyPhase = phase();
     refreshTopbar();
+    updateEntryBadge();
     if (!show && root && !root.hidden) closeRoot();
   }
   function isYearEndDay(t) { const d = new Date(t); return d.getMonth() === 11 && d.getDate() === 31; }
   function isNewYearDay(t) { const d = new Date(t); return d.getFullYear() === 2027 && d.getMonth() === 0 && d.getDate() === 1; }
+  // v3.9.11（NY-12）整站联动：氛围条从 2 天扩到 5 天（12-30 提前开场 → 12-31 倒数 → 1-1 新年 → 1-2 / 1-3 收尾），每天一句不同文案，仍可点 × 当天不再出现
+  function isEveDay(t) { const d = new Date(t); return d.getMonth() === 11 && d.getDate() === 30; }
+  function isTailDay(t) { return t > MIDNIGHT && t <= END && !isNewYearDay(t); }
+  function isTopbarDay(t) { return !!(isYearEndDay(t) || isNewYearDay(t) || isEveDay(t) || isTailDay(t)); }
+  function eventDayKind(t) { if (isYearEndDay(t)) return 'yearend'; if (isNewYearDay(t)) return 'newyear'; if (isEveDay(t)) return 'eve'; if (isTailDay(t)) return 'tail'; return ''; }
+  function tailDaysLeft(t) { return Math.max(1, Math.ceil((END - t) / 86400000)); }
+  function topbarCompact(ms) { return countdownText(ms).replace(/ : /g, ':').replace(/ 天 /g, '天'); }
   function topbarText(t) {
-    if (t >= MIDNIGHT) return '2027 新年快乐 · 跨年活动进行中';
-    return '2026 最后一天 · 距 2027 还有 ' + countdownText(MIDNIGHT - t);
+    if (t >= MIDNIGHT && isNewYearDay(t)) return '2027 新年快乐 · 跨年活动进行中';
+    if (t >= MIDNIGHT && isTailDay(t)) { const left = tailDaysLeft(t); return left <= 1 ? '跨年活动今天最后一天 · 纪念章还能补领' : '跨年活动还剩 ' + left + ' 天 · 纪念章还能补领'; }
+    if (isEveDay(t)) return '🏮 跨年活动提前开场 · 还有 ' + topbarCompact(MIDNIGHT - t);
+    return '2026 最后一天 · 距 2027 还有 ' + topbarCompact(MIDNIGHT - t);
   }
   function refreshTopbar() {
     if (!topBar) return;
     const t = now();
-    const show = !!(runtimeEnabled && activeAt(t) && ready && (isYearEndDay(t) || isNewYearDay(t)) && data.topbarDismissDay !== dayKey());
+    const show = !!(runtimeEnabled && activeAt(t) && ready && isTopbarDay(t) && data.topbarDismissDay !== dayKey());
     topBar.hidden = !show;
     if (show) { const n = $('#nyTopbarText', topBar); if (n) n.textContent = topbarText(t); }
   }
@@ -363,7 +390,14 @@
     if (!loadForUser()) return;
     idle(() => {
       mount(); addEntryButtons(); unlock('arrive'); applyActivityVisibility();
-      if (!runtimeEnabled || !activeAt()) return;
+      if (!runtimeEnabled || !activeAt()) {
+        // v3.9.11（NY-12）活动结束收尾：给参加过的人（点亮过 2 枚以上纪念章）一次不挡操作的本机提示，只提示一次
+        if (runtimeEnabled && phase() === 'after' && data.badges.length > 1 && !data.farewellSeen) {
+          data.farewellSeen = true; save();
+          setTimeout(() => { if (ready && phase() === 'after') toast('🏝️ 海风跨年季已结束 · 你在岛上留下了 ' + data.badges.length + ' 枚纪念章'); }, 1500);
+        }
+        return;
+      }
       schedulePhaseTick();
       const isReturn = data.lastSeenAt && now() - data.lastSeenAt > 86400000 && data.lastReturnCardDay !== dayKey();
       if (config.autoShowBannerOnce && (!data.invited || isReturn)) showInvite(isReturn);
@@ -405,6 +439,7 @@
 
   function openRoot(target = 'home') {
     if (!ready) { toast('正在准备跨年活动，请稍等一下'); return; }
+    if (phase() === 'after') { toast('🏝️ 海风跨年季已经结束啦，谢谢一起跨年'); return; }
     if (!runtimeEnabled || !activeAt()) { toast('海风跨年季暂未开放'); return; }
     $('#nyInvite', root).hidden = true;
     root.hidden = false;
@@ -1704,6 +1739,19 @@
   function renderBadges() {
     page.replaceChildren(pageHead('LOCAL KEEPSAKES', '跨年纪念章墙', '只保存在当前账号的本机空间，不加积分、不写服务器。'));
     const wrap = section(BADGES.length + ' 枚纪念章', data.badges.length + ' / ' + BADGES.length); const grid = el('div', 'ny-badge-grid');
+    // v3.9.11（NY-12）收集更完整：进度条 + 已点亮 N / 总 M · 还差 X 枚 + 「💡 下一枚」最近可拿的徽章提示
+    const gotN = data.badges.length, totN = BADGES.length, pct = Math.round(gotN / totN * 100);
+    const prog = el('div', 'ny-badge-prog');
+    const ptrack = el('div', 'ny-badge-prog-track'); const pfill = el('i', 'ny-badge-prog-fill'); pfill.style.width = pct + '%'; ptrack.append(pfill);
+    const ptext = el('p', 'ny-badge-prog-text', gotN >= totN ? '🎉 全部点亮！你是昕屿守夜人' : '已点亮 ' + gotN + ' / ' + totN + ' · 还差 ' + (totN - gotN) + ' 枚集齐');
+    prog.append(ptrack, ptext);
+    const nextB = BADGES.find((b) => b.id !== 'all' && !data.badges.includes(b.id));
+    if (nextB) {
+      const hint = el('div', 'ny-badge-next');
+      hint.append(el('span', 'ny-badge-next-k', '💡 下一枚'), el('b', '', nextB.icon + ' ' + nextB.name), el('small', '', nextB.desc));
+      prog.append(hint);
+    }
+    wrap.append(prog);
     BADGES.forEach((b) => {
       const on = data.badges.includes(b.id), item = el('div', 'ny-badge' + (on ? ' is-on' : ''));
       item.append(el('span', '', on ? b.icon : '◇'), el('b', '', b.name), el('small', '', b.desc)); grid.append(item);
@@ -2244,7 +2292,7 @@
     skin: () => { data.commemorativeBubble = !data.commemorativeBubble; save(); applyActivityVisibility(); renderHome(); },
     reset: (b) => {
       if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = '再点一次，确认清空本机活动'; resetTimer = setTimeout(() => { b.dataset.confirm = ''; b.textContent = '重置本机活动'; }, 3000); return; }
-      const fresh = freshData(); data = fresh; save(); revokePoster(); partySession = null; reportCache = null; bookData = null; bookIdx = 0; notice('当前账号的本机活动进度已重置'); renderHome();
+      const fresh = freshData(); data = fresh; save(); revokePoster(); partySession = null; reportCache = null; bookData = null; bookIdx = 0; notice('当前账号的本机活动进度已重置'); renderHome(); updateEntryBadge();
     },
     'hidden-poster': () => { setPage('poster'); generatePoster('hidden'); },
     'invite-poster': () => { setPage('poster'); generatePoster('invite'); },
