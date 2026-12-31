@@ -1672,3 +1672,27 @@ html[data-fx-off] .ai-letter-row:not(.is-read) .ai-letter-ico::after{animation:n
 @media (max-height:680px){ .ai-letter{padding:14px 16px 12px; border-radius:18px} .ai-letter-h{font-size:16px} .ai-letter-body p{font-size:13.5px; line-height:1.75} .ai-letter-btn{min-height:46px} }
 @media (max-width:350px){ .ai-letter{padding:14px 14px 12px} .ai-letter-body p{font-size:13.5px} }
 @media (prefers-reduced-motion:reduce){ .ai-letter-mask{animation:none} .ai-letter{animation:none} .ai-letter-seal{animation:none} .ai-letter-row:not(.is-read) .ai-letter-ico::after{animation:none} }
+/* ===== v3.9.25（NY-27）✍️ 给 ta 回一封：收下元旦信以后可以给 ta 写回信（≤120 字），寄出去就发进你们的聊天 ===== */
+.ai-letter-row.is-replied .ai-letter-go{background:linear-gradient(135deg,#ffc48a,#ff9f7a); color:#fff}
+.ai-letter-reply-btn{display:block; width:100%; min-height:46px; margin:8px 0 0; border-radius:999px; border:1px solid rgba(206,110,120,.46); background:rgba(255,255,255,.55); color:#9a3d55; font-size:14px; font-weight:800; cursor:pointer; padding:0 12px}
+.ai-letter-reply-btn[hidden]{display:none}
+.ai-letter-reply-btn:active{transform:scale(.98)}
+.ai-letter-replybox{margin:10px 0 0; padding:10px 10px 8px; border-radius:16px; border:1px solid rgba(226,170,110,.55); background:rgba(255,255,255,.58)}
+.ai-letter-replybox[hidden]{display:none}
+.ai-letter-reply-ta{display:block; width:100%; box-sizing:border-box; min-height:64px; max-height:120px; resize:none; border-radius:12px; border:1px solid rgba(190,130,90,.42); background:#fffdf7; color:#5a3626; font:inherit; font-size:14px; line-height:1.6; padding:8px 10px; outline:none}
+.ai-letter-reply-ta:focus{border-color:rgba(226,110,140,.7); box-shadow:0 0 0 2px rgba(255,150,170,.18)}
+.ai-letter-reply-ta::placeholder{color:#b08a70}
+.ai-letter-replyrow{display:flex; align-items:center; gap:8px; margin-top:8px}
+.ai-letter-replycnt{flex:1; font-size:11px; font-weight:700; color:#a67a5c; padding-left:2px}
+.ai-letter-reply-send{flex:none; min-height:44px; padding:0 16px; border-radius:999px; border:none; font-size:14px; font-weight:800; color:#fff; background:linear-gradient(135deg,#ff8fb3,#ff6f9c); box-shadow:0 6px 16px rgba(255,110,150,.3); cursor:pointer}
+.ai-letter-reply-send:active{transform:scale(.98)}
+.ai-letter-replyhint{margin:6px 2px 0; font-size:11px; line-height:1.5; color:#a67a5c}
+.ai-letter-replyquote{margin:10px 0 0; padding:10px 12px; border-radius:14px; border:1px dashed rgba(206,90,110,.5); background:linear-gradient(135deg,rgba(255,240,244,.9),rgba(255,246,230,.9)); text-align:left}
+.ai-letter-replylabel{display:block; margin-bottom:4px; font-size:11px; font-weight:800; color:#b0506e; letter-spacing:.3px}
+.ai-letter-replytext{margin:0; font-size:13.5px; line-height:1.7; font-weight:600; color:#6b3524; word-break:break-word}
+html.xy-dark .ai-letter-reply-btn{border-color:rgba(255,170,150,.4); background:rgba(255,255,255,.08); color:#ffd0c0}
+html.xy-dark .ai-letter-replyquote{background:rgba(120,60,80,.34); border-color:rgba(255,170,160,.44)}
+html.xy-dark .ai-letter-replylabel{color:#ffc0d0}
+html.xy-dark .ai-letter-replytext{color:#ffe6d6}
+@media (max-height:680px){ .ai-letter-reply-btn{min-height:42px} .ai-letter-reply-send{min-height:42px} .ai-letter-reply-ta{min-height:56px} }
+@media (max-width:350px){ .ai-letter-reply-send{padding:0 12px; font-size:13px} }

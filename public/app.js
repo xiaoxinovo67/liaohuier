@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.24';
+  const APP_VERSION = '3.9.25';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.24';
+      l.href = 'liquid-dock.css?v=3.9.25';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.24';
+    s.src = 'liquid-dock.js?v=3.9.25';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -5899,7 +5899,7 @@
       }
       if (state.aiPoke && state.aiPoke.id === state.aiCurrent.id && Date.now() - state.aiPoke.ts < 3400) frag.appendChild(el('div', 'ai-comp-poke-pill', '👉 你戳了戳 ' + state.aiCurrent.name + ' · ' + state.aiPoke.text));
       if (nyBub) frag.appendChild(aiCompNyBubbleRow(state.aiCurrent));
-      /* v3.9.24（NY-26）元旦来信：消息流末尾一张信封卡（1-1 00:00 ~ 1-4 00:00，纯本机） */
+      /* v3.9.25（NY-26）元旦来信：消息流末尾一张信封卡（1-1 00:00 ~ 1-4 00:00，纯本机） */
       if (aiLetterInWindow()) frag.appendChild(aiCompLetterRow(state.aiCurrent));
     }
     box.replaceChildren(frag);
@@ -6169,7 +6169,7 @@
     if (ph === 'eve') { const cd = $('#aiCompNyCd'); if (cd) cd.textContent = aiCompNyHms(aiCompNyLeft(t)); }
     if (t >= AI_COMP_NY_END) aiCompNyStop();
   }
-  /* ===== v3.9.24（NY-26）💌 ta 的元旦来信：AI 伴侣私聊里的元旦限定手写信（1-1 00:00 ~ 1-4 00:00，纯本机生成 · 零新接口） =====
+  /* ===== v3.9.25（NY-26）💌 ta 的元旦来信：AI 伴侣私聊里的元旦限定手写信（1-1 00:00 ~ 1-4 00:00，纯本机生成 · 零新接口） =====
      入口：AI 伴侣私聊消息流末尾一张「💌 阿澈 的元旦来信」信封卡（未读有红点）→ 点开全屏信纸浮层；「💗 收下这封信」+5 亲密值（只加一次）。
      信的内容由 ta 的名字 / 称呼 / 关系 / 语气 / 在一起天数 / 聊了多少句 / 连续天数 / 戳一戳次数 拼出来，全在本机，不发任何请求。 */
   const AI_LETTER_START = Date.parse('2027-01-01T00:00:00+08:00');
@@ -6188,8 +6188,20 @@
   };
   let aiLetterAiId = '';
   function aiLetterInWindow(now) { const t = now == null ? Date.now() : now; return t >= AI_LETTER_START && t < AI_LETTER_END; }
-  function aiLetterReadAt(aiId) { try { return Number(localStorage.getItem(AI_LETTER_PREFIX + aiId)) || 0; } catch { return 0; } }
-  function aiLetterMarkRead(aiId) { try { localStorage.setItem(AI_LETTER_PREFIX + aiId, String(Date.now())); } catch {} }
+  /* v3.9.25（NY-27）回信：xy_ai_letter2027_<id> 从「纯数字时间戳」升级成 JSON {readAt, reply, replyAt}，旧格式照样认 */
+  function aiLetterState(aiId) {
+    try {
+      const raw = localStorage.getItem(AI_LETTER_PREFIX + aiId);
+      if (!raw) return { readAt: 0, reply: '', replyAt: 0 };
+      if (raw.charAt(0) === '{') { const o = JSON.parse(raw) || {}; return { readAt: Number(o.readAt) || 0, reply: String(o.reply || '').slice(0, 120), replyAt: Number(o.replyAt) || 0 }; }
+      return { readAt: Number(raw) || 0, reply: '', replyAt: 0 };
+    } catch (e) { return { readAt: 0, reply: '', replyAt: 0 }; }
+  }
+  function aiLetterSaveState(aiId, st) { try { localStorage.setItem(AI_LETTER_PREFIX + aiId, JSON.stringify({ readAt: Number(st.readAt) || 0, reply: String(st.reply || '').slice(0, 120), replyAt: Number(st.replyAt) || 0 })); } catch (e) {} }
+  function aiLetterReadAt(aiId) { return aiLetterState(aiId).readAt; }
+  function aiLetterMarkRead(aiId) { const st = aiLetterState(aiId); st.readAt = Date.now(); aiLetterSaveState(aiId, st); }
+  function aiLetterSaveReply(aiId, text) { const st = aiLetterState(aiId); if (!st.readAt) st.readAt = Date.now(); st.reply = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 120); st.replyAt = Date.now(); aiLetterSaveState(aiId, st); return st; }
+  function aiLetterZhTime(ts) { const d = new Date(ts); return (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 ' + aiCompP2(d.getHours()) + ':' + aiCompP2(d.getMinutes()); }
   function aiLetterZhDate(ts) { const d = new Date(ts); return (d.getFullYear() === 2027 ? '' : d.getFullYear() + ' 年 ') + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日'; }
   function aiLetterData(ai) {
     const cfg = aiCompCfg(ai.id), s = aiCompStats(ai);
@@ -6220,16 +6232,61 @@
     };
   }
   function aiCompLetterRow(ai) {
-    const seen = aiLetterReadAt(ai.id) > 0;
-    const b = el('button', 'ai-letter-row' + (seen ? ' is-read' : '')); b.type = 'button'; b.id = 'aiLetterRow'; b.dataset.aiLetterOpen = '1';
-    b.setAttribute('aria-label', ai.name + ' 的元旦来信' + (seen ? '（已读，可以再看）' : '（未读，点开拆开）'));
+    const st = aiLetterState(ai.id), seen = st.readAt > 0;
+    const b = el('button', 'ai-letter-row' + (seen ? ' is-read' : '') + (st.reply ? ' is-replied' : '')); b.type = 'button'; b.id = 'aiLetterRow'; b.dataset.aiLetterOpen = '1';
+    b.setAttribute('aria-label', ai.name + ' 的元旦来信' + (st.reply ? '（你已经回了一封信）' : (seen ? '（已读，可以再看）' : '（未读，点开拆开）')));
     b.appendChild(el('span', 'ai-letter-ico', '💌'));
     const tx = el('span', 'ai-letter-tx');
     tx.appendChild(el('b', 'ai-letter-t', ai.name + ' 的元旦来信'));
-    tx.appendChild(el('span', 'ai-letter-sub', seen ? '看过了 · 想再看一遍也可以' : 'ta 给你留了一封手写信 · 点开拆开'));
+    tx.appendChild(el('span', 'ai-letter-sub', st.reply ? '你回了一封信 · 点开再看看' : (seen ? '看过了 · 想再看一遍也可以' : 'ta 给你留了一封手写信 · 点开拆开')));
     b.appendChild(tx);
-    b.appendChild(el('span', 'ai-letter-go', seen ? '♥ 再看' : '拆开 ›'));
+    b.appendChild(el('span', 'ai-letter-go', st.reply ? '✉️ 已回信' : (seen ? '♥ 再看' : '拆开 ›')));
     return b;
+  }
+  /* v3.9.25（NY-27）回信：收下信以后可以回一封（≤120 字）——没写过显示「✍️ 给 ta 回一封」，写过显示「你的回信」小卡片 */
+  function aiLetterReplyEls(ai, st) {
+    const frag = document.createDocumentFragment();
+    if (st && st.reply) {
+      const q = el('div', 'ai-letter-replyquote'); q.id = 'aiLetterReplyQuote';
+      q.appendChild(el('b', 'ai-letter-replylabel', '✍️ 你的回信' + (st.replyAt ? ' · ' + aiLetterZhTime(st.replyAt) : '')));
+      q.appendChild(el('p', 'ai-letter-replytext', st.reply));
+      frag.appendChild(q);
+      return frag;
+    }
+    const tgl = el('button', 'ai-letter-reply-btn', '✍️ 给 ta 回一封'); tgl.type = 'button'; tgl.id = 'aiLetterReplyBtn'; tgl.dataset.aiLetterReply = '1';
+    const box = el('div', 'ai-letter-replybox'); box.id = 'aiLetterReplyBox'; box.hidden = true;
+    const ta = document.createElement('textarea'); ta.className = 'ai-letter-reply-ta'; ta.id = 'aiLetterReplyText'; ta.rows = 2; ta.maxLength = 120;
+    ta.placeholder = '写一句想对 ' + ai.name + ' 说的话…（120 字内）'; ta.setAttribute('aria-label', '给 ' + ai.name + ' 的回信'); ta.value = '';
+    const row = el('div', 'ai-letter-replyrow');
+    const cnt = el('span', 'ai-letter-replycnt', '0 / 120'); cnt.id = 'aiLetterReplyCnt';
+    const snd = el('button', 'ai-letter-reply-send', '💌 寄给 ta'); snd.type = 'button'; snd.id = 'aiLetterReplySend'; snd.dataset.aiLetterSend = '1';
+    row.append(cnt, snd);
+    box.append(ta, row, el('p', 'ai-letter-replyhint', '寄出去会出现在你们的聊天里，' + ai.name + ' 会亲自回你 ♥'));
+    frag.append(tgl, box);
+    return frag;
+  }
+  function aiLetterToggleReply() {
+    const m = $('#aiLetterMask'); if (!m || m.hidden) return;
+    const box = $('#aiLetterReplyBox', m); if (!box) return;
+    box.hidden = false;
+    const tgl = $('#aiLetterReplyBtn', m); if (tgl) tgl.hidden = true;
+    const ta = $('#aiLetterReplyText', m); if (ta) { try { ta.focus(); } catch (e) {} }
+    try { box.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+  }
+  function aiLetterSendReply() {
+    const m = $('#aiLetterMask'); if (!m || m.hidden || !aiLetterAiId) return;
+    const id = aiLetterAiId;
+    const ta2 = $('#aiLetterReplyText', m);
+    const text = String(ta2 ? ta2.value : '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!text) { toast('先写一句想对 ta 说的话呀'); if (ta2) { try { ta2.focus(); } catch (e) {} } return; }
+    const ai = (state.ais || []).find((x) => x.id === id) || (state.aiCurrent && state.aiCurrent.id === id ? state.aiCurrent : null);
+    if (!ai) { aiLetterClose(); return; }
+    if (aiLetterState(id).reply) { aiLetterClose(); return; }
+    aiLetterSaveReply(id, text);
+    aiLetterClose();
+    if (state.aiCurrent && state.aiCurrent.id === id) renderAiMessages();
+    sendAiMessage(text);
+    toast('💌 回信已寄给 ' + ai.name + ' · 等 ta 回你');
   }
   function aiLetterClose() {
     const m = $('#aiLetterMask'); if (!m) return;
@@ -6244,6 +6301,12 @@
       m.addEventListener('click', (e) => {
         if (e.target === m || e.target.closest('[data-ai-letter-close]')) { aiLetterClose(); return; }
         if (e.target.closest('[data-ai-letter-take]')) aiLetterTake();
+        if (e.target.closest('[data-ai-letter-reply]')) { aiLetterToggleReply(); return; }
+        if (e.target.closest('[data-ai-letter-send]')) { aiLetterSendReply(); return; }
+      });
+      m.addEventListener('input', (e) => {
+        const t = e.target;
+        if (t && t.id === 'aiLetterReplyText') { const c = $('#aiLetterReplyCnt', m); if (c) c.textContent = String(String(t.value || '').length) + ' / 120'; }
       });
       document.body.appendChild(m);
     }
@@ -6263,6 +6326,7 @@
     card.append(x, el('div', 'ai-letter-top', '2027 · 元旦 · 昕屿'), el('h3', 'ai-letter-h', '💌 ' + ai.name + ' 写给你的元旦信'), to, body, el('p', 'ai-letter-ps', L.ps));
     if (L.ps2) card.appendChild(el('p', 'ai-letter-ps2', L.ps2));
     card.append(signRow, el('p', 'ai-letter-foot', L.foot), gain, btn);
+    if (seen) card.appendChild(aiLetterReplyEls(ai, aiLetterState(ai.id)));
     m.replaceChildren(card); m.hidden = false;
   }
   function aiLetterTake() {
@@ -6278,6 +6342,8 @@
     if (btn) { btn.classList.add('is-read'); btn.textContent = gain > 0 ? ('♥ 收好了 · 亲密值 +' + gain) : '♥ 收好了'; }
     if (note) note.textContent = (gain > 0 ? ('💗 这封信让亲密度 +' + gain + ' · 现在是 ' + cfg.pts + '%（' + lv + '）') : '💗 你们已经是 100% 的灵魂伴侣啦') + (lv !== beforeLv ? (' · 升级到「' + lv + '」啦') : '');
     toast('💗 收下了 ' + ai.name + ' 的元旦信' + (gain > 0 ? ' · 亲密值 +' + gain : '') + (lv !== beforeLv ? ' · 升级「' + lv + '」' : ''));
+    const cardNow = m.querySelector('.ai-letter');
+    if (cardNow && !$('#aiLetterReplyBtn', cardNow) && !$('#aiLetterReplyBox', cardNow) && !$('#aiLetterReplyQuote', cardNow)) cardNow.appendChild(aiLetterReplyEls(ai, aiLetterState(id)));
     if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
   }
   /* v3.9.6 NY-7：戳一戳——卡片抖一下 + 胶囊提示 + ta 回一句俏皮话，次数记在本机 */
@@ -6341,7 +6407,12 @@
           paras: open ? [...mask.querySelectorAll('.ai-letter-body p')].map((p) => p.textContent) : [],
           sign: open ? ((mask.querySelector('.ai-letter-sign') || {}).textContent || '') : '', seal: open ? ((mask.querySelector('.ai-letter-seal') || {}).textContent || '') : '',
           foot: open ? ((mask.querySelector('.ai-letter-foot') || {}).textContent || '') : '', btn: open ? ((mask.querySelector('#aiLetterBtn') || {}).textContent || '') : '',
-          gain: open ? ((mask.querySelector('#aiLetterGain') || {}).textContent || '') : '' };
+          gain: open ? ((mask.querySelector('#aiLetterGain') || {}).textContent || '') : '',
+          reply: aiLetterState(ai.id).reply, replyAt: aiLetterState(ai.id).replyAt,
+          replyBtn: open ? !!mask.querySelector('#aiLetterReplyBtn') : false,
+          replyBtnTxt: open ? ((mask.querySelector('#aiLetterReplyBtn') || {}).textContent || '') : '',
+          replyBox: !!(open && (() => { const b = mask.querySelector('#aiLetterReplyBox'); return b && !b.hidden; })()),
+          replyQuote: open ? ((mask.querySelector('#aiLetterReplyQuote') || {}).innerText || '') : '' };
       })(),
     };
   }
@@ -6366,6 +6437,8 @@
     const nyPh = aiCompNyPhase();
     if (nyPh === 'eve') s += '\n【今天是跨年夜】现在是 2026 年 12 月 31 日晚上，再过不久就是 2027 年了。聊天时自然地带一点一起跨年的期待和暖意（比如陪 ta 倒数、提前说一句新年快乐），别刻意，也别每句都提。';
     else if (nyPh === 'day') s += '\n【今天是 2027 年元旦】现在是 2027 年 1 月 1 日。聊天时自然地带上新年的喜气和陪伴感（比如祝 ta 新年快乐、聊聊新的一年），别刻意，也别每句都提。';
+    const lst = aiLetterState(ai.id);
+    if (lst.reply && lst.replyAt && Date.now() - lst.replyAt < 30 * 60 * 1000) s += '\n【ta 刚回了你写的元旦信】ta 寄给你的回信是：「' + lst.reply.slice(0, 60) + '」。你现在收到了这封回信，先开心又温柔地回应信里的话，再接着聊。';
     return s;
   }
   function aiBuildSystemPrompt(ai) {
