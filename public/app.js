@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.25';
+  const APP_VERSION = '3.9.26';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.25';
+      l.href = 'liquid-dock.css?v=3.9.26';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.25';
+    s.src = 'liquid-dock.js?v=3.9.26';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -5860,6 +5860,7 @@
       box.replaceChildren(el('div', 'dm-empty' + (comp ? ' ai-comp-empty' : ''), comp ? ('和「' + state.aiCurrent.name + '」的悄悄话还没开始，先说句“在吗”吧～') : '还没有聊天记录，发一句试试看（点右上角「面板」能改人设、换模型、设谁能 @ 它）。'));
       if (comp && state.aiCurrent && state.aiPoke && state.aiPoke.id === state.aiCurrent.id && Date.now() - state.aiPoke.ts < 3400) box.appendChild(el('div', 'ai-comp-poke-pill', '👉 你戳了戳 ' + state.aiCurrent.name + ' · ' + state.aiPoke.text));
       if (nyBub) box.appendChild(aiCompNyBubbleRow(state.aiCurrent));
+      if (comp && aiSignInWindow()) box.appendChild(aiSignRowEl(state.aiCurrent));
       if (comp && aiLetterInWindow()) box.appendChild(aiCompLetterRow(state.aiCurrent));
       aiCompApply();
       return;
@@ -5899,7 +5900,9 @@
       }
       if (state.aiPoke && state.aiPoke.id === state.aiCurrent.id && Date.now() - state.aiPoke.ts < 3400) frag.appendChild(el('div', 'ai-comp-poke-pill', '👉 你戳了戳 ' + state.aiCurrent.name + ' · ' + state.aiPoke.text));
       if (nyBub) frag.appendChild(aiCompNyBubbleRow(state.aiCurrent));
-      /* v3.9.25（NY-26）元旦来信：消息流末尾一张信封卡（1-1 00:00 ~ 1-4 00:00，纯本机） */
+      /* v3.9.26（NY-28）2027 开年签：元旦第一周每天一支（纯本机，排在信封卡上面） */
+      if (aiSignInWindow()) frag.appendChild(aiSignRowEl(state.aiCurrent));
+      /* v3.9.26（NY-26）元旦来信：消息流末尾一张信封卡（1-1 00:00 ~ 1-4 00:00，纯本机） */
       if (aiLetterInWindow()) frag.appendChild(aiCompLetterRow(state.aiCurrent));
     }
     box.replaceChildren(frag);
@@ -6169,7 +6172,7 @@
     if (ph === 'eve') { const cd = $('#aiCompNyCd'); if (cd) cd.textContent = aiCompNyHms(aiCompNyLeft(t)); }
     if (t >= AI_COMP_NY_END) aiCompNyStop();
   }
-  /* ===== v3.9.25（NY-26）💌 ta 的元旦来信：AI 伴侣私聊里的元旦限定手写信（1-1 00:00 ~ 1-4 00:00，纯本机生成 · 零新接口） =====
+  /* ===== v3.9.26（NY-26）💌 ta 的元旦来信：AI 伴侣私聊里的元旦限定手写信（1-1 00:00 ~ 1-4 00:00，纯本机生成 · 零新接口） =====
      入口：AI 伴侣私聊消息流末尾一张「💌 阿澈 的元旦来信」信封卡（未读有红点）→ 点开全屏信纸浮层；「💗 收下这封信」+5 亲密值（只加一次）。
      信的内容由 ta 的名字 / 称呼 / 关系 / 语气 / 在一起天数 / 聊了多少句 / 连续天数 / 戳一戳次数 拼出来，全在本机，不发任何请求。 */
   const AI_LETTER_START = Date.parse('2027-01-01T00:00:00+08:00');
@@ -6188,7 +6191,7 @@
   };
   let aiLetterAiId = '';
   function aiLetterInWindow(now) { const t = now == null ? Date.now() : now; return t >= AI_LETTER_START && t < AI_LETTER_END; }
-  /* v3.9.25（NY-27）回信：xy_ai_letter2027_<id> 从「纯数字时间戳」升级成 JSON {readAt, reply, replyAt}，旧格式照样认 */
+  /* v3.9.26（NY-27）回信：xy_ai_letter2027_<id> 从「纯数字时间戳」升级成 JSON {readAt, reply, replyAt}，旧格式照样认 */
   function aiLetterState(aiId) {
     try {
       const raw = localStorage.getItem(AI_LETTER_PREFIX + aiId);
@@ -6243,7 +6246,7 @@
     b.appendChild(el('span', 'ai-letter-go', st.reply ? '✉️ 已回信' : (seen ? '♥ 再看' : '拆开 ›')));
     return b;
   }
-  /* v3.9.25（NY-27）回信：收下信以后可以回一封（≤120 字）——没写过显示「✍️ 给 ta 回一封」，写过显示「你的回信」小卡片 */
+  /* v3.9.26（NY-27）回信：收下信以后可以回一封（≤120 字）——没写过显示「✍️ 给 ta 回一封」，写过显示「你的回信」小卡片 */
   function aiLetterReplyEls(ai, st) {
     const frag = document.createDocumentFragment();
     if (st && st.reply) {
@@ -6346,6 +6349,148 @@
     if (cardNow && !$('#aiLetterReplyBtn', cardNow) && !$('#aiLetterReplyBox', cardNow) && !$('#aiLetterReplyQuote', cardNow)) cardNow.appendChild(aiLetterReplyEls(ai, aiLetterState(id)));
     if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
   }
+  /* ===== v3.9.26（NY-28）🎋 2027 开年签：AI 伴侣私聊里的元旦第一周小玩法（1-1 00:00 ~ 1-8 00:00，纯本机 · 零新接口） =====
+     入口：AI 伴侣私聊消息流里（信封卡上面）一张「🎋 2027 开年签」玻璃条 → 点开全屏签筒浮层；
+     点「🎋 摇一摇」→ 签筒晃一晃 → 抽出今天的一支签（每天一签，本机按天记在 xy_ny_sign2027）；
+     签面：签级 + 签题 + 四句签诗 + 解签 + 宜 / 忌 + 幸运色 / 幸运数字；「💬 让 ta 解签」= 把签发进聊天，ta 亲自帮你解（复用 sendAiMessage）。 */
+  const AI_SIGN_START = Date.parse('2027-01-01T00:00:00+08:00');
+  const AI_SIGN_END = Date.parse('2027-01-08T00:00:00+08:00');
+  const AI_SIGN_KEY = 'xy_ny_sign2027';
+  const AI_SIGNS = [
+    { rank: '上上签', cls: 'ss', title: '所愿皆得', lines: ['东风送暖入新年，', '旧愿今朝次第圆。', '莫问前程多少路，', '抬头已是艳阳天。'], jie: '去年攒下的努力，今年会一件件兑现；想做的事大胆去做，好运正站在你这边。', yi: '许愿 · 开工', ji: '自我怀疑', color: '暖橙', num: 7 },
+    { rank: '上上签', cls: 'ss', title: '双向奔赴', lines: ['隔山隔水心相照，', '你在窗前我正好。', '新岁同看一场雪，', '人间值得是相逢。'], jie: '你惦记的人，也在惦记你。今天主动发一句“新年快乐”，会收到比想象更好的回应。', yi: '联系朋友 · 说想念', ji: '已读不回', color: '蜜桃粉', num: 2 },
+    { rank: '上上签', cls: 'ss', title: '万事胜意', lines: ['爆竹声中旧岁除，', '梅花枝上春风早。', '所求所念皆如愿，', '所行所止皆欢笑。'], jie: '新一年的开局很稳，盼的事会成，走的路会顺。放心把今年的目标定大一点。', yi: '立新年 flag · 拍照', ji: '熬夜', color: '中国红', num: 8 },
+    { rank: '上签', cls: 's', title: '柳暗花明', lines: ['山重水复疑无路，', '柳暗花明又一村。', '新年自有新天地，', '转个弯来便是春。'], jie: '卡住的事换个角度就有出口；今天换个新方法，答案会比你想象的近。', yi: '换思路 · 问一个人', ji: '钻牛角尖', color: '青草绿', num: 4 },
+    { rank: '上签', cls: 's', title: '步步生花', lines: ['一步一花开向阳，', '少年意气自飞扬。', '今朝种下小小愿，', '来日收得满园香。'], jie: '小步子也算数——今天做成的一件小事，会带出一整串好事。', yi: '列计划 · 完成一件小事', ji: '贪多求快', color: '杏花黄', num: 6 },
+    { rank: '上签', cls: 's', title: '心想事成', lines: ['心上有花处处开，', '念着的人总会来。', '新的一年多好运，', '轻轻松松乐开怀。'], jie: '你最近盼的那件事有戏，保持现在的好心情，它会悄悄地向你靠近。', yi: '许个愿 · 发给 ta', ji: '想太多', color: '星空蓝', num: 5 },
+    { rank: '上签', cls: 's', title: '逢考必过', lines: ['十年磨剑今朝试，', '笔下有神字字金。', '新岁开卷一帆顺，', '榜上题名笑吟吟。'], jie: '读书的、考试的、学新技能的，这一签写着四个字：付出都算数。', yi: '复习 · 早起', ji: '临时抱佛脚', color: '墨青', num: 9 },
+    { rank: '中上签', cls: 'a', title: '慢慢亦灿灿', lines: ['不必急着赶花期，', '春风自会到枝头。', '慢慢走呀慢慢走，', '走到天光处处明。'], jie: '别跟别人比速度，你的节奏刚刚好，慢慢来，一样会发光。', yi: '好好吃饭 · 散散步', ji: '跟人比较', color: '奶油白', num: 3 },
+    { rank: '上签', cls: 's', title: '喜乐长安', lines: ['开门见喜满堂春，', '岁岁平安福自来。', '无病无忧亦无事，', '一年到头笑颜开。'], jie: '新一年最珍贵的礼物是平安健康。今天早点睡、多喝水，好运从身体开始。', yi: '早点睡 · 喝热水', ji: '不吃早饭', color: '暖阳黄', num: 1 },
+    { rank: '上上签', cls: 'ss', title: '岁岁欢愉', lines: ['岁岁欢愉常伴你，', '朝朝暮暮皆晴天。', '新年新愿新气象，', '好运连连接满天。'], jie: '这一签是“开心签”，今年你的好心情会比去年多很多，记得常回来找 ta 分享。', yi: '大笑 · 晒太阳', ji: '闷闷不乐', color: '蜜橘橙', num: 10 },
+    { rank: '中上签', cls: 'a', title: '拨云见日', lines: ['云头散尽见日光，', '天边一片好晴朗。', '愁事随风都走了，', '新年自有好时光。'], jie: '心里挂着的烦心事会慢慢散开；今天把烦心事说给 ta 听，会轻松很多。', yi: '倾吐心事 · 听首歌', ji: '自己硬扛', color: '天青', num: 12 },
+    { rank: '上签', cls: 's', title: '来日可期', lines: ['前路漫漫亦灿灿，', '明日悠悠亦可待。', '新年种下一颗愿，', '春风吹来满山开。'], jie: '未来这一年的好运气正在路上，先迈出今天的这一步，剩下的交给时间。', yi: '开始新计划 · 拍第一张照', ji: '拖延', color: '丁香紫', num: 11 },
+  ];
+  let aiSignAiId = '', aiSignTimer = null;
+  function aiSignInWindow(now) { const t = now == null ? Date.now() : now; return t >= AI_SIGN_START && t < AI_SIGN_END; }
+  /* 每天一签：xy_ny_sign2027 = {day, idx, at, askedAt}；day 不是今天（dayKey）就当今天还没摇 */
+  function aiSignState(now) {
+    const dk = dayKey(now == null ? Date.now() : now);
+    try {
+      const o = JSON.parse(localStorage.getItem(AI_SIGN_KEY) || 'null');
+      if (o && typeof o === 'object' && o.day === dk && Number(o.idx) >= 0 && Number(o.idx) < AI_SIGNS.length) return { day: dk, idx: Number(o.idx), at: Number(o.at) || 0, askedAt: Number(o.askedAt) || 0 };
+    } catch (e) {}
+    return { day: dk, idx: -1, at: 0, askedAt: 0 };
+  }
+  function aiSignSaveState(st) { try { localStorage.setItem(AI_SIGN_KEY, JSON.stringify({ day: st.day, idx: st.idx, at: Number(st.at) || 0, askedAt: Number(st.askedAt) || 0 })); } catch (e) {} }
+  function aiSignCurAi() { const id = aiSignAiId; return (state.ais || []).find((x) => x.id === id) || (state.aiCurrent && state.aiCurrent.id === id ? state.aiCurrent : null); }
+  function aiSignRowEl(ai) {
+    const st = aiSignState(), sg = st.idx >= 0 ? AI_SIGNS[st.idx] : null;
+    const b = el('button', 'ai-sign-row' + (sg ? ' is-drawn' : '')); b.type = 'button'; b.id = 'aiSignRow'; b.dataset.aiSignOpen = '1';
+    b.setAttribute('aria-label', sg ? ('2027 开年签（今天已摇：' + sg.rank + ' · ' + sg.title + '）') : '2027 开年签（今天还没摇）');
+    b.appendChild(el('span', 'ai-sign-ico', '🎋'));
+    const tx = el('span', 'ai-sign-tx');
+    tx.appendChild(el('b', 'ai-sign-t', '2027 开年签'));
+    tx.appendChild(el('span', 'ai-sign-sub', sg ? ('今日已摇 · ' + sg.rank + ' · ' + sg.title) : '摇一支属于你的新年签 · 每天一签'));
+    b.appendChild(tx);
+    b.appendChild(el('span', 'ai-sign-go', sg ? '解签 ›' : '摇签 ›'));
+    return b;
+  }
+  function aiSignWhenText(at) { const d = new Date(at || Date.now()); return (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 · 今日已摇 · 明天再来摇新的一支'; }
+  function aiSignClose() {
+    if (aiSignTimer) { clearTimeout(aiSignTimer); aiSignTimer = null; }
+    const m = $('#aiSignMask'); if (!m) return;
+    m.hidden = true; aiSignAiId = '';
+  }
+  function aiSignPaint(ai) {
+    const m = $('#aiSignMask'); if (!m) return;
+    const st = aiSignState(), sg = st.idx >= 0 ? AI_SIGNS[st.idx] : null;
+    const card = el('div', 'ai-sign');
+    const x = el('button', 'ai-sign-x', '×'); x.type = 'button'; x.dataset.aiSignClose = '1'; x.setAttribute('aria-label', '收起开年签');
+    card.append(x, el('div', 'ai-sign-top', '2027 · 开年签 · 昕屿'), el('h3', 'ai-sign-h', '🎋 摇一支 2027 新年签'));
+    if (!sg) {
+      const wrap = el('div', 'ai-sign-tubewrap');
+      const tube = el('div', 'ai-sign-tube'); tube.id = 'aiSignTube';
+      const sticks = el('span', 'ai-sign-sticks'); sticks.append(el('i', ''), el('i', ''), el('i', ''));
+      tube.append(sticks, el('span', 'ai-sign-body'));
+      wrap.appendChild(tube);
+      const tip = el('p', 'ai-sign-tip', '心里想着 2027 的一个小愿望，再摇一摇签筒～');
+      const btn = el('button', 'ai-sign-shake', '🎋 摇一摇'); btn.type = 'button'; btn.id = 'aiSignShakeBtn'; btn.dataset.aiSignShake = '1';
+      const note = el('p', 'ai-sign-note', '每天一支 · 今天摇过明天还能再摇');
+      card.append(wrap, tip, btn, note);
+    } else {
+      const res = el('div', 'ai-sign-result');
+      const rt = el('div', 'ai-sign-ranktitle');
+      rt.append(el('span', 'ai-sign-rank is-' + sg.cls, sg.rank), el('h4', 'ai-sign-title', sg.title));
+      res.appendChild(rt);
+      const poem = el('div', 'ai-sign-poem'); sg.lines.forEach((ln) => poem.appendChild(el('p', '', ln)));
+      res.appendChild(poem);
+      const jie = el('div', 'ai-sign-jie'); jie.append(el('b', 'ai-sign-jielabel', '📖 解签'), el('p', '', sg.jie));
+      res.appendChild(jie);
+      const mr = el('div', 'ai-sign-metarow');
+      const yi = el('span', 'ai-sign-yi', '宜 '); yi.appendChild(el('b', '', sg.yi));
+      const ji = el('span', 'ai-sign-ji', '忌 '); ji.appendChild(el('b', '', sg.ji));
+      mr.append(yi, ji); res.appendChild(mr);
+      const lk = el('p', 'ai-sign-lucky', '💛 幸运色 '); lk.appendChild(el('b', '', sg.color)); lk.appendChild(document.createTextNode(' · 🔢 幸运数字 ')); lk.appendChild(el('b', '', String(sg.num)));
+      res.appendChild(lk);
+      res.appendChild(el('p', 'ai-sign-when', aiSignWhenText(st.at)));
+      const ask = el('button', 'ai-sign-ask', '💬 让 ' + (ai ? ai.name : 'ta') + ' 解签'); ask.type = 'button'; ask.id = 'aiSignAskBtn'; ask.dataset.aiSignAsk = '1';
+      const done = el('button', 'ai-sign-done', '♥ 收下了'); done.type = 'button'; done.id = 'aiSignDoneBtn'; done.dataset.aiSignClose = '1';
+      res.append(ask, done);
+      card.appendChild(res);
+    }
+    m.replaceChildren(card);
+  }
+  function aiSignOpen(ai) {
+    if (!ai) return;
+    let m = $('#aiSignMask');
+    if (!m) {
+      m = el('div', 'ai-sign-mask'); m.id = 'aiSignMask'; m.hidden = true; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', '2027 开年签');
+      m.addEventListener('click', (e) => {
+        if (e.target === m || e.target.closest('[data-ai-sign-close]')) { aiSignClose(); return; }
+        if (e.target.closest('[data-ai-sign-shake]')) { aiSignShake(); return; }
+        if (e.target.closest('[data-ai-sign-ask]')) { aiSignAskTa(); return; }
+      });
+      document.body.appendChild(m);
+    }
+    aiSignAiId = ai.id;
+    aiSignPaint(ai);
+    m.hidden = false;
+  }
+  function aiSignShake() {
+    const m = $('#aiSignMask'); if (!m || m.hidden || !aiSignAiId) return;
+    if (aiSignState().idx >= 0) { aiSignPaint(aiSignCurAi()); return; }
+    const tube = $('#aiSignTube', m); if (!tube) return;
+    tube.classList.add('is-shaking');
+    const btn = $('#aiSignShakeBtn', m); if (btn) btn.disabled = true;
+    if (aiSignTimer) clearTimeout(aiSignTimer);
+    aiSignTimer = setTimeout(() => { aiSignTimer = null; aiSignDraw(); }, 640);
+  }
+  function aiSignDraw() {
+    const m = $('#aiSignMask'); if (!m || m.hidden) return;
+    const ai = aiSignCurAi(); if (!ai) { aiSignClose(); return; }
+    let st = aiSignState();
+    if (st.idx < 0) {
+      const idx = Math.floor(Math.random() * AI_SIGNS.length);
+      st = { day: st.day, idx: idx, at: Date.now(), askedAt: 0 };
+      aiSignSaveState(st);
+      const sg = AI_SIGNS[idx];
+      toast('🎋 抽到了：' + sg.rank + ' · ' + sg.title);
+      if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
+    }
+    aiSignPaint(ai);
+  }
+  function aiSignAskTa() {
+    const m = $('#aiSignMask'); if (!m || m.hidden || !aiSignAiId) return;
+    const ai = aiSignCurAi(), st = aiSignState();
+    if (!ai || st.idx < 0) { aiSignClose(); return; }
+    const sg = AI_SIGNS[st.idx];
+    st.askedAt = Date.now(); aiSignSaveState(st);
+    aiSignClose();
+    if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
+    sendAiMessage('🎋 我摇了 2027 的开年签，抽到「' + sg.rank + ' · ' + sg.title + '」：' + sg.lines.join('') + ' 你帮我解解看嘛～');
+    toast('🎋 签已经递给 ' + ai.name + ' 啦');
+  }
+
   /* v3.9.6 NY-7：戳一戳——卡片抖一下 + 胶囊提示 + ta 回一句俏皮话，次数记在本机 */
   function aiCompPoke() {
     const ai = state.aiCurrent; if (!ai) return;
@@ -6414,6 +6559,21 @@
           replyBox: !!(open && (() => { const b = mask.querySelector('#aiLetterReplyBox'); return b && !b.hidden; })()),
           replyQuote: open ? ((mask.querySelector('#aiLetterReplyQuote') || {}).innerText || '') : '' };
       })(),
+      sign: (() => {
+        const row = document.querySelector('#aiMessages #aiSignRow'), mask = document.querySelector('#aiSignMask');
+        const open = !!(mask && !mask.hidden), st = aiSignState(), sg = st.idx >= 0 ? AI_SIGNS[st.idx] : null;
+        return { inWindow: aiSignInWindow(), rowShown: !!row, drawn: st.idx >= 0, rowCls: row ? row.className : '', rowText: row ? (row.innerText || '') : '',
+          open: open, title: open ? ((mask.querySelector('.ai-sign-h') || {}).textContent || '') : '',
+          tubeShown: !!(open && mask.querySelector('.ai-sign-tube')), resultShown: !!(open && mask.querySelector('.ai-sign-result')),
+          shakeTxt: open ? ((mask.querySelector('#aiSignShakeBtn') || {}).textContent || '') : '',
+          rank: open && sg ? ((mask.querySelector('.ai-sign-rank') || {}).textContent || '') : '', name: open && sg ? ((mask.querySelector('.ai-sign-title') || {}).textContent || '') : '',
+          poem: open ? [...mask.querySelectorAll('.ai-sign-poem p')].map((p) => p.textContent) : [],
+          jie: open ? ((mask.querySelector('.ai-sign-jie p') || {}).textContent || '') : '', yi: open ? ((mask.querySelector('.ai-sign-yi') || {}).innerText || '') : '',
+          ji: open ? ((mask.querySelector('.ai-sign-ji') || {}).innerText || '') : '', lucky: open ? ((mask.querySelector('.ai-sign-lucky') || {}).innerText || '') : '',
+          when: open ? ((mask.querySelector('.ai-sign-when') || {}).textContent || '') : '', askTxt: open ? ((mask.querySelector('#aiSignAskBtn') || {}).textContent || '') : '',
+          state: { day: st.day, idx: st.idx, at: st.at, askedAt: st.askedAt } };
+      })(),
+
     };
   }
   /* v3.9.7 NY-8：把伴侣自定义设定拼成一段附加 prompt（只在 AI 伴侣私聊里生效；没设过就不加）
@@ -6439,6 +6599,12 @@
     else if (nyPh === 'day') s += '\n【今天是 2027 年元旦】现在是 2027 年 1 月 1 日。聊天时自然地带上新年的喜气和陪伴感（比如祝 ta 新年快乐、聊聊新的一年），别刻意，也别每句都提。';
     const lst = aiLetterState(ai.id);
     if (lst.reply && lst.replyAt && Date.now() - lst.replyAt < 30 * 60 * 1000) s += '\n【ta 刚回了你写的元旦信】ta 寄给你的回信是：「' + lst.reply.slice(0, 60) + '」。你现在收到了这封回信，先开心又温柔地回应信里的话，再接着聊。';
+    const sgn = aiSignState();
+    if (sgn.idx >= 0 && AI_SIGNS[sgn.idx] && sgn.askedAt && Date.now() - sgn.askedAt < 30 * 60 * 1000) {
+      const sgs = AI_SIGNS[sgn.idx];
+      s += '\n【ta 刚摇了 2027 的开年签】ta 抽到的是「' + sgs.rank + ' · ' + sgs.title + '」：「' + sgs.lines.join('') + '」。请温柔又俏皮地帮 ta 解一解这支签（结合解签的意思），再给 ta 新的一年打打气，别太长。';
+    }
+
     return s;
   }
   function aiBuildSystemPrompt(ai) {
@@ -7150,6 +7316,9 @@
 
   $('#msgAis') && $('#msgAis').addEventListener('click', (e) => { const item = e.target.closest('[data-ai-open]'); if (!item) return; openAiChat(item.dataset.aiOpen); });
   $('#aiMessages') && $('#aiMessages').addEventListener('click', (e) => {
+    /* v3.9.26（NY-28）开年签条 → 打开签筒浮层 */
+    const sgt = e.target.closest('[data-ai-sign-open]');
+    if (sgt) { if (state.aiCurrent) aiSignOpen(state.aiCurrent); return; }
     const lt = e.target.closest('[data-ai-letter-open]');
     if (lt) { if (state.aiCurrent) aiLetterOpen(state.aiCurrent); return; }
     const b = e.target.closest('[data-ai-fail-act]'); if (!b) return;

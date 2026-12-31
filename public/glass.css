@@ -1696,3 +1696,95 @@ html.xy-dark .ai-letter-replylabel{color:#ffc0d0}
 html.xy-dark .ai-letter-replytext{color:#ffe6d6}
 @media (max-height:680px){ .ai-letter-reply-btn{min-height:42px} .ai-letter-reply-send{min-height:42px} .ai-letter-reply-ta{min-height:56px} }
 @media (max-width:350px){ .ai-letter-reply-send{padding:0 12px; font-size:13px} }
+/* ===== v3.9.26（NY-28）🎋 2027 开年签：AI 伴侣私聊元旦第一周小玩法——消息流里的开年签条 + 签筒浮层 + 签面（签级/签诗/解签/宜忌/幸运色/让 ta 解签） ===== */
+.ai-sign-row{position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:58px; margin:4px 0 4px; padding:10px 12px; border-radius:18px; border:1px solid rgba(110,178,140,.55); background:linear-gradient(135deg,rgba(240,252,242,.95),rgba(222,246,234,.9) 60%,rgba(253,247,224,.93)); box-shadow:0 8px 20px rgba(80,160,120,.16), inset 0 1px 0 rgba(255,255,255,.72); color:#2c5a40; text-align:left; cursor:pointer; font:inherit}
+.ai-sign-row:active{transform:scale(.985)}
+.ai-sign-ico{position:relative; flex:none; width:40px; height:40px; display:flex; align-items:center; justify-content:center; font-size:22px; border-radius:13px; background:linear-gradient(135deg,#c8efb4,#7fd0a8); box-shadow:inset 0 1px 0 rgba(255,255,255,.7)}
+.ai-sign-row:not(.is-drawn) .ai-sign-ico::after{content:''; position:absolute; top:-3px; right:-3px; width:9px; height:9px; border-radius:50%; background:#ff5a6e; box-shadow:0 0 0 3px rgba(255,90,110,.18); animation:aiSignDot 1.7s ease-in-out infinite}
+@keyframes aiSignDot{0%,100%{transform:scale(1); opacity:1}50%{transform:scale(.7); opacity:.55}}
+.ai-sign-tx{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px}
+.ai-sign-t{font-size:13.5px; font-weight:800; line-height:1.25; color:#245640; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-sign-sub{font-size:11px; font-weight:600; line-height:1.3; color:#4f8768; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ai-sign-go{flex:none; font-size:12px; font-weight:800; padding:6px 10px; border-radius:999px; background:linear-gradient(135deg,#5fca92,#3aa375); color:#fff; box-shadow:0 3px 10px rgba(60,160,120,.3); white-space:nowrap}
+.ai-sign-row.is-drawn .ai-sign-go{background:rgba(110,185,145,.24); color:#2f6a4c; box-shadow:none}
+.ai-sign-mask{position:fixed; inset:0; z-index:432; display:flex; align-items:center; justify-content:center; padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px)); background:rgba(14,34,26,.55); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); animation:aiSignFade .22s ease both}
+.ai-sign-mask[hidden]{display:none}
+@keyframes aiSignFade{from{opacity:0}to{opacity:1}}
+.ai-sign{position:relative; width:min(100%,392px); max-height:88vh; overflow-y:auto; -webkit-overflow-scrolling:touch; border-radius:22px; padding:18px 20px 16px; color:#2f5136; border:1px solid rgba(120,172,130,.6); box-shadow:0 24px 60px rgba(10,30,20,.42), inset 0 1px 0 rgba(255,255,255,.85); background:radial-gradient(120% 60% at 50% 0%, rgba(214,244,214,.75) 0%, rgba(214,244,214,0) 70%), linear-gradient(180deg,#f8fcf3 0%,#edf7e6 52%,#fdf6df 100%); animation:aiSignIn .32s cubic-bezier(.2,.85,.25,1.05) both}
+@keyframes aiSignIn{from{opacity:0; transform:translateY(20px) scale(.95)}to{opacity:1; transform:none}}
+.ai-sign-x{position:absolute; top:10px; right:10px; width:34px; height:34px; border-radius:50%; border:1px solid rgba(110,150,120,.4); background:rgba(255,255,255,.62); color:#4a7a5c; font-size:19px; line-height:1; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0}
+.ai-sign-top{font-size:10.5px; letter-spacing:1.6px; font-weight:800; color:#5f8f6e}
+.ai-sign-h{margin:4px 34px 8px 0; font-size:17px; font-weight:800; color:#1f4d36; line-height:1.32}
+.ai-sign-tubewrap{display:flex; flex-direction:column; align-items:center; margin:4px 0 2px}
+.ai-sign-tube{position:relative; width:92px; height:150px}
+.ai-sign-sticks{position:absolute; left:50%; top:0; width:0; height:150px; z-index:1}
+.ai-sign-sticks i{position:absolute; bottom:40px; width:7px; border-radius:4px 4px 0 0; background:linear-gradient(180deg,#fff6dc 0%,#f1d59b 70%,#d9b273 100%); box-shadow:0 0 0 1px rgba(150,105,50,.28)}
+.ai-sign-sticks i::before{content:''; position:absolute; left:0; right:0; top:0; height:7px; border-radius:4px 4px 2px 2px; background:#e0533f}
+.ai-sign-sticks i:nth-child(1){left:-18px; height:74px; transform:rotate(-10deg); transform-origin:bottom center}
+.ai-sign-sticks i:nth-child(2){left:-3px; height:92px; transform:rotate(2deg); transform-origin:bottom center}
+.ai-sign-sticks i:nth-child(3){left:12px; height:66px; transform:rotate(11deg); transform-origin:bottom center}
+.ai-sign-body{position:absolute; left:0; right:0; bottom:0; height:96px; z-index:2; border-radius:12px 12px 20px 20px / 10px 10px 26px 26px; background:linear-gradient(90deg,#2c7454 0%,#4ea47a 22%,#8cd7ac 46%,#57ab80 68%,#2a6b50 100%); box-shadow:inset 0 7px 0 rgba(255,255,255,.26), inset 0 -10px 16px rgba(0,0,0,.24), 0 12px 20px rgba(30,80,60,.28)}
+.ai-sign-body::before{content:''; position:absolute; left:-5px; right:-5px; top:-8px; height:18px; border-radius:50%; background:linear-gradient(180deg,#b9edcf,#3f8e6c 82%); box-shadow:inset 0 -4px 6px rgba(0,0,0,.3), 0 2px 0 rgba(255,255,255,.35)}
+.ai-sign-body::after{content:'2027'; position:absolute; left:0; right:0; top:36px; text-align:center; font-size:13px; font-weight:800; letter-spacing:2px; color:rgba(255,255,255,.82); text-shadow:0 1px 0 rgba(0,0,0,.25)}
+.ai-sign-tube.is-shaking{animation:aiSignShake .6s ease-in-out both}
+@keyframes aiSignShake{0%,100%{transform:rotate(0) translateY(0)}12%{transform:rotate(-10deg) translateY(-3px)}26%{transform:rotate(9deg) translateY(0)}40%{transform:rotate(-8deg) translateY(-2px)}55%{transform:rotate(7deg)}70%{transform:rotate(-5deg)}85%{transform:rotate(3deg)}}
+.ai-sign-tip{margin:6px 0 10px; font-size:12.5px; line-height:1.5; font-weight:600; color:#4f8768; text-align:center}
+.ai-sign-shake{display:block; width:100%; min-height:48px; border-radius:999px; border:none; font-size:15.5px; font-weight:800; color:#fff; background:linear-gradient(135deg,#5fca92,#359c6c); box-shadow:0 8px 20px rgba(50,150,105,.34); cursor:pointer; padding:0 12px}
+.ai-sign-shake:active{transform:scale(.98)}
+.ai-sign-shake[disabled]{opacity:.7}
+.ai-sign-note{margin:9px 0 0; font-size:11px; font-weight:600; color:#6f9a82; text-align:center}
+.ai-sign-result{animation:aiSignPop .34s cubic-bezier(.2,.9,.3,1.08) both}
+@keyframes aiSignPop{from{opacity:0; transform:translateY(14px) scale(.94)}to{opacity:1; transform:none}}
+.ai-sign-ranktitle{display:flex; align-items:center; gap:10px; margin:2px 0 10px}
+.ai-sign-rank{flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:62px; height:28px; padding:0 12px; border-radius:999px; font-size:13px; font-weight:800; letter-spacing:1px; color:#fff}
+.ai-sign-rank.is-ss{background:linear-gradient(135deg,#ffc467,#ff7c55); box-shadow:0 4px 12px rgba(255,120,70,.34)}
+.ai-sign-rank.is-s{background:linear-gradient(135deg,#ffe08a,#e5a944); color:#7a4a12; box-shadow:0 4px 12px rgba(220,170,70,.3)}
+.ai-sign-rank.is-a{background:linear-gradient(135deg,#a8e0c0,#5db78c); color:#114a33; box-shadow:0 4px 12px rgba(90,180,140,.28)}
+.ai-sign-title{margin:0; font-size:19px; font-weight:800; color:#1f4d36; line-height:1.25; letter-spacing:1px}
+.ai-sign-poem{margin:0 0 10px; padding:12px 10px 10px; border-radius:16px; border:1px solid rgba(130,180,140,.42); background:rgba(255,255,255,.5); text-align:center}
+.ai-sign-poem p{margin:0 0 4px; font-size:15px; line-height:1.78; font-weight:700; color:#2c5a40; letter-spacing:1.5px}
+.ai-sign-poem p:last-child{margin-bottom:0}
+.ai-sign-jie{margin:0 0 10px; padding:10px 12px; border-radius:14px; border:1px dashed rgba(90,160,120,.5); background:linear-gradient(135deg,rgba(236,250,238,.9),rgba(253,247,226,.9))}
+.ai-sign-jielabel{display:block; margin-bottom:4px; font-size:11.5px; font-weight:800; color:#2f7a55; letter-spacing:.4px}
+.ai-sign-jie p{margin:0; font-size:13.5px; line-height:1.72; font-weight:600; color:#2f5136}
+.ai-sign-metarow{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 8px}
+.ai-sign-yi, .ai-sign-ji{flex:1 1 40%; min-width:0; padding:7px 10px; border-radius:12px; font-size:12px; line-height:1.45; color:#2c5a40; background:rgba(255,255,255,.55); border:1px solid rgba(130,180,140,.4)}
+.ai-sign-yi b{color:#1f7a4c}
+.ai-sign-ji b{color:#b4553c}
+.ai-sign-lucky{margin:0 0 8px; font-size:12px; font-weight:600; color:#4f8768; text-align:center}
+.ai-sign-lucky b{color:#1f5a3c}
+.ai-sign-when{margin:0 0 10px; font-size:11px; font-weight:700; color:#6f9a82; text-align:center}
+.ai-sign-ask{display:block; width:100%; min-height:48px; border-radius:999px; border:none; font-size:15px; font-weight:800; color:#fff; background:linear-gradient(135deg,#5fca92,#359c6c); box-shadow:0 8px 20px rgba(50,150,105,.32); cursor:pointer; padding:0 12px}
+.ai-sign-ask:active{transform:scale(.98)}
+.ai-sign-done{display:block; width:100%; min-height:42px; margin-top:8px; border-radius:999px; border:1px solid rgba(110,160,125,.42); background:rgba(255,255,255,.5); color:#3d7055; font-size:13.5px; font-weight:800; cursor:pointer; padding:0 12px}
+.ai-sign-done:active{transform:scale(.98)}
+html.xy-dark .ai-sign-row{background:linear-gradient(135deg,rgba(28,70,54,.62),rgba(24,58,52,.56) 60%,rgba(52,60,34,.58)); border-color:rgba(140,215,170,.44); color:#d9f4e3}
+html.xy-dark .ai-sign-t{color:#d9f4e3}
+html.xy-dark .ai-sign-sub{color:#a9d7bd}
+html.xy-dark .ai-sign-row.is-drawn .ai-sign-go{background:rgba(140,215,170,.18); color:#c2ecd3}
+html.xy-dark .ai-sign-mask{background:rgba(6,14,12,.68)}
+html.xy-dark .ai-sign{background:radial-gradient(120% 60% at 50% 0%, rgba(46,104,80,.5) 0%, rgba(46,104,80,0) 70%), linear-gradient(180deg,#16302a 0%,#152c2a 54%,#1d2b22 100%); border-color:rgba(140,210,170,.4); color:#d6f0e0}
+html.xy-dark .ai-sign-x{border-color:rgba(150,200,170,.35); background:rgba(255,255,255,.08); color:#bfe6cf}
+html.xy-dark .ai-sign-top{color:#8fc0a4}
+html.xy-dark .ai-sign-h{color:#e2f7e9}
+html.xy-dark .ai-sign-tip{color:#9fcdb3}
+html.xy-dark .ai-sign-note{color:#83ad96}
+html.xy-dark .ai-sign-title{color:#e2f7e9}
+html.xy-dark .ai-sign-poem{background:rgba(255,255,255,.06); border-color:rgba(150,210,175,.32)}
+html.xy-dark .ai-sign-poem p{color:#d9f4e3}
+html.xy-dark .ai-sign-jie{background:rgba(60,110,86,.3); border-color:rgba(150,215,180,.4)}
+html.xy-dark .ai-sign-jielabel{color:#9fe0bc}
+html.xy-dark .ai-sign-jie p{color:#d6f0e0}
+html.xy-dark .ai-sign-yi, html.xy-dark .ai-sign-ji{background:rgba(255,255,255,.06); border-color:rgba(150,210,175,.3); color:#c2e6d2}
+html.xy-dark .ai-sign-yi b{color:#8fe6b4}
+html.xy-dark .ai-sign-ji b{color:#ffb49c}
+html.xy-dark .ai-sign-lucky{color:#9fcdb3}
+html.xy-dark .ai-sign-lucky b{color:#c6f2d8}
+html.xy-dark .ai-sign-when{color:#83ad96}
+html.xy-dark .ai-sign-done{border-color:rgba(150,210,175,.34); background:rgba(255,255,255,.06); color:#bfe6cf}
+html[data-fx-off] .ai-sign-mask, html[data-fx-off] .ai-sign, html[data-fx-off] .ai-sign-result, html[data-fx-off] .ai-sign-tube{animation:none!important}
+html[data-fx-off] .ai-sign-mask{-webkit-backdrop-filter:none; backdrop-filter:none}
+html[data-fx-off] .ai-sign-row:not(.is-drawn) .ai-sign-ico::after{animation:none}
+@media (max-height:680px){ .ai-sign{padding:14px 16px 12px; border-radius:18px} .ai-sign-h{font-size:16px} .ai-sign-tube{height:128px} .ai-sign-sticks{height:128px} .ai-sign-body{height:84px} .ai-sign-sticks i{bottom:34px} .ai-sign-shake,.ai-sign-ask{min-height:44px} .ai-sign-poem p{font-size:14px; line-height:1.7} .ai-sign-jie p{font-size:13px} }
+@media (max-width:350px){ .ai-sign{padding:14px 14px 12px} .ai-sign-poem p{font-size:14px; letter-spacing:1px} .ai-sign-ask{font-size:14px} }
+@media (prefers-reduced-motion:reduce){ .ai-sign-mask, .ai-sign, .ai-sign-result, .ai-sign-tube.is-shaking{animation:none} .ai-sign-row:not(.is-drawn) .ai-sign-ico::after{animation:none} }
