@@ -1,0 +1,28 @@
+name: Apply v4.0.2 readme fix
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v402-readme.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify readme
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/nzuGFEyIjl" -o /tmp/readme.tgz && break
+            sleep 3
+          done
+          test -s /tmp/readme.tgz
+          echo "89b686fe1dafae03d04107001dd74311a112c87646b13fd0306c9d10a6353164  /tmp/readme.tgz" | sha256sum -c -
+          tar -xzf /tmp/readme.tgz -C .
+      - name: Commit readme
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add README.md
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "docs: README v4.0.2 数字校正（文件大小/测试计数）" && git push; fi
