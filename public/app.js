@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.0.0';
+  const APP_VERSION = '4.0.1';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.0.0';
+      l.href = 'liquid-dock.css?v=4.0.1';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.0.0';
+    s.src = 'liquid-dock.js?v=4.0.1';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -4127,7 +4127,7 @@
     }
   }
   function resetDmState() {
-    aiLetterClose();
+    aiLetterClose(); aiMemClose();
     state.dmPeer = null; state.dmMessages = [];
     state.groupCurrent = null; state.groupMessages = [];
     try { aiProMarkSeenCurrent(); } catch (e) {}   /* v4.0.0（V4-1）离开 AI 私聊先记一笔「看到了」，下次回来按离开时长算 */
@@ -5838,7 +5838,7 @@
     const ai = typeof aiOrId === 'string' ? (state.ais || []).find((x) => x.id === aiOrId) : aiOrId;
     if (!ai) return;
     closeAiPhone();
-    aiLetterClose();
+    aiLetterClose(); aiMemClose();
     state.dmPeer = null; state.dmMessages = []; state.groupCurrent = null; state.groupMessages = [];
     const dp = $('#msgChatPane'); if (dp) dp.hidden = true;
     const gp = $('#msgGroupPane'); if (gp) gp.hidden = true;
@@ -6070,6 +6070,7 @@
     bar.replaceChildren(row); bar.hidden = false;
   }
   function aiCompRenderCard() {
+    try { aiMemRenderRow(); } catch (e) {}   /* v4.0.1（V4-2）记忆卡：伴侣卡下方「🧠 ta 记得：…」玻璃胶囊（0 条时隐藏） */
     const card = $('#aiCompCard'); if (!card) return;
     const ai = state.aiCurrent; if (!ai) { card.hidden = true; return; }
     const on = aiCompOn(ai), chips = $('#aiCompChips');
@@ -6263,6 +6264,187 @@
     });
     box.appendChild(el('div', 'ai-pro-hint', '回 ta 一句，ta 就知道你回来啦 ♥'));
     return box;
+  }
+  /* ===== v4.0.1（V4-2）AI 伴侣 2.0 ②「记忆卡 · ta 记得的事」—— 你随口说过的话，ta 悄悄记下来（纯本机 · 零新接口） =====
+     发一句「我叫小屿，我喜欢草莓，我养了一只猫叫团子」→ 自动记住 3 条，存本机 xy_ai_mem_<id>（最多 30 条）；
+     伴侣卡下方一行玻璃胶囊「🧠 ta 记得：你喜欢草莓 · 你养了猫叫团子」（最多显示 3 条，点开浮层可手动加 / 删）；
+     每次和 ta 聊天时把记得的事拼进 aiCompPrompt（【你记得关于 ta 的事】…），ta 会自己在合适的时候提起。 */
+  const AI_MEM_PREFIX = 'xy_ai_mem_';
+  const AI_MEM_MAX = 30;
+  const AI_MEM_ICON = { name: '🙋', like: '💛', pet: '🐾', bday: '🎂', exam: '📚', other: '📝' };
+  let aiMemAiId = '', aiMemToastTimer = 0;
+  function aiMemLoad(aiId) {
+    try {
+      const a = JSON.parse(localStorage.getItem(AI_MEM_PREFIX + aiId) || 'null');
+      if (Array.isArray(a)) return a.filter((x) => x && typeof x.t === 'string' && x.t).map((x) => ({ k: x.k || 'other', t: x.t, ts: Number(x.ts) || 0 })).slice(0, AI_MEM_MAX);
+    } catch (e) {}
+    return [];
+  }
+  function aiMemSave(aiId, list) { try { localStorage.setItem(AI_MEM_PREFIX + aiId, JSON.stringify((list || []).slice(0, AI_MEM_MAX))); } catch (e) {} }
+  function aiMemKey(t) { return String(t || '').replace(/\s+/g, '').replace(/[，,。.！!？?；;~～]/g, ''); }
+  /* 从一句话里认出关于你的事：名字 / 身份 / 喜好 / 养的宠物 / 生日 / 年龄 / 考试（按逗号句号拆成小句，每句最多记一条） */
+  function aiMemScan(text) {
+    const out = [];
+    const parts = String(text || '').replace(/\r/g, '').split(/[，,。.！!？?；;\n]+/).map((x) => x.trim()).filter(Boolean);
+    const clean = (x) => String(x || '').replace(/^[的那呀啊哦嘛啦呢~～\s]+|[的吧呀啊哦嘛啦呢~～\s]+$/g, '').trim();
+    for (let i = 0; i < parts.length; i++) {
+      const s = clean(parts[i]);
+      if (!s || s.length < 2) continue;
+      let m;
+      if ((m = s.match(/^我(?:的名字|名字)?叫\s*([A-Za-z0-9\u4e00-\u9fa5·]{1,10})$/))) {
+        const v = clean(m[1]);
+        if (v && !/什么|啥|谁|哪/.test(v)) out.push({ k: 'name', t: '你叫' + v });
+        continue;
+      }
+      if ((m = s.match(/^我的名字(?:是|叫)\s*([A-Za-z0-9\u4e00-\u9fa5·]{1,10})$/))) {
+        const v = clean(m[1]);
+        if (v && !/什么|啥|谁|哪/.test(v)) out.push({ k: 'name', t: '你叫' + v });
+        continue;
+      }
+      if ((m = s.match(/^我是\s*(.+)$/))) {
+        const v = clean(m[1]);
+        if (v.length >= 2 && v.length <= 16 && !/^(?:说|来|去|想|在|真的|故意|有点|觉得|因为|为了|先|刚|不|没|开|玩|问|看|听|干|做|谁|哪|什么|你|他|她|它|这|那|这样|那样)/.test(v) && !/[吗呢]|什么|谁/.test(v)) out.push({ k: 'other', t: '你是' + v });
+        continue;
+      }
+      if ((m = s.match(/^我(?:(?:很|最|超|超级|特别|真的|一直|好|还挺|挺)\s*)?(喜欢|爱吃|爱喝|爱看|爱玩|爱听|爱|迷上了|上头)\s*(.+)$/))) {
+        const v = clean(m[2]);
+        if (v && v.length <= 20 && v !== '你' && v !== '他' && v !== '她' && !/[吗呢]|什么|谁/.test(v)) out.push({ k: 'like', t: '你' + m[1] + v });
+        continue;
+      }
+      if ((m = s.match(/^我(?:家)?养了?\s*(.+)$/))) {
+        let v = clean(m[1]);
+        if (v && v.length <= 24) {
+          const nx = parts[i + 1] ? clean(parts[i + 1]) : '';
+          if (nx && !/(?:叫|名字叫)$/.test(v) && /^(?:取名叫|取名|名字叫|名叫|叫)\s*.+$/.test(nx) && nx.length <= 14) { v += nx.replace(/^(?:取名叫|取名|名字叫|名叫|叫)/, '叫'); i++; }
+          out.push({ k: 'pet', t: '你养了' + v });
+        }
+        continue;
+      }
+      if ((m = s.match(/^我(?:的)?生日(?:是|在|是每年|在每年|是每年的|在每年的)?\s*(\d{1,2}\s*月\s*\d{1,2}\s*[日号])/))) { out.push({ k: 'bday', t: '你生日是' + m[1].replace(/\s+/g, '') }); continue; }
+      if ((m = s.match(/^我(?:今年)?\s*(\d{1,2}\s*岁)$/))) { out.push({ k: 'other', t: '你今年' + m[1].replace(/\s+/g, '') }); continue; }
+      if ((m = s.match(/^我(?:这次|那次|今天|刚刚|昨天|期末|期中|月考|模考|联考|周测|考试)?(?:考了|考得|考出了?|拿了)\s*(.+)$/))) {
+        const v = clean(m[1]);
+        if (v && v.length <= 18 && !/[吗呢]/.test(v)) out.push({ k: 'exam', t: '你' + s.slice(1) });
+        continue;
+      }
+    }
+    return out;
+  }
+  function aiMemLearn(aiId, text, now) {
+    const list = aiMemLoad(aiId), ts = now == null ? Date.now() : now;
+    const got = aiMemScan(text), added = [];
+    got.forEach((it) => {
+      const k = aiMemKey(it.t);
+      if (!k || k.length < 3) return;
+      if (list.some((x) => aiMemKey(x.t) === k)) return;
+      if (it.k === 'name') { for (let i = list.length - 1; i >= 0; i--) if (list[i].k === 'name') list.splice(i, 1); }
+      list.push({ k: it.k, t: it.t, ts: ts });
+      added.push(it);
+    });
+    if (added.length) { while (list.length > AI_MEM_MAX) list.shift(); aiMemSave(aiId, list); }
+    return added;
+  }
+  function aiMemAdd(aiId, raw) {
+    const s = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!s) return null;
+    const sc = aiMemScan(s);
+    if (sc.length) { const a = aiMemLearn(aiId, s); return a.length ? a[0] : null; }
+    const t = s.charAt(0) === '我' ? ('你' + s.slice(1)) : s;
+    if (aiMemKey(t).length < 2) return null;
+    const list = aiMemLoad(aiId);
+    if (list.some((x) => aiMemKey(x.t) === aiMemKey(t))) return null;
+    const it = { k: 'other', t: t, ts: Date.now() };
+    list.push(it); while (list.length > AI_MEM_MAX) list.shift();
+    aiMemSave(aiId, list);
+    return it;
+  }
+  function aiMemDel(aiId, idx) { const list = aiMemLoad(aiId); if (!(idx >= 0 && idx < list.length)) return false; list.splice(idx, 1); aiMemSave(aiId, list); return true; }
+  function aiMemRowTyp(ai) {
+    const L = aiMemLoad(ai.id);
+    if (!L.length) return '';
+    return '🧠 ta 记得：' + L.slice(0, 3).map((x) => x.t).join(' · ') + (L.length > 3 ? (' · +' + (L.length - 3)) : '');
+  }
+  function aiMemRenderRow() {
+    const row = $('#aiCompMem'); if (!row) return;
+    const ai = state.aiCurrent;
+    if (!ai || !aiCompOn(ai)) { if (!row.hidden) { row.hidden = true; row.replaceChildren(); } row.dataset.sig = ''; return; }
+    const L = aiMemLoad(ai.id);
+    if (!L.length) { if (!row.hidden) { row.hidden = true; row.replaceChildren(); } row.dataset.sig = ''; return; }
+    const sig = ai.id + '|' + L.map((x) => x.t).join('|');
+    if (row.dataset.sig === sig && !row.hidden) return;
+    row.dataset.sig = sig;
+    row.replaceChildren(el('span', 'ai-comp-mem-tx', aiMemRowTyp(ai)), el('span', 'ai-comp-mem-go', '管理 ›'));
+    row.hidden = false;
+  }
+  function aiMemToast(txt) {
+    let t = $('#aiMemToast');
+    if (!t) { t = el('div', 'ai-mem-toast'); t.id = 'aiMemToast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = txt; t.classList.add('is-on');
+    if (aiMemToastTimer) clearTimeout(aiMemToastTimer);
+    aiMemToastTimer = setTimeout(() => { t.classList.remove('is-on'); }, 3000);
+  }
+  function aiMemClose() { const m = $('#aiMemMask'); if (m) m.hidden = true; aiMemAiId = ''; }
+  function aiMemPaint() {
+    const m = $('#aiMemMask'); if (!m) return;
+    const ai = (state.ais || []).find((x) => x.id === aiMemAiId) || (state.aiCurrent && state.aiCurrent.id === aiMemAiId ? state.aiCurrent : null);
+    if (!ai) { aiMemClose(); return; }
+    const L = aiMemLoad(ai.id);
+    const card = el('div', 'ai-mem');
+    const x = el('button', 'ai-mem-x', '×'); x.type = 'button'; x.dataset.aiMemClose = '1'; x.setAttribute('aria-label', '关上记忆卡');
+    card.appendChild(x);
+    card.appendChild(el('div', 'ai-mem-top', '🧠 MEMORY · 只属于你们的记忆'));
+    card.appendChild(el('h3', 'ai-mem-h', '🧠 ' + ai.name + ' 记得关于你的事'));
+    card.appendChild(el('p', 'ai-mem-sub', '这些都是你自己说过的，ta 都记在心里～ 说错了点 × 删掉，也可以自己添一条。'));
+    const list = el('div', 'ai-mem-list');
+    if (!L.length) list.appendChild(el('div', 'ai-mem-empty', '还没记住什么呢～ 在聊天里说一句「我叫…」「我喜欢…」「我养了一只猫叫…」「我生日是…」，ta 就会悄悄记下来。'));
+    L.forEach((it, i) => {
+      const row = el('div', 'ai-mem-item');
+      row.appendChild(el('span', 'ai-mem-item-ico', AI_MEM_ICON[it.k] || AI_MEM_ICON.other));
+      row.appendChild(el('span', 'ai-mem-item-tx', it.t));
+      const d = el('button', 'ai-mem-del', '×'); d.type = 'button'; d.dataset.aiMemDel = String(i); d.setAttribute('aria-label', '删掉这条记忆：' + it.t);
+      row.appendChild(d);
+      list.appendChild(row);
+    });
+    card.appendChild(list);
+    const addrow = el('div', 'ai-mem-addrow');
+    const inp = document.createElement('input'); inp.className = 'ai-mem-input'; inp.id = 'aiMemInput'; inp.type = 'text'; inp.maxLength = 40; inp.placeholder = '比如：我喜欢草莓 / 我养了猫叫团子'; inp.autocomplete = 'off'; inp.setAttribute('aria-label', '添一条想让 ta 记住的事');
+    const add = el('button', 'ai-mem-add', '＋ 记住'); add.type = 'button'; add.dataset.aiMemAdd = '1';
+    addrow.append(inp, add);
+    card.appendChild(addrow);
+    card.appendChild(el('p', 'ai-mem-tip', '只存在这台手机上 · 不上传服务器 · 最多记 30 条 · 聊天时 ta 会自然提起（现在记了 ' + L.length + ' 条）'));
+    m.replaceChildren(card);
+  }
+  function aiMemOpen(ai) {
+    if (!ai) return;
+    aiMemAiId = ai.id;
+    let m = $('#aiMemMask');
+    if (!m) {
+      m = el('div', 'ai-mem-mask'); m.id = 'aiMemMask'; m.hidden = true; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'ta 记得的事');
+      m.addEventListener('click', (e) => {
+        if (e.target === m || e.target.closest('[data-ai-mem-close]')) { aiMemClose(); return; }
+        const db = e.target.closest('[data-ai-mem-del]');
+        if (db) {
+          const idx = parseInt(db.dataset.aiMemDel, 10);
+          if (aiMemAiId && aiMemDel(aiMemAiId, idx)) { aiMemPaint(); try { aiMemRenderRow(); } catch (err) {} aiMemToast('🧠 这条记忆已经忘掉啦'); }
+          return;
+        }
+        if (e.target.closest('[data-ai-mem-add]')) aiMemSubmit();
+      });
+      m.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && e.target.id === 'aiMemInput') { e.preventDefault(); aiMemSubmit(); } });
+      document.body.appendChild(m);
+    }
+    aiMemPaint();
+    m.hidden = false;
+  }
+  function aiMemSubmit() {
+    const m = $('#aiMemMask'); if (!m || m.hidden || !aiMemAiId) return;
+    const inp = $('#aiMemInput', m); const v = String(inp ? inp.value : '').trim();
+    if (!v) { aiMemToast('先写一句想让 ta 记住的事呀'); return; }
+    const it = aiMemAdd(aiMemAiId, v);
+    if (!it) { aiMemToast('这条已经记住啦～'); return; }
+    if (inp) inp.value = '';
+    aiMemPaint(); try { aiMemRenderRow(); } catch (e) {}
+    aiMemToast('🧠 记住了：' + it.t);
   }
   /* ===== v3.9.17（NY-21）AI 伴侣跨年陪伴：跨年条（倒计时 + 跨年快捷话）+ 零点祝福气泡（纯本机，零新接口） ===== */
   let aiCompNyTimer = 0, aiCompNySeen = '';
@@ -7281,6 +7463,17 @@
           chipShown: !!chip, chipText: chip ? chip.textContent : '',
           listBadgeShown: !!cbd, listBadgeText: cbd ? cbd.textContent : '' };
       })(),
+      /* v4.0.1（V4-2）记忆卡：记住了几条/内容 + 伴侣卡下方胶囊是否显示/文案 + 管理浮层是否打开/列表/输入框 */
+      mem: (() => {
+        const row = $('#aiCompMem'), mask = $('#aiMemMask');
+        const open = !!(mask && !mask.hidden), L = aiMemLoad(ai.id);
+        return { count: L.length, items: L.map((x) => x.t), kinds: L.map((x) => x.k), ts: L.map((x) => x.ts),
+          rowShown: !!(row && !row.hidden), rowText: row && !row.hidden ? (row.innerText || '') : '',
+          open: open, title: open ? ((mask.querySelector('.ai-mem-h') || {}).textContent || '') : '',
+          listTexts: open ? [...mask.querySelectorAll('.ai-mem-item-tx')].map((x) => x.textContent) : [],
+          emptyShown: !!(open && mask.querySelector('.ai-mem-empty')),
+          inputVal: open ? ((mask.querySelector('#aiMemInput') || {}).value || '') : '' };
+      })(),
 
     };
   }
@@ -7321,6 +7514,9 @@
     if (phs.saidAt && Date.now() - phs.saidAt < 30 * 60 * 1000) {
       s += '\n【ta 刚和你拍了 2027 的第一张合照】ta 把合照拿给你看了，这是你们 2027 年的第一张合照。请开心又亲昵地回 ta 一句，别太长。';
     }
+    /* v4.0.1（V4-2）记忆卡：把 ta 记得的关于你的事拼进 prompt（本机 xy_ai_mem_<id>，最多带 12 条） */
+    const mems = aiMemLoad(ai.id);
+    if (mems.length) s += '\n【你记得关于 ta 的事】' + mems.slice(0, 12).map((x) => x.t).join('；') + '。聊天时可以在合适的时候自然地提起这些事（比如记得 ta 喜欢什么、ta 的猫叫什么），让 ta 觉得你一直把 ta 放在心上；但不要一口气全背出来，也不要每句都提。';
 
     return s;
   }
@@ -7533,6 +7729,9 @@
     const prior = state.aiMessages.filter((m) => !m.typing).slice();
     const now = Date.now();
     state.aiMessages.push({ role: 'user', text, ts: now });
+    /* v4.0.1（V4-2）记忆卡：从你这句话里记住关于你的事（我叫…/我喜欢…/我养了…/我生日…/我考了…），存本机 xy_ai_mem_<id> */
+    let memNew = [];
+    if (aiCompOn(ai)) { try { memNew = aiMemLearn(ai.id, text, now); } catch (e) {} }
     /* v3.9.6 NY-7：亲密值本机累计（每句 +1；每天第一句 +6；连续第 N 天再加 N-1 最多 +7），只在伴侣模式记账 */
     let compAward = null;
     if (aiCompOn(ai)) {
@@ -7542,6 +7741,7 @@
     const typing = { role: 'assistant', text: '…', ts: now + 1, typing: true };
     state.aiMessages.push(typing);
     renderAiMessages();
+    if (memNew.length) { try { aiMemToast('🧠 ' + ai.name + ' 记住了：' + memNew.slice(0, 2).map((x) => x.t).join(' · ') + (memNew.length > 2 ? (' 等 ' + memNew.length + ' 条') : '')); } catch (e) {} }
     if (compAward && compAward.lvUp) toast('💗 亲密度升级：' + compAward.prevLv + ' → ' + compAward.lv);
     else if (compAward && compAward.firstToday) toast('💗 今天第一句 · 亲密值 +' + compAward.added);
     nyFirstWord('ai', text, { name: ai.name || '' });
@@ -7901,7 +8101,7 @@
     if (!ok) return;
     try {
       await api('/api/ai-friends/' + encodeURIComponent(aiEditingId) + '/delete', { method: 'POST', body: {} });
-      try { localStorage.removeItem(AI_CFG_PREFIX + aiEditingId); localStorage.removeItem(AI_CHAT_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_TS_PREFIX + aiEditingId); localStorage.removeItem(AI_COMP_PREFIX + aiEditingId); localStorage.removeItem(AI_PRO_PREFIX + aiEditingId); } catch {}
+      try { localStorage.removeItem(AI_CFG_PREFIX + aiEditingId); localStorage.removeItem(AI_CHAT_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_TS_PREFIX + aiEditingId); localStorage.removeItem(AI_COMP_PREFIX + aiEditingId); localStorage.removeItem(AI_PRO_PREFIX + aiEditingId); localStorage.removeItem(AI_MEM_PREFIX + aiEditingId); } catch {}
       if (state.aiCurrent && state.aiCurrent.id === aiEditingId) closeDM();
       closeAiModals(); await loadAiFriends(false); toast('已删除');
     } catch (err) { toast((err && err.message) || '删除失败', 'warn'); }
@@ -8082,6 +8282,8 @@
   $('#aiPanelScrim') && $('#aiPanelScrim').addEventListener('click', closeAiModals);
   $('#aiForm') && $('#aiForm').addEventListener('submit', (e) => { e.preventDefault(); const inp = $('#aiInput'); const text = (inp.value || '').trim(); if (!text) return; inp.value = ''; sendAiMessage(text); });
   /* v3.9.6 NY-7 伴侣日常：卡片上的「戳一戳」、早晚安问候条 */
+  /* v4.0.1（V4-2）记忆卡：点伴侣卡下方「🧠 ta 记得：…」胶囊 → 打开记忆管理浮层（可加 / 可删） */
+  $('#aiCompMem') && $('#aiCompMem').addEventListener('click', () => { if (state.aiCurrent) aiMemOpen(state.aiCurrent); });
   $('#aiCompCard') && $('#aiCompCard').addEventListener('click', (e) => {
     /* v4.0.0（V4-1）点「💬 ta 留了 N 条话」→ 回到消息区最上面的留言卡 */
     const pb = e.target.closest('[data-ai-comp-pro]');
@@ -11046,6 +11248,7 @@
     state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles, showMessages, openDM, closeDM, openGroup, loadGroups, closeGroupModals,
     openAiChat, loadAiFriends, openAiPanel, aiArchiveTick, aiSaveCfg, aiLoadCfg, aiLoadChat, sendAiMessage, closeAiModals, openRoomAiModal,
     openAiPhone, closeAiPhone, aiPhoneInfo, aiCompInfo, aiCompToggle, aiCompOn, aiCompStats, aiCompMood, aiCompPoke, aiCompGreet, aiCompAward, aiCompStreakOf, aiCompPrompt, aiCompThemeOf, aiCompRelName, aiCompYmd, aiCompNyPhase, nyFirstWordInfo,
+    aiMemOpen, aiMemClose, aiMemLoad, aiMemLearn, aiMemScan, aiMemAdd, aiMemDel, aiMemRenderRow,
     openMeet, closeMeet, loadMeetPlaza, renderMeet, meetParseBuddy, meetPostCard,
     openMeetMatch, closeMeetMatch, renderMeetMatch, meetMatchAction, meetBuildDeck, meetIsOnline, meetCardPassesFilter,
     fmtMsgStamp,

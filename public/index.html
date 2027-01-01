@@ -9,20 +9,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https: http:; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=4.0.0" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=4.0.0">
-<link rel="stylesheet" href="glass.css?v=4.0.0">
-<link rel="stylesheet" href="wallpapers.css?v=4.0.0">
-<link rel="stylesheet" href="games-online.css?v=4.0.0">
-<link rel="stylesheet" href="voice-hall.css?v=4.0.0">
-<link rel="stylesheet" href="listen-room.css?v=4.0.0">
-<link rel="stylesheet" href="points.css?v=4.0.0">
-<link rel="stylesheet" href="dress.css?v=4.0.0">
-<link rel="stylesheet" href="v32.css?v=4.0.0">
-<link rel="stylesheet" href="v33.css?v=4.0.0">
-<link rel="stylesheet" href="v34.css?v=4.0.0">
-<link rel="stylesheet" href="v35.css?v=4.0.0">
-<link rel="stylesheet" href="v36-newyear.css?v=4.0.0">
+<link rel="icon" href="favicon.svg?v=4.0.1" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=4.0.1">
+<link rel="stylesheet" href="glass.css?v=4.0.1">
+<link rel="stylesheet" href="wallpapers.css?v=4.0.1">
+<link rel="stylesheet" href="games-online.css?v=4.0.1">
+<link rel="stylesheet" href="voice-hall.css?v=4.0.1">
+<link rel="stylesheet" href="listen-room.css?v=4.0.1">
+<link rel="stylesheet" href="points.css?v=4.0.1">
+<link rel="stylesheet" href="dress.css?v=4.0.1">
+<link rel="stylesheet" href="v32.css?v=4.0.1">
+<link rel="stylesheet" href="v33.css?v=4.0.1">
+<link rel="stylesheet" href="v34.css?v=4.0.1">
+<link rel="stylesheet" href="v35.css?v=4.0.1">
+<link rel="stylesheet" href="v36-newyear.css?v=4.0.1">
 </head>
 <body>
 
@@ -554,6 +554,8 @@
         <!-- v3.9.6 NY-6 AI 伴侣私聊形态 v1：氛围飘心 / 顶部伴侣卡 / 快捷互动条（默认对 AI 好友生效，关掉即恢复普通 AI 私聊） -->
         <div class="ai-comp-aura" id="aiCompAura" hidden aria-hidden="true"><i>♥</i><i>♥</i><i>♥</i><i>♥</i><i>♥</i></div>
         <div class="ai-comp-card" id="aiCompCard" hidden></div>
+        <!-- v4.0.1（V4-2）记忆卡：伴侣卡下方一行玻璃胶囊「🧠 ta 记得：…」（点开管理） -->
+        <button class="ai-comp-mem" id="aiCompMem" type="button" hidden aria-label="ta 记得关于你的事，点一下管理"></button>
         <!-- v3.9.17 NY-21：跨年陪伴条（12-31 18:00 → 1-1 全天：和 ta 一起跨年倒计时 + 跨年快捷话；伴侣模式专属，纯本机） -->
         <div class="ai-comp-ny" id="aiCompNy" hidden></div>
         <!-- v3.9.6 NY-7：早晚安问候条（5–11 点早安 / 21–5 点晚安，其余时间隐藏） -->
@@ -894,7 +896,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v4.0.0 · 进入软件时优先提醒新版本</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v4.0.1 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -1173,15 +1175,15 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=4.0.0"></script>
-<script src="app.js?v=4.0.0" defer></script>
-<script src="games-online.js?v=4.0.0" defer></script>
-<script src="voice-hall.js?v=4.0.0" defer></script>
-<script src="listen-room.js?v=4.0.0" defer></script>
-<script src="points.js?v=4.0.0" defer></script>
-<script src="dress.js?v=4.0.0" defer></script>
-<script src="v34.js?v=4.0.0" defer></script>
-<script src="v35.js?v=4.0.0" defer></script>
-<script src="newyear.js?v=4.0.0" defer></script>
+<script src="config.js?v=4.0.1"></script>
+<script src="app.js?v=4.0.1" defer></script>
+<script src="games-online.js?v=4.0.1" defer></script>
+<script src="voice-hall.js?v=4.0.1" defer></script>
+<script src="listen-room.js?v=4.0.1" defer></script>
+<script src="points.js?v=4.0.1" defer></script>
+<script src="dress.js?v=4.0.1" defer></script>
+<script src="v34.js?v=4.0.1" defer></script>
+<script src="v35.js?v=4.0.1" defer></script>
+<script src="newyear.js?v=4.0.1" defer></script>
 </body>
 </html>

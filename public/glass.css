@@ -2041,3 +2041,57 @@ html.xy-dark .ai-conv-pro{color:#fff; background:linear-gradient(135deg,#c22c62,
 @media (max-width:350px){ .ai-pro{margin:8px 8px 4px; padding:8px 10px 6px; border-radius:16px} .ai-pro-tx{font-size:12px} .ai-pro-bubble{font-size:13px; padding:7px 10px} .ai-pro-when{font-size:10px} }
 html[data-fx-off] .ai-pro{animation:none}
 @media (prefers-reduced-motion:reduce){ .ai-pro{animation:none} }
+/* ===== v4.0.1（V4-2）AI 伴侣 2.0 ②「记忆卡 · ta 记得的事」：伴侣卡下方玻璃胶囊 + 记忆管理浮层 ===== */
+.ai-comp-mem{position:relative; z-index:2; display:flex; align-items:center; gap:6px; width:calc(100% - 24px); margin:6px 12px 0; min-height:34px; padding:5px 10px; border-radius:14px; border:1px solid rgba(255,176,130,.42);
+  background:linear-gradient(135deg,rgba(255,244,222,.62),rgba(255,226,236,.5)); -webkit-backdrop-filter:blur(12px) saturate(1.25); backdrop-filter:blur(12px) saturate(1.25);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6), 0 4px 12px rgba(255,150,150,.1); text-align:left; font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent}
+.ai-comp-mem[hidden]{display:none}
+.ai-comp-mem:active{transform:scale(.985)}
+.ai-comp-mem-tx{flex:1; min-width:0; font-size:11.5px; font-weight:700; color:#8a4a2a; line-height:1.35; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ai-comp-mem-go{flex:none; font-size:10.5px; font-weight:800; color:#b06a52; white-space:nowrap}
+/* 记忆管理浮层：底滑玻璃卡片（列表 + 手动添一条） */
+.ai-mem-mask{position:fixed; inset:0; z-index:120; display:flex; align-items:flex-end; justify-content:center; background:rgba(40,18,30,.42); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); animation:aiMemFade .2s ease both}
+.ai-mem-mask[hidden]{display:none}
+.ai-mem{position:relative; width:100%; max-width:520px; max-height:86vh; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px)); border-radius:22px 22px 0 0;
+  border:1px solid rgba(255,170,190,.5); border-bottom:0;
+  background:radial-gradient(120% 60% at 50% 0%, rgba(255,236,214,.85) 0%, rgba(255,236,214,0) 70%), linear-gradient(180deg,#fff7ee 0%,#fff1f4 60%,#ffeaf1 100%);
+  box-shadow:0 -14px 40px rgba(120,40,70,.22), inset 0 1px 0 rgba(255,255,255,.9); animation:aiMemUp .26s ease both}
+@keyframes aiMemFade{from{opacity:0} to{opacity:1}}
+@keyframes aiMemUp{from{opacity:.4; transform:translateY(26px)} to{opacity:1; transform:none}}
+.ai-mem-x{position:absolute; top:12px; right:12px; width:34px; height:34px; border-radius:50%; border:1px solid rgba(200,130,150,.4); background:rgba(255,255,255,.7); color:#a05a72; font-size:18px; line-height:1; cursor:pointer; -webkit-tap-highlight-color:transparent}
+.ai-mem-top{font-size:10.5px; font-weight:800; letter-spacing:.12em; color:#c08a5a; margin-bottom:4px}
+.ai-mem-h{margin:0 36px 4px 0; font-size:17px; font-weight:800; color:#7a2f4a}
+.ai-mem-sub{margin:0 0 10px; font-size:12px; line-height:1.5; color:#a06a7a}
+.ai-mem-list{display:flex; flex-direction:column; gap:6px; margin-bottom:10px}
+.ai-mem-item{display:flex; align-items:center; gap:8px; min-height:44px; padding:6px 6px 6px 10px; border-radius:14px; border:1px solid rgba(255,180,160,.42); background:rgba(255,255,255,.72); box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
+.ai-mem-item-ico{flex:none; font-size:15px; line-height:1}
+.ai-mem-item-tx{flex:1; min-width:0; font-size:13.5px; font-weight:600; line-height:1.45; color:#3a2730; word-break:break-word}
+.ai-mem-del{flex:none; width:36px; height:36px; border-radius:50%; border:1px solid rgba(224,100,130,.35); background:rgba(255,240,244,.9); color:#c24a6a; font-size:16px; line-height:1; cursor:pointer; -webkit-tap-highlight-color:transparent}
+.ai-mem-del:active{transform:scale(.94)}
+.ai-mem-empty{padding:14px 12px; border-radius:14px; border:1px dashed rgba(220,150,160,.5); font-size:12.5px; line-height:1.6; color:#a06a7a; background:rgba(255,255,255,.45)}
+.ai-mem-addrow{display:flex; gap:6px; align-items:center}
+.ai-mem-input{flex:1; min-width:0; min-height:44px; padding:0 12px; border-radius:14px; border:1px solid rgba(220,150,160,.5); background:rgba(255,255,255,.9); font:inherit; font-size:13.5px; color:#3a2730; outline:none; -webkit-appearance:none; appearance:none}
+.ai-mem-input:focus{border-color:#ff9fbc; box-shadow:0 0 0 2px rgba(255,159,188,.25)}
+.ai-mem-add{flex:none; min-height:44px; padding:0 14px; border-radius:14px; border:none; background:linear-gradient(135deg,#ffb86b,#ff8fb3); color:#7a2438; font-size:13px; font-weight:800; white-space:nowrap; cursor:pointer; -webkit-tap-highlight-color:transparent}
+.ai-mem-tip{margin:8px 0 0; text-align:center; font-size:10.5px; line-height:1.4; color:#b08a8a}
+.ai-mem-toast{position:fixed; left:50%; bottom:96px; z-index:130; max-width:86vw; padding:8px 14px; border-radius:999px; background:rgba(60,30,44,.9); color:#ffe9f0; font-size:12.5px; font-weight:700; box-shadow:0 8px 22px rgba(60,20,40,.3); opacity:0; transform:translate(-50%,8px); transition:opacity .22s ease, transform .22s ease; pointer-events:none; text-align:center}
+.ai-mem-toast.is-on{opacity:1; transform:translate(-50%,0)}
+html.xy-dark .ai-comp-mem{border-color:rgba(190,120,90,.45); background:linear-gradient(135deg,rgba(78,44,32,.62),rgba(62,26,42,.55)); box-shadow:inset 0 1px 0 rgba(255,255,255,.1), 0 4px 12px rgba(0,0,0,.25)}
+html.xy-dark .ai-comp-mem-tx{color:#ffd9b8}
+html.xy-dark .ai-comp-mem-go{color:#e0a98a}
+html.xy-dark .ai-mem-mask{background:rgba(8,4,10,.62)}
+html.xy-dark .ai-mem{border-color:rgba(200,120,140,.45); background:radial-gradient(120% 60% at 50% 0%, rgba(110,50,70,.5) 0%, rgba(110,50,70,0) 70%), linear-gradient(180deg,#2e1822 0%,#221018 56%,#241418 100%); box-shadow:0 -14px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.1)}
+html.xy-dark .ai-mem-top{color:#e0a67a}
+html.xy-dark .ai-mem-h{color:#ffe0ea}
+html.xy-dark .ai-mem-sub, html.xy-dark .ai-mem-tip{color:#c99aa8}
+html.xy-dark .ai-mem-x{border-color:rgba(200,130,155,.4); background:rgba(255,255,255,.1); color:#f5c2d2}
+html.xy-dark .ai-mem-item{border-color:rgba(200,130,150,.35); background:rgba(255,255,255,.08); box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+html.xy-dark .ai-mem-item-tx{color:#f8eef2}
+html.xy-dark .ai-mem-del{border-color:rgba(220,120,140,.4); background:rgba(255,255,255,.08); color:#ffb3c9}
+html.xy-dark .ai-mem-empty{border-color:rgba(200,140,150,.35); background:rgba(255,255,255,.05); color:#c99aa8}
+html.xy-dark .ai-mem-input{border-color:rgba(200,140,155,.45); background:rgba(255,255,255,.1); color:#f8eef2}
+html.xy-dark .ai-mem-add{background:linear-gradient(135deg,#e2688a,#c2426a); color:#fff}
+html.xy-dark .ai-mem-toast{background:rgba(255,232,240,.94); color:#5a1e38}
+@media (max-width:350px){ .ai-comp-mem-tx{font-size:11px} .ai-mem{padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px))} .ai-mem-h{font-size:16px} }
+html[data-fx-off] .ai-mem-mask, html[data-fx-off] .ai-mem{animation:none}
+@media (prefers-reduced-motion:reduce){ .ai-mem-mask, .ai-mem{animation:none} .ai-mem-toast{transition:none} }
