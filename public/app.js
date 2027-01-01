@@ -12,7 +12,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.6.7';
+  const APP_VERSION = '4.6.8';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -261,12 +261,12 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.6.7';
+      l.href = 'liquid-dock.css?v=4.6.8';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.6.7';
+    s.src = 'liquid-dock.js?v=4.6.8';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -11670,7 +11670,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-island3d-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'island3d.css?v=4.6.7';
+      l.href = 'island3d.css?v=4.6.8';
       l.dataset.island3dCss = '1';
       document.head.appendChild(l);
     }
@@ -11682,8 +11682,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       s.addEventListener('error', () => rej(new Error('load ' + src)));
       document.head.appendChild(s);
     });
-    loadJs('vendor/three.min.js?v=4.6.7')
-      .then(() => loadJs('island3d.js?v=4.6.7'))
+    loadJs('vendor/three.min.js?v=4.6.8')
+      .then(() => loadJs('island3d.js?v=4.6.8'))
       .then(() => {
         island3dState = 'ready';
         if (island3dWant && window.xyIsland3d) { try { window.xyIsland3d.open(); } catch (e) { fail(); } }
@@ -11693,7 +11693,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   const island3dSide = $('#btnIsland3dSide'); if (island3dSide) island3dSide.addEventListener('click', () => { closeDrawers(); openIsland3d(); });
   const island3dHead = $('#btnIsland3dHead'); if (island3dHead) island3dHead.addEventListener('click', () => { openIsland3d(); });
 
-  /* ===== v4.2.0（V4-5）全站整点大事件：每天 20:00 抢答 / 21:00 猜歌名 / 22:00 拼手速（全站同一场 3 分钟） ===== */
+  /* ===== v4.2.0（V4-5）全站整点大事件：每天 20:00 抢答 / 21:00 猜歌名 / 22:00 拼手速（全站同一场 3 分钟）· v4.6.8（V4-12）19:00 抢答加场 + 四场排期 ===== */
   const HOURLY_EARLY_CLIENT = 10 * 60 * 1000;
   const hourly = { data: null, skew: 0, overlayOpen: false, barVisible: false, viewKey: '', tickTimer: 0, answering: false, fetchBusy: false, fetchAgain: false, refreshTimer: 0, lastTouch: 0 };
   function hourlyNow() { return Date.now() + hourly.skew; }
@@ -11765,7 +11765,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     }).join('');
   }
   function hourlySchedHtml() {
-    return '<div class="hy-sched"><span>🧠 20:00 抢答</span><span>🎵 21:00 猜歌名</span><span>⚡ 22:00 拼手速</span></div>';
+    return '<div class="hy-sched"><span>🧠 19:00 抢答加场</span><span>🧠 20:00 抢答</span><span>🎵 21:00 猜歌名</span><span>⚡ 22:00 拼手速</span></div>';
   }
   function hourlyTitleHtml(d, now) {
     if (!d.title) return '';
@@ -11829,7 +11829,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     const n = d.next;
     const left = n ? Math.max(0, n.startsAt - now) : 0;
     const soon = n && left <= HOURLY_EARLY_CLIENT;
-    const head = '<div class="hy-head"><span class="hy-ico">' + (soon ? '⏰' : '🎪') + '</span><div class="hy-tt"><b>全站整点大事件</b><span>每天 20:00 / 21:00 / 22:00 · 每场 3 分钟 · 全站同一场</span></div>' + xBtn + '</div>';
+    const head = '<div class="hy-head"><span class="hy-ico">' + (soon ? '⏰' : '🎪') + '</span><div class="hy-tt"><b>全站整点大事件</b><span>每天 19:00 / 20:00 / 21:00 / 22:00 · 每场 3 分钟 · 全站同一场</span></div>' + xBtn + '</div>';
     const cd = n ? '<div class="hy-cd"><span id="hyCd"' + (soon ? '' : ' class="is-far"') + '>' + (soon ? hourlyMmss(left) : hourlyHuman(left)) + '</span><em>后开赛</em></div>' : '';
     const what = n ? '<div class="hy-what"><span class="hy-big">' + n.icon + '</span><div><b>' + (n.dayLabel || '') + ' ' + n.clock + ' · ' + hourlyEsc(n.title) + '</b><p>' + hourlyEsc(n.desc) + '</p></div></div>' : '';
     const tips = '<div class="hy-tips">到点自动开赛，页面开着就行 · 每题只能答一次 · 赢家拿 24 小时限时称号</div>';

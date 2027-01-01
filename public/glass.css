@@ -2534,3 +2534,11 @@ html.xy-dark .qz-atempty{color:#a7a49c}
 @media (max-width:360px){
   .qz-fhint{font-size:10.5px}
 }
+
+/* ===== v4.6.8（V4-12）整点大事件 · 19:00 抢答加场 + 四场排期 2×2 两行 ===== */
+.hy-sched{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px}
+.hy-sched span{min-width:0; padding:7px 4px}
+@media (min-width:520px){ .hy-sched{grid-template-columns:repeat(4,minmax(0,1fr))} }
+@media (max-width:430px){
+  .hy-head .hy-tt span{white-space:normal; overflow:visible; text-overflow:clip; line-height:1.3}
+}

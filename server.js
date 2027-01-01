@@ -46,7 +46,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '4.6.7';
+const VERSION = '4.6.8';
 const MAX_BODY = 64 * 1024;
 const MAX_FAVORITES = 100;
 const RECALL_WINDOW_MS = 2 * 60 * 1000;
@@ -1429,13 +1429,14 @@ function broadcastPresence() {
 
 
 /* ========================================================================
- * v4.2.0（V4-5）全站整点大事件：每天 20:00 整点抢答 / 21:00 猜歌名 / 22:00 拼手速
+ * v4.2.0（V4-5）全站整点大事件：每天 19:00 整点抢答（加场）/ 20:00 整点抢答 / 21:00 猜歌名 / 22:00 拼手速
+ * v4.6.8（V4-12）题库每类扩到 12 题（每场仍 6 题，按日期 + 同玩法场次轮换）+ 19:00 抢答加场
  * 每场 3 分钟 6 道题，全站同一场。所有状态只放在内存里（不写 db、不调 saveDb），
  * 也不新开 setInterval：复用上面 5 秒在线心跳定时器 + 单个 setTimeout 到点推进。
  * 新增的最小接口只有 2 个：GET /api/hourly/state 与 POST /api/hourly/answer。
  * ====================================================================== */
 const HOURLY_TZ = 8 * 3600 * 1000;             // 北京时间（无夏令时，固定 +8）
-const HOURLY_HOURS = [20, 21, 22];
+const HOURLY_HOURS = [19, 20, 21, 22];
 const HOURLY_EARLY_MS = 10 * 60 * 1000;        // 开赛前 10 分钟开始顶栏倒计时横幅
 const HOURLY_KEEP_RESULT_MS = 5 * 60 * 1000;   // 结束后成绩单保留 5 分钟，方便回看
 // 仅本地自动化探针会用到的两个环境变量（线上没人设置 = 真实时间 / 真实题长，零影响）
@@ -1448,7 +1449,7 @@ const HOURLY_MODES = {
   guess: { key: 'guess', hour: 21, icon: '🎵', title: '猜歌名',   qMs: HOURLY_TEST_FAST ? 3200 : 26000, base: 100, bonus: 80,  qTotal: 6, desc: '6 句歌词线索 · 猜对歌名 100 分，答得越快加分越多（最多 +80）' },
   speed: { key: 'speed', hour: 22, icon: '⚡', title: '拼手速',   qMs: HOURLY_TEST_FAST ? 3200 : 20000, base: 60,  bonus: 140, qTotal: 6, desc: '6 道一眼题 · 答对 60 分 + 手速加分（最多 +140）' },
 };
-const HOURLY_HOUR_MODE = { 20: 'quiz', 21: 'guess', 22: 'speed' };
+const HOURLY_HOUR_MODE = { 19: 'quiz', 20: 'quiz', 21: 'guess', 22: 'speed' };
 const HOURLY_CHAMP_TITLE = { quiz: '整点抢答王', guess: '金耳朵', speed: '手速之王' };
 const HOURLY_GAP_MS = HOURLY_TEST_FAST ? 900 : 2600;                         // 两题之间歇一下看答案
 const HOURLY_DURATION_MS = HOURLY_TEST_FAST ? 6 * (3200 + 900) + 800 : 3 * 60 * 1000;
@@ -1461,6 +1462,12 @@ const HOURLY_BANK = {
     { q: '企鹅主要生活在哪个半球？', opts: ['北半球', '南半球', '赤道附近', '北极'], ans: 1 },
     { q: '2027 年 1 月 1 日是星期几？', opts: ['星期四', '星期五', '星期六', '星期日'], ans: 1 },
     { q: '下面哪个不是编程语言？', opts: ['Python', 'Java', 'HTML', 'C++'], ans: 2 },
+    { q: '地球的天然卫星是？', opts: ['火星', '金星', '月球', '太阳'], ans: 2 },
+    { q: '「一年之计在于春」的下一句是？', opts: ['一日之计在于晨', '一生之计在于勤', '一寸光阴一寸金', '早起的鸟儿有虫吃'], ans: 0 },
+    { q: '标准大气压下，水烧开时的温度是多少摄氏度？', opts: ['80℃', '90℃', '100℃', '120℃'], ans: 2 },
+    { q: '世界上面积最大的海洋是？', opts: ['大西洋', '印度洋', '北冰洋', '太平洋'], ans: 3 },
+    { q: '闰年的 2 月有多少天？', opts: ['28 天', '29 天', '30 天', '31 天'], ans: 1 },
+    { q: '彩虹通常由几种颜色组成？', opts: ['5 种', '6 种', '7 种', '8 种'], ans: 2 },
   ],
   guess: [
     { q: '歌词线索：「我和我最后的倔强，握紧双手绝对不放」—— 这是哪首歌？', opts: ['《知足》', '《倔强》', '《突然好想你》', '《恋爱ing》'], ans: 1 },
@@ -1469,6 +1476,12 @@ const HOURLY_BANK = {
     { q: '歌词线索：「我曾经跨过山和大海，也穿过人山人海」—— 这是哪首歌？', opts: ['《平凡之路》', '《后会无期》', '《蓝莲花》', '《旅行的意义》'], ans: 0 },
     { q: '歌词线索：「爱你孤身走暗巷，爱你不跪的模样」—— 这是哪首歌？', opts: ['《孤勇者》', '《逆战》', '《追光者》', '《光年之外》'], ans: 0 },
     { q: '歌词线索：「天青色等烟雨，而我在等你」—— 这是哪首歌？', opts: ['《东风破》', '《发如雪》', '《青花瓷》', '《兰亭序》'], ans: 2 },
+    { q: '歌词线索：「故事的小黄花，从出生那年就飘着」—— 这是哪首歌？', opts: ['《晴天》', '《七里香》', '《稻香》', '《蒲公英的约定》'], ans: 0 },
+    { q: '歌词线索：「小城故事多，充满喜和乐」—— 这是哪首歌？', opts: ['《甜蜜蜜》', '《小城故事》', '《月亮代表我的心》', '《我只在乎你》'], ans: 1 },
+    { q: '歌词线索：「朋友一生一起走，那些日子不再有」—— 这是哪首歌？', opts: ['《朋友》', '《真心英雄》', '《朋友别哭》', '《祝福》'], ans: 0 },
+    { q: '歌词线索：「明天你是否会想起，昨天你写的日记」—— 这是哪首歌？', opts: ['《同桌的你》', '《睡在我上铺的兄弟》', '《那些花儿》', '《校园民谣》'], ans: 0 },
+    { q: '歌词线索：「让我们红尘作伴，活得潇潇洒洒」—— 这是哪首歌？', opts: ['《当》', '《雨蝶》', '《有一个姑娘》', '《问情》'], ans: 0 },
+    { q: '歌词线索：「后来，我总算学会了如何去爱」—— 这是哪首歌？', opts: ['《后来》', '《很爱很爱你》', '《成全》', '《一辈子的孤单》'], ans: 0 },
   ],
   speed: [
     { q: '7 × 8 = ?', opts: ['54', '56', '64', '48'], ans: 1 },
@@ -1477,8 +1490,28 @@ const HOURLY_BANK = {
     { q: '1 分钟有多少秒？', opts: ['30', '60', '90', '100'], ans: 1 },
     { q: '「春夏秋冬」里排第二的是？', opts: ['春', '夏', '秋', '冬'], ans: 1 },
     { q: '红 + 黄 = 什么颜色？', opts: ['橙', '绿', '紫', '蓝'], ans: 0 },
+    { q: '6 × 9 = ?', opts: ['45', '54', '56', '63'], ans: 1 },
+    { q: '100 − 37 = ?', opts: ['63', '67', '73', '53'], ans: 0 },
+    { q: '25 × 4 = ?', opts: ['90', '100', '110', '120'], ans: 1 },
+    { q: '一周有多少天？', opts: ['5', '6', '7', '8'], ans: 2 },
+    { q: '三角形有几个角？', opts: ['2', '3', '4', '5'], ans: 1 },
+    { q: '1 小时有多少分钟？', opts: ['30', '45', '60', '90'], ans: 2 },
   ],
 };
+
+// v4.6.8（V4-12）每类题库 12 题、每场仍 6 题：按「日期 + 当天同玩法第几场」轮换取一组 6 题
+// （19:00 与 20:00 都是抢答 → 同一天两场拿到不一样的 6 题；猜歌 / 拼手速每天换一组）
+function hourlyQuestionsFor(mode, sl) {
+  const bank = HOURLY_BANK[mode.key] || [];
+  const n = mode.qTotal;
+  if (bank.length <= n) return bank.slice();
+  const dayIdx = Math.floor((sl.startsAt + HOURLY_TZ) / 86400000);
+  const sameMode = HOURLY_HOURS.filter((h) => HOURLY_HOUR_MODE[h] === mode.key);
+  const slotIdx = Math.max(0, sameMode.indexOf(sl.hour));
+  const groups = Math.floor(bank.length / n);
+  const g = ((dayIdx + slotIdx) % groups + groups) % groups;
+  return bank.slice(g * n, g * n + n);
+}
 
 const hourlyMem = { session: null, last: null, titles: new Map(), timer: 0, soonId: '', topSig: '', topAt: 0 };
 
@@ -1521,7 +1554,7 @@ function hourlyArm(ts) {
 function hourlyStart(sl, now) {
   const m = hourlyMem;
   const mode = sl.mode;
-  m.session = { id: sl.id, mode, hour: sl.hour, startsAt: sl.startsAt, startedAt: sl.startsAt, endsAt: sl.startsAt + HOURLY_DURATION_MS, qIdx: -1, qOpen: false, qClosed: false, qStartAt: 0, qEndsAt: 0, players: new Map(), questions: HOURLY_BANK[mode.key], seq: 0 };
+  m.session = { id: sl.id, mode, hour: sl.hour, startsAt: sl.startsAt, startedAt: sl.startsAt, endsAt: sl.startsAt + HOURLY_DURATION_MS, qIdx: -1, qOpen: false, qClosed: false, qStartAt: 0, qEndsAt: 0, players: new Map(), questions: hourlyQuestionsFor(mode, sl), seq: 0 };
   m.soonId = ''; m.topSig = ''; m.topAt = 0;
   broadcast('hourly:start', { id: sl.id, mode: mode.key, hour: sl.hour, icon: mode.icon, title: mode.title, startsAt: sl.startsAt, endsAt: m.session.endsAt, qTotal: mode.qTotal, qMs: mode.qMs });
 }

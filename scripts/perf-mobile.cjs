@@ -18,7 +18,7 @@ const net = require('net');
 const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const EVD = path.join(ROOT, 'dist/v4.6.7-test-evidence');
+const EVD = path.join(ROOT, 'dist/v4.6.8-test-evidence');
 const DATA_DIR = path.join(ROOT, '.testdata/perf-mobile');
 const CHROME = process.env.XY_CHROME || '/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome';
 fs.mkdirSync(EVD, { recursive: true });
