@@ -12,7 +12,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.6.6';
+  const APP_VERSION = '4.6.7';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -261,12 +261,12 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.6.6';
+      l.href = 'liquid-dock.css?v=4.6.7';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.6.6';
+    s.src = 'liquid-dock.js?v=4.6.7';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -11670,7 +11670,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-island3d-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'island3d.css?v=4.6.6';
+      l.href = 'island3d.css?v=4.6.7';
       l.dataset.island3dCss = '1';
       document.head.appendChild(l);
     }
@@ -11682,8 +11682,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       s.addEventListener('error', () => rej(new Error('load ' + src)));
       document.head.appendChild(s);
     });
-    loadJs('vendor/three.min.js?v=4.6.6')
-      .then(() => loadJs('island3d.js?v=4.6.6'))
+    loadJs('vendor/three.min.js?v=4.6.7')
+      .then(() => loadJs('island3d.js?v=4.6.7'))
       .then(() => {
         island3dState = 'ready';
         if (island3dWant && window.xyIsland3d) { try { window.xyIsland3d.open(); } catch (e) { fail(); } }
@@ -11923,7 +11923,65 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
      后端最小接口：GET /api/plaza（拉列表，顺手惰性清理过期）· POST /api/plaza（发）· DELETE /api/plaza/:id（删自己的）
      · POST /api/plaza/:id/like（赞）· POST /api/plaza/:id/comments（评）；图片走现有 /api/upload（压缩后 ≤300KB）。
      客户端纯展示：不新开 setInterval，用单个 setTimeout 到下一分钟刷「还剩多久」，到点的卡片自己消失。 */
-  const plazaState = { posts: [], now: 0, ttlMs: 24 * 3600 * 1000, loading: false, loaded: false, busy: false, draft: null, openComments: '', tickTimer: 0, sseTimer: 0 };
+  const plazaState = { posts: [], now: 0, ttlMs: 24 * 3600 * 1000, loading: false, loaded: false, busy: false, draft: null, openComments: '', tickTimer: 0, sseTimer: 0, friendOnly: false, atOpen: false };
+  /* ===== v4.6.7（V4-11）动态广场 · 只看好友筛选 + 发帖 @好友 =====
+     筛选纯前端：GET /api/plaza 本来就带 author.id，拿 state.friendSet 一比就行（零新接口）；
+     @好友：输入框旁的「@ 好友」按钮展开好友胶囊，点一下插入「@昵称 」；文本里 @昵称 高亮成蓝色小胶囊；
+     发出去后服务端在原来的 POST /api/plaza、评论接口里顺手 notifyUser（现有通知中心）提醒被 @ 的好友。 */
+  const PLAZA_FRIEND_KEY = 'xy_plaza_friend_only';
+  try { plazaState.friendOnly = localStorage.getItem(PLAZA_FRIEND_KEY) === '1'; } catch (e) {}
+  function plazaIsFriend(post) { return !!(post && post.author && state.friendSet && state.friendSet.has(post.author.id)); }
+  function plazaVisible() { return plazaState.friendOnly ? plazaState.posts.filter((p) => p.mine || plazaIsFriend(p)) : plazaState.posts; }
+  function plazaSetFriendOnly(on) { plazaState.friendOnly = !!on; try { localStorage.setItem(PLAZA_FRIEND_KEY, plazaState.friendOnly ? '1' : '0'); } catch (e) {} plazaRender(); }
+  function plazaAtFrag(text) {
+    const frag = document.createDocumentFragment();
+    const re = /@[^\s@，。！？、；：,.!?;:()（）「」『』【】]{1,20}/g;
+    const s = String(text == null ? '' : text); let last = 0, m;
+    while ((m = re.exec(s))) {
+      if (m.index > last) frag.appendChild(document.createTextNode(s.slice(last, m.index)));
+      frag.appendChild(el('span', 'qz-at', m[0]));
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) frag.appendChild(document.createTextNode(s.slice(last)));
+    return frag;
+  }
+  function plazaFilterPaint() {
+    const bar = $('#plazaFilter'); if (!bar) return;
+    $$('#plazaFilter [data-pz-filter]').forEach((b) => {
+      const on = (b.dataset.pzFilter === 'friends') === !!plazaState.friendOnly;
+      b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const hint = $('#plazaFriendHint');
+    if (hint) {
+      const fn = (state.friends || []).length;
+      hint.textContent = plazaState.friendOnly ? (fn ? ('只看好友 ' + fn + ' 位 · 也含你自己发的') : '还没有好友，先去加个好友吧') : (fn ? ('你有 ' + fn + ' 位好友') : '');
+    }
+  }
+  function plazaAtPaint() {
+    const box = $('#plazaAtList'); if (!box) return;
+    if (!plazaState.atOpen) { box.hidden = true; box.replaceChildren(); return; }
+    const fr = state.friends || [];
+    box.hidden = false;
+    if (!fr.length) { box.replaceChildren(el('div', 'qz-atempty', '还没有好友可以 @ · 先加个好友吧')); return; }
+    const frag = document.createDocumentFragment();
+    fr.slice(0, 24).forEach((f) => {
+      const b = el('button', 'qz-atchip', '@' + f.name); b.type = 'button'; b.dataset.pzAt = f.name; frag.appendChild(b);
+    });
+    box.replaceChildren(frag);
+  }
+  function plazaAtInsert(name) {
+    const ta = $('#plazaInput'); if (!ta) return;
+    const ins = '@' + name + ' '; const v = ta.value || '';
+    const st = typeof ta.selectionStart === 'number' ? ta.selectionStart : v.length;
+    const ed = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : st;
+    const next = v.slice(0, st) + ins + v.slice(ed);
+    if (next.length > 200) { toast('快到 200 字上限了，先删几个字再 @', 'warn'); return; }
+    ta.value = next;
+    try { ta.setSelectionRange(st + ins.length, st + ins.length); } catch (e) {}
+    const cnt = $('#plazaCount'); if (cnt) cnt.textContent = ta.value.length + ' / 200';
+    plazaState.atOpen = false; plazaAtPaint();
+    try { ta.focus(); } catch (e) {}
+  }
   function plazaAgo(ts, now) {
     const d = Math.max(0, (now || Date.now()) - (ts || 0));
     if (d < 60 * 1000) return '刚刚';
@@ -11942,14 +12000,17 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     const head = el('div', 'qz-card-head');
     head.appendChild(makeAvatar(post.author.name, 'qz-avatar', post.author.id));
     const who = el('div', 'qz-who');
-    who.appendChild(el('b', '', post.author.name + (post.mine ? '（我）' : '')));
+    const nl = el('div', 'qz-nameline');
+    nl.appendChild(el('b', '', post.author.name + (post.mine ? '（我）' : '')));
+    if (!post.mine && plazaIsFriend(post)) nl.appendChild(el('span', 'qz-ftag', '好友'));
+    who.appendChild(nl);
     const meta = el('span', 'qz-meta', plazaAgo(post.ts, now) + ' · ' + plazaLeft(post.expireAt, now));
     meta.dataset.pzLeft = '1'; meta.dataset.expire = String(post.expireAt || 0); meta.dataset.ts = String(post.ts || 0);
     who.appendChild(meta);
     head.appendChild(who);
     if (post.mine) { const del = el('button', 'qz-del', '删除'); del.type = 'button'; del.dataset.pzDel = post.id; del.setAttribute('aria-label', '删除这条动态'); head.appendChild(del); }
     card.appendChild(head);
-    if (post.text) card.appendChild(el('p', 'qz-text', post.text));
+    if (post.text) { const tx = el('p', 'qz-text'); tx.appendChild(plazaAtFrag(post.text)); card.appendChild(tx); }
     if (post.media && post.media.url) {
       const wrap = el('button', 'qz-media'); wrap.type = 'button'; wrap.dataset.pzImg = post.id; wrap.setAttribute('aria-label', '查看大图');
       const img = el('img'); img.loading = 'lazy'; img.decoding = 'async'; img.alt = '动态图片'; img.src = mediaSrc(post.media);
@@ -11967,7 +12028,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       const last = post.comments[post.comments.length - 1];
       const prev = el('div', 'qz-cpreview');
       prev.appendChild(el('b', '', last.name + '：'));
-      prev.appendChild(el('span', '', last.text));
+      const pv = el('span', ''); pv.appendChild(plazaAtFrag(last.text)); prev.appendChild(pv);
       card.appendChild(prev);
     }
     return card;
@@ -11979,7 +12040,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     else post.comments.forEach((c) => {
       const row = el('div', 'qz-crow' + (c.mine ? ' is-mine' : ''));
       row.appendChild(el('b', '', c.name + (c.mine ? '（我）' : '') + '：'));
-      row.appendChild(el('span', '', c.text));
+      const ct = el('span', ''); ct.appendChild(plazaAtFrag(c.text)); row.appendChild(ct);
       row.appendChild(el('em', '', plazaAgo(c.ts, Date.now())));
       list.appendChild(row);
     });
@@ -11993,10 +12054,21 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   function plazaRender() {
     const box = $('#plazaFeed'); if (!box) return;
     const now = Date.now();
-    const sub = $('#plazaSub'); if (sub) sub.textContent = plazaState.posts.length ? ('现在有 ' + plazaState.posts.length + ' 条动态 · 24 小时后会自动消失') : '广场上还静悄悄的';
-    if (!plazaState.posts.length) { box.replaceChildren(el('div', 'mini-empty', '广场上还静悄悄的，贴第一条心情吧。')); return; }
+    const vis = plazaVisible();
+    const sub = $('#plazaSub');
+    if (sub) sub.textContent = plazaState.posts.length ? ((plazaState.friendOnly ? ('好友动态 ' + vis.length + ' 条 · 广场共 ' + plazaState.posts.length + ' 条') : ('现在有 ' + plazaState.posts.length + ' 条动态')) + ' · 24 小时后会自动消失') : '广场上还静悄悄的';
+    plazaFilterPaint();
+    if (!vis.length) {
+      if (plazaState.friendOnly && plazaState.posts.length) {
+        const wrap = el('div', 'qz-fempty');
+        wrap.appendChild(el('p', 'mini-empty', '好友们还没在这里贴动态 · 切回「全部」看看大家吧'));
+        const back = el('button', 'qz-btn qz-fback', '🌊 看全部动态'); back.type = 'button'; back.dataset.pzFilterAll = '1';
+        wrap.appendChild(back); box.replaceChildren(wrap); return;
+      }
+      box.replaceChildren(el('div', 'mini-empty', '广场上还静悄悄的，贴第一条心情吧。')); return;
+    }
     const frag = document.createDocumentFragment();
-    for (const post of plazaState.posts) frag.appendChild(plazaCardEl(post, now));
+    for (const post of vis) frag.appendChild(plazaCardEl(post, now));
     box.replaceChildren(frag);
   }
   async function plazaLoad(opts = {}) {
@@ -12034,7 +12106,10 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     }
     $$('#plazaFeed [data-pz-left]').forEach((n) => { n.textContent = plazaAgo(Number(n.dataset.ts) || 0, now) + ' · ' + plazaLeft(Number(n.dataset.expire) || 0, now); });
   }
-  function plazaOnOpen() { plazaLoad({ silent: plazaState.loaded }); plazaScheduleTick(); }
+  function plazaOnOpen() {
+    plazaLoad({ silent: plazaState.loaded }); plazaScheduleTick();
+    if (!(state.friends || []).length) loadFriends(true).then(() => { if (state.view === 'plaza') plazaRender(); }).catch(() => {});
+  }
   function plazaOnLeave() { if (plazaState.tickTimer) { clearTimeout(plazaState.tickTimer); plazaState.tickTimer = 0; } }
   function openPlaza() { if (state.view !== 'plaza') setView('plaza'); else plazaLoad({ silent: true }); }
   function plazaDraftRender() {
@@ -12178,13 +12253,35 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     }
     const refresh = $('#btnRefreshPlazaFeed'); if (refresh) refresh.addEventListener('click', () => plazaLoad());
     const strip = $('#btnPlazaStrip'); if (strip) strip.addEventListener('click', () => { try { openPlaza(); } catch (e) {} });
+    const fbar = $('#plazaFilter');
+    if (fbar) fbar.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pz-filter], [data-pz-filter-all]'); if (!b) return;
+      if (b.dataset.pzFilterAll) { plazaSetFriendOnly(false); return; }
+      const on = b.dataset.pzFilter === 'friends';
+      if (on && !(state.friends || []).length) loadFriends(true).then(() => { if (state.view === 'plaza') plazaRender(); }).catch(() => {});
+      plazaSetFriendOnly(on);
+      toast(on ? '只看好友的动态（也含你自己发的）' : '显示广场上全部动态');
+    });
+    const atBtn = $('#btnPlazaMention');
+    if (atBtn) atBtn.addEventListener('click', () => {
+      plazaState.atOpen = !plazaState.atOpen;
+      if (plazaState.atOpen && !(state.friends || []).length) loadFriends(true).then(() => { try { plazaAtPaint(); } catch (e) {} }).catch(() => {});
+      plazaAtPaint();
+    });
+    const atList = $('#plazaAtList');
+    if (atList) atList.addEventListener('click', (e) => {
+      const c = e.target.closest('[data-pz-at]'); if (!c) return;
+      plazaAtInsert(c.dataset.pzAt || '');
+    });
+    plazaAtPaint(); plazaFilterPaint();
   })();
   window.xyPlaza = {
     open: openPlaza,
     load: plazaLoad,
     refresh: () => plazaLoad(),
     posts: () => plazaState.posts,
-    info: () => ({ view: state.view, loaded: plazaState.loaded, count: plazaState.posts.length, openComments: plazaState.openComments, draft: plazaState.draft ? { mediaId: plazaState.draft.mediaId, size: plazaState.draft.size, previewUrl: plazaState.draft.url } : null, ttlMs: plazaState.ttlMs }),
+    setFriendOnly: plazaSetFriendOnly,
+    info: () => ({ view: state.view, loaded: plazaState.loaded, count: plazaState.posts.length, visible: plazaVisible().length, friendOnly: plazaState.friendOnly, atOpen: plazaState.atOpen, openComments: plazaState.openComments, draft: plazaState.draft ? { mediaId: plazaState.draft.mediaId, size: plazaState.draft.size, previewUrl: plazaState.draft.url } : null, ttlMs: plazaState.ttlMs }),
   };
 
   window.xyHourly = { info: () => ({ open: hourly.overlayOpen, barVisible: !!hourly.barVisible, barLive: !!hourly.barLive, now: hourlyNow(), state: hourly.data }), open: hourlyOpenOverlay, close: hourlyCloseOverlay, refresh: hourlyRefresh, answer: hourlyAnswer };

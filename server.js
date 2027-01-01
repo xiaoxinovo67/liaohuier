@@ -46,7 +46,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '4.6.6';
+const VERSION = '4.6.7';
 const MAX_BODY = 64 * 1024;
 const MAX_FAVORITES = 100;
 const RECALL_WINDOW_MS = 2 * 60 * 1000;
@@ -940,6 +940,15 @@ function publicBottle(b, viewerId) {
 
 /* ---- v4.3.0（V4-6）动态广场：24 小时自动消失 ---- */
 function plazaExpired(p, now) { return !!(p && p.expireAt && p.expireAt <= (now || Date.now())); }
+// v4.6.7（V4-11）动态广场 @好友：复用房间聊天的 resolveMentions（文本里 @昵称），只提醒好友、最多 5 人；不新开接口
+function plazaMentions(text, selfId) {
+  const raw = String(text || '');
+  if (raw.indexOf('@') < 0) return [];
+  return resolveMentions([], raw, selfId).filter((m) => areFriends(selfId, m.id)).slice(0, 5).map((m) => ({ id: m.id, name: m.name }));
+}
+function plazaNormMentions(arr) {
+  return Array.isArray(arr) ? arr.filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string').slice(0, 10).map((x) => ({ id: x.id, name: x.name })) : [];
+}
 // 惰性清理：读写动态时顺手把过了 24 小时的动态连同图片文件删掉（不新开定时器）；真删了才 saveDb
 function plazaSweep(now) {
   const t = now || Date.now();
@@ -961,7 +970,7 @@ function plazaSweep(now) {
 function publicPlaza(p, viewerId) {
   const likedBy = Array.isArray(p.likedBy) ? p.likedBy : [];
   const all = Array.isArray(p.comments) ? p.comments : [];
-  const comments = all.slice(-MAX_PLAZA_COMMENTS).map((c) => ({ id: c.id, userId: c.userId, name: c.name, text: c.text, ts: c.ts, mine: c.userId === viewerId }));
+  const comments = all.slice(-MAX_PLAZA_COMMENTS).map((c) => ({ id: c.id, userId: c.userId, name: c.name, text: c.text, ts: c.ts, mine: c.userId === viewerId, mentions: plazaNormMentions(c.mentions) }));
   const author = findUserById(p.userId);
   return {
     id: p.id, text: p.text || '', ts: p.ts || 0, expireAt: p.expireAt || 0, ttlMs: PLAZA_TTL_MS,
@@ -969,6 +978,7 @@ function publicPlaza(p, viewerId) {
     author: { id: p.userId, name: (author && (author.nickname || author.username)) || p.name || '岛民' },
     media: p.media || null,
     likedCount: likedBy.length, liked: likedBy.includes(viewerId),
+    mentions: plazaNormMentions(p.mentions),
     comments, commentCount: all.length,
   };
 }
@@ -3368,11 +3378,15 @@ async function handleApi(req, res, url) {
     plazaSweep(now);
     const mine = db.plaza.filter((x) => x.userId === a.user.id && !plazaExpired(x, now)).length;
     if (mine >= MAX_PLAZA_PER_USER) return sendJson(res, 400, { ok: false, msg: `同时最多挂 ${MAX_PLAZA_PER_USER} 条动态，等旧的 24 小时消失或删掉一条再发` });
-    const post = { id: rid('pz'), userId: a.user.id, name: a.user.nickname || a.user.username, text, ts: now, expireAt: now + PLAZA_TTL_MS, likedBy: [], comments: [], media };
+    const mentions = plazaMentions(text, a.user.id);
+    const post = { id: rid('pz'), userId: a.user.id, name: a.user.nickname || a.user.username, text, ts: now, expireAt: now + PLAZA_TTL_MS, likedBy: [], comments: [], media, mentions };
     db.plaza.push(post);
     if (db.plaza.length > PLAZA_KEEP_STORED) db.plaza = db.plaza.slice(-PLAZA_KEEP_STORED);
     saveDb();
     try { broadcast('plaza:new', { id: post.id, ts: now }); } catch {}
+    for (const m of mentions) {
+      try { notifyUser(m.id, { type: 'mention', title: '有人在动态广场 @ 了你', body: (a.user.nickname || a.user.username) + ' 的动态 @ 了你：' + text.slice(0, 80), data: { view: 'plaza', plazaId: post.id } }); } catch {}
+    }
     return sendJson(res, 200, { ok: true, post: publicPlaza(post, a.user.id), now });
   }
 
@@ -3430,12 +3444,17 @@ async function handleApi(req, res, url) {
     if (text) text = filterSensitive(text);
     if (!text) return sendJson(res, 400, { ok: false, msg: '评论不能为空' });
     if (text.length > MAX_PLAZA_COMMENT) return sendJson(res, 400, { ok: false, msg: `单条评论最多 ${MAX_PLAZA_COMMENT} 字` });
-    const comment = { id: rid('pc'), userId: a.user.id, name: a.user.nickname || a.user.username, text, ts: Date.now() };
+    const cMentions = plazaMentions(text, a.user.id);
+    const comment = { id: rid('pc'), userId: a.user.id, name: a.user.nickname || a.user.username, text, ts: Date.now(), mentions: cMentions };
     post.comments.push(comment);
     saveDb();
     if (post.userId !== a.user.id) {
       try { sendToUser(post.userId, 'plaza:update', { id: post.id }); } catch {}
       try { notifyUser(post.userId, { type: 'plaza_comment', title: '动态收到新评论', body: comment.name + '：' + text.slice(0, 60), data: { view: 'plaza', plazaId: post.id } }); } catch {}
+    }
+    for (const m of cMentions) {
+      if (m.id === post.userId) continue;
+      try { notifyUser(m.id, { type: 'mention', title: '有人在动态评论里 @ 了你', body: comment.name + ' 在动态评论 @ 了你：' + text.slice(0, 80), data: { view: 'plaza', plazaId: post.id } }); } catch {}
     }
     return sendJson(res, 200, { ok: true, comment: Object.assign({}, comment, { mine: true }), commentCount: post.comments.length, post: publicPlaza(post, a.user.id) });
   }
