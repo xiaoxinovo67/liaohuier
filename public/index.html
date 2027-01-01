@@ -9,20 +9,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https: http:; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=4.2.0" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=4.2.0">
-<link rel="stylesheet" href="glass.css?v=4.2.0">
-<link rel="stylesheet" href="wallpapers.css?v=4.2.0">
-<link rel="stylesheet" href="games-online.css?v=4.2.0">
-<link rel="stylesheet" href="voice-hall.css?v=4.2.0">
-<link rel="stylesheet" href="listen-room.css?v=4.2.0">
-<link rel="stylesheet" href="points.css?v=4.2.0">
-<link rel="stylesheet" href="dress.css?v=4.2.0">
-<link rel="stylesheet" href="v32.css?v=4.2.0">
-<link rel="stylesheet" href="v33.css?v=4.2.0">
-<link rel="stylesheet" href="v34.css?v=4.2.0">
-<link rel="stylesheet" href="v35.css?v=4.2.0">
-<link rel="stylesheet" href="v36-newyear.css?v=4.2.0">
+<link rel="icon" href="favicon.svg?v=4.3.0" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=4.3.0">
+<link rel="stylesheet" href="glass.css?v=4.3.0">
+<link rel="stylesheet" href="wallpapers.css?v=4.3.0">
+<link rel="stylesheet" href="games-online.css?v=4.3.0">
+<link rel="stylesheet" href="voice-hall.css?v=4.3.0">
+<link rel="stylesheet" href="listen-room.css?v=4.3.0">
+<link rel="stylesheet" href="points.css?v=4.3.0">
+<link rel="stylesheet" href="dress.css?v=4.3.0">
+<link rel="stylesheet" href="v32.css?v=4.3.0">
+<link rel="stylesheet" href="v33.css?v=4.3.0">
+<link rel="stylesheet" href="v34.css?v=4.3.0">
+<link rel="stylesheet" href="v35.css?v=4.3.0">
+<link rel="stylesheet" href="v36-newyear.css?v=4.3.0">
 </head>
 <body>
 
@@ -191,6 +191,9 @@
         <button class="side-link" type="button" id="btnIsland3dSide">
           <svg class="ico"><use href="#i-logo"/></svg><span>我的小岛</span><b class="tag-soon">3D</b>
         </button>
+        <button class="side-link" type="button" data-view="plaza" id="btnPlazaSide">
+          <svg class="ico"><use href="#i-image"/></svg><span>动态广场</span><b class="tag-soon">24h</b>
+        </button>
         <button class="side-link" type="button" id="btnLettersSide">
           <svg class="ico"><use href="#i-send"/></svg><span>时光邮筒</span><b class="tag-soon">未来</b>
         </button>
@@ -305,6 +308,7 @@
         <div class="night-card" id="nightLighthouseCard" hidden></div>
         <div class="ambient-tag" id="ambientTag" hidden></div>
         <button type="button" class="memory-wall-link" id="btnMemoryWall" hidden>🖼 <span class="mw-label">房间回忆墙</span> <b id="memoryWallCount">0</b></button>
+        <button type="button" class="memory-wall-link plaza-strip-link" id="btnPlazaStrip">📌 <span class="mw-label">动态广场</span> <b>24h</b></button>
       </div>
       <div class="messages" id="messages" role="log" aria-live="polite" aria-label="消息">
         <div class="retention-note" id="retentionNote"><span>云端保留 48 小时 · 更早的消息自动存到本机</span></div>
@@ -463,6 +467,33 @@
         </div>
         <div class="bottle-plaza" id="bottlePlaza"><div class="mini-empty">正在望向海面…</div></div>
       </section>
+    </section>
+
+    <!-- v4.3.0（V4-6）动态广场：24 小时自动消失的图文流（发照片/一句话心情 → 广场滚动 → 点赞/评论 → 24h 自动消失） -->
+    <section class="view plaza-view" id="plazaView" hidden>
+      <div class="qz-hero">
+        <div>
+          <p class="eyebrow">MOMENTS · 24H</p>
+          <h2>此刻的心情，贴在这里 24 小时。</h2>
+          <p>发一张照片或一句话，广场上的人都能看到、点赞、评论；24 小时后自动消失，不留痕迹。</p>
+        </div>
+      </div>
+      <form class="qz-compose" id="formPlaza" novalidate>
+        <textarea id="plazaInput" rows="2" maxlength="200" placeholder="此刻在想什么？一句话就行…"></textarea>
+        <div class="qz-draft" id="plazaDraftPrev" hidden></div>
+        <div class="qz-compose-foot">
+          <button type="button" class="mood-chip qz-pick-img" id="btnPlazaImage">＋ 配一张图</button>
+          <input type="file" id="plazaImageInput" accept="image/jpeg,image/png,image/webp" hidden>
+          <span class="qz-count" id="plazaCount">0 / 200</span>
+          <button type="submit" class="btn btn-primary" id="btnPlazaPost">贴到广场</button>
+        </div>
+        <p class="qz-tip">图片会自动压缩到 300KB 以内 · 动态只保留 24 小时，到点自动消失</p>
+      </form>
+      <div class="qz-feed-head">
+        <div><h3>广场上的此刻</h3><p id="plazaSub">正在看看大家贴了什么…</p></div>
+        <button class="btn btn-ghost qz-refresh" type="button" id="btnRefreshPlazaFeed">刷新</button>
+      </div>
+      <div class="qz-feed" id="plazaFeed"><div class="mini-empty">正在望向广场…</div></div>
     </section>
 
     <!-- 好友视图 -->
@@ -901,7 +932,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v4.2.0 · 进入软件时优先提醒新版本</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v4.3.0 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -1184,15 +1215,15 @@
 <!-- v4.1.0（V4-4）3D 小岛：点「🏝️ 我的小岛」才按需加载，内容都在里面 -->
 <div class="i3d-root" id="island3dRoot" hidden></div>
 
-<script src="config.js?v=4.2.0"></script>
-<script src="app.js?v=4.2.0" defer></script>
-<script src="games-online.js?v=4.2.0" defer></script>
-<script src="voice-hall.js?v=4.2.0" defer></script>
-<script src="listen-room.js?v=4.2.0" defer></script>
-<script src="points.js?v=4.2.0" defer></script>
-<script src="dress.js?v=4.2.0" defer></script>
-<script src="v34.js?v=4.2.0" defer></script>
-<script src="v35.js?v=4.2.0" defer></script>
-<script src="newyear.js?v=4.2.0" defer></script>
+<script src="config.js?v=4.3.0"></script>
+<script src="app.js?v=4.3.0" defer></script>
+<script src="games-online.js?v=4.3.0" defer></script>
+<script src="voice-hall.js?v=4.3.0" defer></script>
+<script src="listen-room.js?v=4.3.0" defer></script>
+<script src="points.js?v=4.3.0" defer></script>
+<script src="dress.js?v=4.3.0" defer></script>
+<script src="v34.js?v=4.3.0" defer></script>
+<script src="v35.js?v=4.3.0" defer></script>
+<script src="newyear.js?v=4.3.0" defer></script>
 </body>
 </html>

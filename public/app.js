@@ -12,7 +12,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.2.0';
+  const APP_VERSION = '4.3.0';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -261,12 +261,12 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.2.0';
+      l.href = 'liquid-dock.css?v=4.3.0';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.2.0';
+    s.src = 'liquid-dock.js?v=4.3.0';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -1160,6 +1160,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     for (const evt of ['hourly:soon', 'hourly:start', 'hourly:q', 'hourly:qclose', 'hourly:top', 'hourly:end']) {
       es.addEventListener(evt, (e) => { try { hourlyOnEvent(evt, JSON.parse(e.data)); } catch {} });
     }
+    es.addEventListener('plaza:new', () => { try { if (state.view === 'plaza' && !plazaState.sseTimer) plazaState.sseTimer = setTimeout(() => { plazaState.sseTimer = 0; try { plazaLoad({ silent: true }); } catch (e) {} }, 1500); } catch (e) {} });
+    es.addEventListener('plaza:gone', (e) => { try { const d = JSON.parse(e.data || '{}'); if (state.view === 'plaza' && d && d.id) { plazaState.posts = plazaState.posts.filter((x) => x.id !== d.id); if (plazaState.openComments === d.id) plazaState.openComments = ''; plazaRender(); } } catch (e) {} });
     for (const evt of ['kicked', 'banned']) {
       es.addEventListener(evt, (e) => {
         let reason = '登录状态已失效，请重新登录';
@@ -1739,6 +1741,9 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (state.view === 'bottles') {
       glyph.textContent = '瓶'; name.textContent = '漂流瓶'; topic.textContent = '把没说出口的话，交给海';
       search.hidden = true;
+    } else if (state.view === 'plaza') {
+      glyph.textContent = '广'; name.textContent = '动态广场'; topic.textContent = '24 小时后自动消失 · 只留今天的此刻';
+      search.hidden = true;
     } else if (state.view === 'friends') {
       glyph.textContent = '友'; name.textContent = '好友'; topic.textContent = '在岛上认识的人';
       search.hidden = true;
@@ -1782,6 +1787,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     state.view = view;
     $('#chatView').hidden = view !== 'chat';
     $('#bottleView').hidden = view !== 'bottles';
+    const plazaViewEl = $('#plazaView'); if (plazaViewEl) plazaViewEl.hidden = view !== 'plaza';
     $('#friendsView').hidden = view !== 'friends';
     const messagesView = $('#messagesView'); if (messagesView) messagesView.hidden = view !== 'messages';
     $('#gameView').hidden = view !== 'game';
@@ -1816,11 +1822,13 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     } else if (typeof window.xyDressBlur === 'function') {
       try { window.xyDressBlur(); } catch {}
     }
+    if (view === 'plaza') { try { plazaOnOpen(); } catch (e) {} } else { try { plazaOnLeave(); } catch (e) {} }
     try { window.dispatchEvent(new CustomEvent('xy:view', { detail: { view } })); } catch {}
   }
   window.LHSetView = setView;
   $$('.side-link').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.view === 'bottles') showBottles();
+    else if (b.dataset.view === 'plaza') openPlaza();
     else if (b.dataset.view === 'game') setView('game');
     else if (b.dataset.view === 'voice') setView('voice');
     else if (b.dataset.view === 'listen') setView('listen');
@@ -11154,6 +11162,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       if (data.view === 'bottles') { await showBottles(); if (data.bottleId) { const mine = state.mineBottles.find((b) => b.id === data.bottleId); if (mine) { state.currentBottle = mine; renderBottleDetail(mine); } } }
       else if (data.view === 'friends') showFriends();
       else if (data.view === 'game') setView('game');
+      else if (data.view === 'plaza') openPlaza();
       else if (data.view === 'chat') {
         if (data.roomId) await jumpToMessage(data.roomId, data.messageId);
         else setView('chat');
@@ -11364,7 +11373,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-island3d-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'island3d.css?v=4.2.0';
+      l.href = 'island3d.css?v=4.3.0';
       l.dataset.island3dCss = '1';
       document.head.appendChild(l);
     }
@@ -11376,8 +11385,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       s.addEventListener('error', () => rej(new Error('load ' + src)));
       document.head.appendChild(s);
     });
-    loadJs('vendor/three.min.js?v=4.2.0')
-      .then(() => loadJs('island3d.js?v=4.2.0'))
+    loadJs('vendor/three.min.js?v=4.3.0')
+      .then(() => loadJs('island3d.js?v=4.3.0'))
       .then(() => {
         island3dState = 'ready';
         if (island3dWant && window.xyIsland3d) { try { window.xyIsland3d.open(); } catch (e) { fail(); } }
@@ -11613,6 +11622,274 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     }
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && hourly.overlayOpen) hourlyCloseOverlay(); });
   })();
+  /* ================= v4.3.0（V4-6）动态广场：24 小时自动消失的图文流 =================
+     后端最小接口：GET /api/plaza（拉列表，顺手惰性清理过期）· POST /api/plaza（发）· DELETE /api/plaza/:id（删自己的）
+     · POST /api/plaza/:id/like（赞）· POST /api/plaza/:id/comments（评）；图片走现有 /api/upload（压缩后 ≤300KB）。
+     客户端纯展示：不新开 setInterval，用单个 setTimeout 到下一分钟刷「还剩多久」，到点的卡片自己消失。 */
+  const plazaState = { posts: [], now: 0, ttlMs: 24 * 3600 * 1000, loading: false, loaded: false, busy: false, draft: null, openComments: '', tickTimer: 0, sseTimer: 0 };
+  function plazaAgo(ts, now) {
+    const d = Math.max(0, (now || Date.now()) - (ts || 0));
+    if (d < 60 * 1000) return '刚刚';
+    if (d < 3600 * 1000) return Math.floor(d / 60000) + ' 分钟前';
+    return Math.floor(d / 3600000) + ' 小时前';
+  }
+  function plazaLeft(expireAt, now) {
+    const d = (expireAt || 0) - (now || Date.now());
+    if (d <= 0) return '已消失';
+    if (d < 3600 * 1000) return '还剩 ' + Math.max(1, Math.ceil(d / 60000)) + ' 分钟';
+    const h = Math.floor(d / 3600000), m = Math.floor((d % 3600000) / 60000);
+    return '还剩 ' + h + ' 小时' + (m ? ' ' + m + ' 分' : '');
+  }
+  function plazaCardEl(post, now) {
+    const card = el('article', 'qz-card' + (post.mine ? ' is-mine' : '')); card.dataset.pzId = post.id;
+    const head = el('div', 'qz-card-head');
+    head.appendChild(makeAvatar(post.author.name, 'qz-avatar', post.author.id));
+    const who = el('div', 'qz-who');
+    who.appendChild(el('b', '', post.author.name + (post.mine ? '（我）' : '')));
+    const meta = el('span', 'qz-meta', plazaAgo(post.ts, now) + ' · ' + plazaLeft(post.expireAt, now));
+    meta.dataset.pzLeft = '1'; meta.dataset.expire = String(post.expireAt || 0); meta.dataset.ts = String(post.ts || 0);
+    who.appendChild(meta);
+    head.appendChild(who);
+    if (post.mine) { const del = el('button', 'qz-del', '删除'); del.type = 'button'; del.dataset.pzDel = post.id; del.setAttribute('aria-label', '删除这条动态'); head.appendChild(del); }
+    card.appendChild(head);
+    if (post.text) card.appendChild(el('p', 'qz-text', post.text));
+    if (post.media && post.media.url) {
+      const wrap = el('button', 'qz-media'); wrap.type = 'button'; wrap.dataset.pzImg = post.id; wrap.setAttribute('aria-label', '查看大图');
+      const img = el('img'); img.loading = 'lazy'; img.decoding = 'async'; img.alt = '动态图片'; img.src = mediaSrc(post.media);
+      img.addEventListener('error', () => { wrap.classList.add('is-missing'); wrap.textContent = '图片已过期或未缓存'; }, { once: true });
+      wrap.appendChild(img); card.appendChild(wrap);
+    }
+    const foot = el('div', 'qz-foot');
+    const like = el('button', 'qz-btn qz-like' + (post.liked ? ' is-on' : '')); like.type = 'button'; like.dataset.pzLike = post.id; like.setAttribute('aria-pressed', post.liked ? 'true' : 'false');
+    like.textContent = (post.liked ? '♥ 已赞' : '♡ 赞') + (post.likedCount ? ' ' + post.likedCount : '');
+    const cm = el('button', 'qz-btn qz-cmt'); cm.type = 'button'; cm.dataset.pzCommentToggle = post.id;
+    cm.textContent = '💬 评论' + (post.commentCount ? ' ' + post.commentCount : '');
+    foot.append(like, cm); card.appendChild(foot);
+    if (plazaState.openComments === post.id) card.appendChild(plazaCommentBoxEl(post));
+    else if (post.comments && post.comments.length) {
+      const last = post.comments[post.comments.length - 1];
+      const prev = el('div', 'qz-cpreview');
+      prev.appendChild(el('b', '', last.name + '：'));
+      prev.appendChild(el('span', '', last.text));
+      card.appendChild(prev);
+    }
+    return card;
+  }
+  function plazaCommentBoxEl(post) {
+    const box = el('div', 'qz-cbox');
+    const list = el('div', 'qz-clist');
+    if (!post.comments || !post.comments.length) list.appendChild(el('div', 'qz-cempty', '还没有人评论，说第一句吧～'));
+    else post.comments.forEach((c) => {
+      const row = el('div', 'qz-crow' + (c.mine ? ' is-mine' : ''));
+      row.appendChild(el('b', '', c.name + (c.mine ? '（我）' : '') + '：'));
+      row.appendChild(el('span', '', c.text));
+      row.appendChild(el('em', '', plazaAgo(c.ts, Date.now())));
+      list.appendChild(row);
+    });
+    box.appendChild(list);
+    const form = el('form', 'qz-cform'); form.dataset.pzCommentForm = post.id; form.noValidate = true;
+    const inp = el('input', 'qz-cinput'); inp.type = 'text'; inp.id = 'plazaCmInput'; inp.maxLength = 120; inp.placeholder = '说点什么…（最多 120 字）'; inp.autocomplete = 'off'; inp.setAttribute('aria-label', '评论');
+    const send = el('button', 'btn btn-primary qz-csend', '发送'); send.type = 'submit';
+    form.append(inp, send); box.appendChild(form);
+    return box;
+  }
+  function plazaRender() {
+    const box = $('#plazaFeed'); if (!box) return;
+    const now = Date.now();
+    const sub = $('#plazaSub'); if (sub) sub.textContent = plazaState.posts.length ? ('现在有 ' + plazaState.posts.length + ' 条动态 · 24 小时后会自动消失') : '广场上还静悄悄的';
+    if (!plazaState.posts.length) { box.replaceChildren(el('div', 'mini-empty', '广场上还静悄悄的，贴第一条心情吧。')); return; }
+    const frag = document.createDocumentFragment();
+    for (const post of plazaState.posts) frag.appendChild(plazaCardEl(post, now));
+    box.replaceChildren(frag);
+  }
+  async function plazaLoad(opts = {}) {
+    if (plazaState.loading) return;
+    plazaState.loading = true;
+    try {
+      const d = await api('/api/plaza?limit=30');
+      plazaState.posts = Array.isArray(d.posts) ? d.posts : [];
+      plazaState.now = Number(d.now) || Date.now();
+      plazaState.ttlMs = Number(d.ttlMs) || plazaState.ttlMs;
+      plazaState.loaded = true;
+      if (plazaState.openComments && !plazaState.posts.some((p) => p.id === plazaState.openComments)) plazaState.openComments = '';
+      plazaRender();
+    } catch (err) {
+      if (!opts.silent) toast(err.message || '加载动态广场失败', 'warn');
+      if (!plazaState.loaded) { const box = $('#plazaFeed'); if (box) box.replaceChildren(el('div', 'mini-empty', '暂时没连上广场，点右上角「刷新」再试试。')); }
+    } finally { plazaState.loading = false; }
+  }
+  function plazaScheduleTick() {
+    if (plazaState.tickTimer) { clearTimeout(plazaState.tickTimer); plazaState.tickTimer = 0; }
+    if (state.view !== 'plaza') return;
+    const now = Date.now();
+    const wait = 60000 - (now % 60000) + 60;
+    plazaState.tickTimer = setTimeout(() => { plazaState.tickTimer = 0; try { plazaTick(); } catch (e) {} plazaScheduleTick(); }, wait);
+  }
+  function plazaTick() {
+    const now = Date.now();
+    const expiredAny = plazaState.posts.some((p) => p.expireAt && p.expireAt <= now);
+    if (expiredAny) {
+      plazaState.posts = plazaState.posts.filter((p) => !p.expireAt || p.expireAt > now);
+      if (!plazaState.posts.some((p) => p.id === plazaState.openComments)) plazaState.openComments = '';
+      plazaRender();
+      plazaLoad({ silent: true });
+      return;
+    }
+    $$('#plazaFeed [data-pz-left]').forEach((n) => { n.textContent = plazaAgo(Number(n.dataset.ts) || 0, now) + ' · ' + plazaLeft(Number(n.dataset.expire) || 0, now); });
+  }
+  function plazaOnOpen() { plazaLoad({ silent: plazaState.loaded }); plazaScheduleTick(); }
+  function plazaOnLeave() { if (plazaState.tickTimer) { clearTimeout(plazaState.tickTimer); plazaState.tickTimer = 0; } }
+  function openPlaza() { if (state.view !== 'plaza') setView('plaza'); else plazaLoad({ silent: true }); }
+  function plazaDraftRender() {
+    const box = $('#plazaDraftPrev'); if (!box) return;
+    const d = plazaState.draft;
+    if (!d) { box.hidden = true; box.replaceChildren(); return; }
+    box.hidden = false;
+    const img = el('img'); img.alt = '动态配图预览'; img.src = d.preview || '';
+    const info = el('span', 'qz-draft-info', '已压缩到 ' + Math.max(1, Math.round((d.size || 0) / 1024)) + 'KB · 24 小时后随动态一起消失');
+    const rm = el('button', 'qz-draft-rm', '移除'); rm.type = 'button'; rm.id = 'btnPlazaDraftRm';
+    rm.addEventListener('click', () => { try { if (d.preview) URL.revokeObjectURL(d.preview); } catch (e) {} plazaState.draft = null; plazaDraftRender(); });
+    box.replaceChildren(img, info, rm);
+  }
+  function plazaCompressImage(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(); const u = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(u);
+        const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+        if (!w0 || !h0) { reject(new Error('图片读取失败，换一张试试')); return; }
+        const LIMIT = 300 * 1024;
+        const tries = [[1280, 0.82], [1024, 0.76], [900, 0.72], [768, 0.66], [640, 0.6], [520, 0.55], [420, 0.5]];
+        let i = 0;
+        const attempt = () => {
+          if (i >= tries.length) { reject(new Error('这张图片压不到 300KB 以内，换一张小一点的吧')); return; }
+          const t = tries[i++]; const maxSide = t[0], q = t[1];
+          const scale = Math.min(1, maxSide / Math.max(w0, h0));
+          const cw = Math.max(1, Math.round(w0 * scale)), ch = Math.max(1, Math.round(h0 * scale));
+          const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+          const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cw, ch); ctx.drawImage(img, 0, 0, cw, ch);
+          c.toBlob((blob) => {
+            if (!blob) { reject(new Error('图片处理失败，换一张试试')); return; }
+            if (blob.size <= LIMIT) resolve({ blob, width: cw, height: ch });
+            else attempt();
+          }, 'image/jpeg', q);
+        };
+        attempt();
+      };
+      img.onerror = () => { URL.revokeObjectURL(u); reject(new Error('图片读取失败，换一张试试')); };
+      img.src = u;
+    });
+  }
+  (function plazaBind() {
+    const input = $('#plazaInput'), cnt = $('#plazaCount');
+    if (input && cnt) input.addEventListener('input', () => { cnt.textContent = input.value.length + ' / 200'; });
+    const fileInp = $('#plazaImageInput'), pick = $('#btnPlazaImage');
+    if (pick && fileInp) pick.addEventListener('click', () => fileInp.click());
+    if (fileInp) fileInp.addEventListener('change', async (e) => {
+      const f0 = e.target.files && e.target.files[0]; e.target.value = '';
+      if (!f0) return;
+      if (!/^image\//.test(f0.type || '')) { toast('只能配一张图片哦', 'warn'); return; }
+      try {
+        toast('图片压缩中…');
+        const r = await plazaCompressImage(f0);
+        const up = await uploadMediaBlob(r.blob, 'image/jpeg');
+        if (plazaState.draft && plazaState.draft.preview) { try { URL.revokeObjectURL(plazaState.draft.preview); } catch (e) {} }
+        plazaState.draft = { mediaId: up.mediaId, url: up.url, width: r.width, height: r.height, preview: URL.createObjectURL(r.blob), size: r.blob.size };
+        plazaDraftRender();
+        toast('图片准备好了（' + Math.max(1, Math.round(r.blob.size / 1024)) + 'KB）');
+      } catch (err) { toast(err.message || '图片处理失败', 'warn'); }
+    });
+    const form = $('#formPlaza');
+    if (form) form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (plazaState.busy) return;
+      const ta = $('#plazaInput');
+      const text = ta ? ta.value.trim() : '';
+      if (!text && !plazaState.draft) { toast('写一句话，或者配一张图片再发', 'warn'); return; }
+      if (text.length > 200) { toast('一句话最多 200 字', 'warn'); return; }
+      plazaState.busy = true;
+      const btn = $('#btnPlazaPost'); if (btn) btn.disabled = true;
+      try {
+        const body = { text };
+        if (plazaState.draft) { body.mediaId = plazaState.draft.mediaId; body.width = plazaState.draft.width; body.height = plazaState.draft.height; }
+        const d = await api('/api/plaza', { method: 'POST', body });
+        if (d.post) plazaState.posts.unshift(d.post);
+        plazaState.openComments = '';
+        if (ta) ta.value = '';
+        if (cnt) cnt.textContent = '0 / 200';
+        if (plazaState.draft && plazaState.draft.preview) { try { URL.revokeObjectURL(plazaState.draft.preview); } catch (e2) {} }
+        plazaState.draft = null; plazaDraftRender(); plazaRender();
+        toast('已贴到广场 · 24 小时后自动消失');
+      } catch (err) { toast(err.message || '发布失败，稍后再试', 'warn'); }
+      finally { plazaState.busy = false; if (btn) btn.disabled = false; }
+    });
+    const feed = $('#plazaFeed');
+    if (feed) {
+      feed.addEventListener('click', async (e) => {
+        const del = e.target.closest('[data-pz-del]');
+        if (del) {
+          const post = plazaState.posts.find((x) => x.id === del.dataset.pzDel); if (!post) return;
+          const ok = await askConfirm({ title: '删掉这条动态？', desc: '删掉后图片也会一起移除，无法恢复。', okText: '删除', cancelText: '取消' });
+          if (!ok) return;
+          try { await api('/api/plaza/' + encodeURIComponent(post.id), { method: 'DELETE' }); plazaState.posts = plazaState.posts.filter((x) => x.id !== post.id); if (plazaState.openComments === post.id) plazaState.openComments = ''; plazaRender(); toast('已删除'); }
+          catch (err) { toast(err.message || '删除失败', 'warn'); }
+          return;
+        }
+        const like = e.target.closest('[data-pz-like]');
+        if (like) {
+          const post = plazaState.posts.find((x) => x.id === like.dataset.pzLike); if (!post) return;
+          if (like.dataset.busy === '1') return; like.dataset.busy = '1';
+          try {
+            const d = await api('/api/plaza/' + encodeURIComponent(post.id) + '/like', { method: 'POST', body: {} });
+            post.liked = !!d.liked; post.likedCount = Number(d.likedCount) || 0;
+            like.classList.toggle('is-on', post.liked); like.setAttribute('aria-pressed', post.liked ? 'true' : 'false');
+            like.textContent = (post.liked ? '♥ 已赞' : '♡ 赞') + (post.likedCount ? ' ' + post.likedCount : '');
+          } catch (err) { toast(err.message || '点赞失败', 'warn'); }
+          finally { delete like.dataset.busy; }
+          return;
+        }
+        const tg = e.target.closest('[data-pz-comment-toggle]');
+        if (tg) {
+          const id = tg.dataset.pzCommentToggle;
+          plazaState.openComments = plazaState.openComments === id ? '' : id;
+          plazaRender();
+          if (plazaState.openComments) { const inp = document.querySelector('#plazaCmInput'); if (inp && inp.scrollIntoView) inp.scrollIntoView({ block: 'nearest' }); }
+          return;
+        }
+        const imgBtn = e.target.closest('[data-pz-img]');
+        if (imgBtn) {
+          const post = plazaState.posts.find((x) => x.id === imgBtn.dataset.pzImg);
+          if (post && post.media && post.media.url) { try { openViewer({ id: post.id, kind: 'image', media: post.media, images: [post.media], text: post.text || '' }, 0); } catch (e2) {} }
+        }
+      });
+      feed.addEventListener('submit', async (e) => {
+        const cf = e.target.closest('[data-pz-comment-form]'); if (!cf) return;
+        e.preventDefault();
+        const id = cf.dataset.pzCommentForm; const post = plazaState.posts.find((x) => x.id === id); if (!post) return;
+        const inp = cf.querySelector('.qz-cinput'); const text = inp ? inp.value.trim() : '';
+        if (!text) { toast('评论不能为空', 'warn'); return; }
+        const btn = cf.querySelector('.qz-csend'); if (btn) { if (btn.disabled) return; btn.disabled = true; }
+        try {
+          const d = await api('/api/plaza/' + encodeURIComponent(id) + '/comments', { method: 'POST', body: { text } });
+          if (d.post) { post.comments = d.post.comments || []; post.commentCount = d.post.commentCount || post.commentCount; }
+          else if (d.comment) { post.comments = (post.comments || []).concat([d.comment]); post.commentCount = d.commentCount || post.commentCount; }
+          plazaRender();
+          const fresh = document.querySelector('#plazaFeed [data-pz-id="' + id + '"] .qz-clist'); if (fresh && fresh.scrollIntoView) fresh.scrollIntoView({ block: 'nearest' });
+          toast('评论好了');
+        } catch (err) { toast(err.message || '评论失败', 'warn'); if (btn) btn.disabled = false; }
+      });
+    }
+    const refresh = $('#btnRefreshPlazaFeed'); if (refresh) refresh.addEventListener('click', () => plazaLoad());
+    const strip = $('#btnPlazaStrip'); if (strip) strip.addEventListener('click', () => { try { openPlaza(); } catch (e) {} });
+  })();
+  window.xyPlaza = {
+    open: openPlaza,
+    load: plazaLoad,
+    refresh: () => plazaLoad(),
+    posts: () => plazaState.posts,
+    info: () => ({ view: state.view, loaded: plazaState.loaded, count: plazaState.posts.length, openComments: plazaState.openComments, draft: plazaState.draft ? { mediaId: plazaState.draft.mediaId, size: plazaState.draft.size, previewUrl: plazaState.draft.url } : null, ttlMs: plazaState.ttlMs }),
+  };
+
   window.xyHourly = { info: () => ({ open: hourly.overlayOpen, barVisible: !!hourly.barVisible, barLive: !!hourly.barLive, now: hourlyNow(), state: hourly.data }), open: hourlyOpenOverlay, close: hourlyCloseOverlay, refresh: hourlyRefresh, answer: hourlyAnswer };
 
   window.xyApp = {
@@ -11633,7 +11910,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     sendText: deliverTextMessage,
     openIsland3d,
     island3dState: () => island3dState,
-    hourlyInfo: () => window.xyHourly.info(), hourlyOpen: hourlyOpenOverlay, hourlyClose: hourlyCloseOverlay
+    hourlyInfo: () => window.xyHourly.info(), hourlyOpen: hourlyOpenOverlay, hourlyClose: hourlyCloseOverlay,
+    plazaInfo: () => window.xyPlaza.info(), plazaOpen: openPlaza
   };
   boot();
 })();

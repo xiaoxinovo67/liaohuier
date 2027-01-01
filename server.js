@@ -46,7 +46,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '4.2.0';
+const VERSION = '4.3.0';
 const MAX_BODY = 64 * 1024;
 const MAX_FAVORITES = 100;
 const RECALL_WINDOW_MS = 2 * 60 * 1000;
@@ -82,6 +82,15 @@ const MAX_AI_TEXT = 2000;
 const MAX_AI_PERSONA = 4000;
 const BOTTLE_MOODS = ['日常', '开心', '难过', '失眠', '想聊天', '求祝福'];
 const BOTTLE_TTL_DAYS = [1, 3, 7, 0];
+/* ---- v4.3.0（V4-6）动态广场：只存在 24 小时的图文流 ---- */
+const PLAZA_TTL_MS = Math.max(1000, Number(process.env.LH_PLAZA_TTL_MS) || 24 * 3600 * 1000); // 动态只留 24 小时（探针可用 LH_PLAZA_TTL_MS 缩短）
+const MAX_PLAZA_TEXT = 200;
+const MAX_PLAZA_COMMENT = 120;
+const MAX_PLAZA_PER_USER = 10;
+const MAX_PLAZA_COMMENTS = 60;
+const MAX_PLAZA_FEED = 60;
+const MAX_PLAZA_IMAGE_BYTES = 300 * 1024;
+const PLAZA_KEEP_STORED = 400;
 const MAX_FRIEND_REQUESTS = 20;
 const SESSION_TTL = 180 * 24 * 60 * 60 * 1000; // 普通用户登录状态最多保持 180 天
 const USER_IDLE_MS = 90 * 24 * 60 * 60 * 1000; // 普通用户 90 天不用自动过期
@@ -138,6 +147,7 @@ function makeFreshDb() {
     sessions: {},
     audit: [],
     bottles: [],
+    plaza: [],
     dms: [],
     groups: [],
     groupMsgs: [],
@@ -169,6 +179,7 @@ function loadDb() {
     if (!Array.isArray(d.messages)) d.messages = [];
     if (!Array.isArray(d.audit)) d.audit = [];
     if (!Array.isArray(d.bottles)) d.bottles = [];
+    if (!Array.isArray(d.plaza)) d.plaza = [];
     if (!Array.isArray(d.dms)) d.dms = [];
     d.dms = d.dms.filter((m) => m && typeof m === 'object' && m.id && m.fromId && m.toId);
     if (!Array.isArray(d.friendRequests)) d.friendRequests = [];
@@ -203,6 +214,7 @@ function loadDb() {
     if (!d.aiReview || typeof d.aiReview !== 'object' || Array.isArray(d.aiReview)) d.aiReview = {};
     if (typeof d.aiWatchToken !== 'string') d.aiWatchToken = '';
     d.bottles = d.bottles.filter((b) => b && typeof b === 'object' && b.id && b.userId);
+    d.plaza = d.plaza.filter((x) => x && typeof x === 'object' && x.id && x.userId);
     d.friendRequests = d.friendRequests.filter((r) => r && r.id && r.fromId && r.toId && r.status === 'pending');
     d.friendships = d.friendships.filter((f) => f && f.a && f.b && f.a !== f.b);
     if (!d.sessions || typeof d.sessions !== 'object' || Array.isArray(d.sessions)) d.sessions = {};
@@ -923,6 +935,41 @@ function publicBottle(b, viewerId) {
     media: b.media || null,
     replies,
     replyCount: Array.isArray(b.replies) ? b.replies.length : 0,
+  };
+}
+
+/* ---- v4.3.0（V4-6）动态广场：24 小时自动消失 ---- */
+function plazaExpired(p, now) { return !!(p && p.expireAt && p.expireAt <= (now || Date.now())); }
+// 惰性清理：读写动态时顺手把过了 24 小时的动态连同图片文件删掉（不新开定时器）；真删了才 saveDb
+function plazaSweep(now) {
+  const t = now || Date.now();
+  if (!Array.isArray(db.plaza) || !db.plaza.length) return 0;
+  let removed = 0;
+  const keep = [];
+  for (const p of db.plaza) {
+    if (!p || typeof p !== 'object' || !p.id || !p.userId || plazaExpired(p, t)) {
+      removed++;
+      try { if (p && p.media && p.media.url) removeMediaByName(String(p.media.url).replace(/^\/media\//, '')); } catch {}
+    } else {
+      if (Array.isArray(p.comments) && p.comments.length > MAX_PLAZA_COMMENTS) p.comments = p.comments.slice(-MAX_PLAZA_COMMENTS);
+      keep.push(p);
+    }
+  }
+  if (removed) { db.plaza = keep; try { saveDb(); } catch {} }
+  return removed;
+}
+function publicPlaza(p, viewerId) {
+  const likedBy = Array.isArray(p.likedBy) ? p.likedBy : [];
+  const all = Array.isArray(p.comments) ? p.comments : [];
+  const comments = all.slice(-MAX_PLAZA_COMMENTS).map((c) => ({ id: c.id, userId: c.userId, name: c.name, text: c.text, ts: c.ts, mine: c.userId === viewerId }));
+  const author = findUserById(p.userId);
+  return {
+    id: p.id, text: p.text || '', ts: p.ts || 0, expireAt: p.expireAt || 0, ttlMs: PLAZA_TTL_MS,
+    mine: p.userId === viewerId,
+    author: { id: p.userId, name: (author && (author.nickname || author.username)) || p.name || '岛民' },
+    media: p.media || null,
+    likedCount: likedBy.length, liked: likedBy.includes(viewerId),
+    comments, commentCount: all.length,
   };
 }
 
@@ -1649,6 +1696,7 @@ const loginIpHits = new Map();   // ip -> [ts]        登录 IP 限流
 const registerHits = new Map();  // ip -> [ts]        注册 IP 限流
 const loginFails = new Map();    // 用户名小写 -> { count, firstAt, lockedUntil }  失败锁定
 const uploadHits = new Map();    // userId -> [ts]    上传限流
+const plazaHits = new Map();     // userId -> [ts]    v4.3.0 动态广场发帖限流
 const whisperHits = new Map();   // userId -> [ts]    悄悄话纸条独立限流
 const ambientHits = new Map();   // roomId:userId -> [ts]  房间音景切换限流
 
@@ -1690,7 +1738,7 @@ setInterval(() => {
     const keep = arr.filter((t) => now - t < 10000);
     if (keep.length) buckets.set(k, keep); else buckets.delete(k);
   }
-  for (const [map, win] of [[apiHits, GENERAL_WINDOW], [loginIpHits, LOGIN_IP_WINDOW], [registerHits, REGISTER_WINDOW], [uploadHits, 10 * 60 * 1000], [whisperHits, 10 * 1000], [ambientHits, 10 * 1000]]) {
+  for (const [map, win] of [[apiHits, GENERAL_WINDOW], [loginIpHits, LOGIN_IP_WINDOW], [registerHits, REGISTER_WINDOW], [uploadHits, 10 * 60 * 1000], [whisperHits, 10 * 1000], [ambientHits, 10 * 1000], [plazaHits, 10 * 60 * 1000]]) {
     for (const [k, arr] of map) {
       const keep = arr.filter((t) => now - t < win);
       if (keep.length) map.set(k, keep); else map.delete(k);
@@ -2951,13 +2999,14 @@ async function handleApi(req, res, url) {
     const targetId = clean(b.targetId, 80);
     const reason = clean(b.reason, 60);
     const detail = clean(b.detail, 200);
-    if (!['user', 'message', 'bottle', 'room'].includes(targetType)) return sendJson(res, 400, { ok: false, msg: '举报类型不对' });
+    if (!['user', 'message', 'bottle', 'room', 'plaza'].includes(targetType)) return sendJson(res, 400, { ok: false, msg: '举报类型不对' });
     if (!targetId || !reason) return sendJson(res, 400, { ok: false, msg: '请填写举报对象和原因' });
     let targetName = clean(b.targetName, 40);
     if (targetType === 'user') { const u = findUserById(targetId); if (!u) return sendJson(res, 404, { ok: false, msg: '用户不存在' }); targetName = targetName || u.nickname || u.username; }
     else if (targetType === 'message') { const msg = db.messages.find((x) => x.id === targetId); if (!msg) return sendJson(res, 404, { ok: false, msg: '消息不存在' }); targetName = targetName || msg.name || ''; }
     else if (targetType === 'bottle') { const bt = db.bottles.find((x) => x.id === targetId); if (!bt) return sendJson(res, 404, { ok: false, msg: '漂流瓶不存在' }); targetName = targetName || bt.name || ''; }
     else if (targetType === 'room') { const rm = roomById(targetId); if (!rm) return sendJson(res, 404, { ok: false, msg: '房间不存在' }); targetName = targetName || rm.name || ''; }
+    else if (targetType === 'plaza') { const pz = db.plaza.find((x) => x.id === targetId); if (!pz) return sendJson(res, 404, { ok: false, msg: '动态不存在或已经消失' }); targetName = targetName || pz.name || ''; }
     const now = Date.now();
     const dup = db.reports.find((r) => r && r.reporterId === a.user.id && r.targetType === targetType && r.targetId === targetId && r.status === 'pending' && now - r.ts < 24 * 3600 * 1000);
     if (dup) return sendJson(res, 200, { ok: true, duplicate: true, id: dup.id, msg: '已经收到你的举报，管理员会尽快处理' });
@@ -3272,6 +3321,123 @@ async function handleApi(req, res, url) {
       notifyUser(bottle.userId, { type: 'bottle_reply', title: '漂流瓶收到新回复', body: reply.name + '：' + text.slice(0, 60), data: { bottleId: bottle.id, view: 'bottles' } });
     }
     return sendJson(res, 200, { ok: true, reply, bottle: publicBottle(bottle, a.user.id) });
+  }
+
+  /* ================= v4.3.0（V4-6）动态广场：只存在 24 小时的图文流 =================
+     最小方案：只往现有 db.json 里加一个 db.plaza 数组（随 saveDb 落盘，不新写文件、不新开 setInterval / 定时器）；
+     过期清理靠「读写时惰性清理」plazaSweep(now)：每次读 / 发 / 赞 / 评顺手清掉超过 24 小时的动态及其图片文件；
+     限大小：配图压缩后 ≤ 300KB（服务端按文件大小再验一次，300KB 是 backlog 里写明的上限）；
+     限频率：10 分钟最多发 6 条 + 同时最多挂 10 条；一条最多 60 条评论、同一人一条动态下最多 10 条。 */
+  if (m === 'GET' && p === '/api/plaza') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const now = Date.now();
+    const swept = plazaSweep(now);
+    const limit = Math.max(1, Math.min(MAX_PLAZA_FEED, Number(url.searchParams.get('limit')) || 30));
+    const list = db.plaza
+      .filter((x) => !plazaExpired(x, now))
+      .sort((x, y) => (y.ts || 0) - (x.ts || 0))
+      .slice(0, limit)
+      .map((x) => publicPlaza(x, a.user.id));
+    return sendJson(res, 200, { ok: true, posts: list, now, ttlMs: PLAZA_TTL_MS, swept });
+  }
+
+  if (m === 'POST' && p === '/api/plaza') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    if (db.settings.readOnly && !hasAdminPower(a)) return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能发动态' });
+    if (a.user.mute) return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能发动态', mute: a.user.mute });
+    if (hitWindow(plazaHits, a.user.id, 10 * 60 * 1000, 6)) return sendJson(res, 429, { ok: false, msg: '发得有点勤，歇几分钟再发吧' });
+    const b = await readBody(req);
+    let text = clean(b.text, MAX_PLAZA_TEXT + 1);
+    if (text) text = filterSensitive(text);
+    let media = null;
+    if (b.mediaId) {
+      const name = String(b.mediaId || '');
+      if (uploadKindFromName(name) !== 'image') return sendJson(res, 400, { ok: false, msg: '动态广场只能配一张图片' });
+      const fp = mediaFileByName(name);
+      let st; try { st = fs.statSync(fp); } catch { return sendJson(res, 400, { ok: false, msg: '图片已过期或不存在，请重新选一张' }); }
+      if (!st.isFile() || st.size <= 0) return sendJson(res, 400, { ok: false, msg: '图片不可用' });
+      if (st.size > MAX_PLAZA_IMAGE_BYTES) return sendJson(res, 413, { ok: false, msg: '图片压缩后还是超过 300KB，换一张小一点的吧' });
+      const num = (v, max) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(max, Math.round(n))) : 0; };
+      media = { url: '/media/' + name, mime: uploadMimeFromName(name), size: st.size, kind: 'image', width: num(b.width, 10000), height: num(b.height, 10000) };
+    }
+    if (!text && !media) return sendJson(res, 400, { ok: false, msg: '写一句话，或者配一张图片再发' });
+    if (text.length > MAX_PLAZA_TEXT) return sendJson(res, 400, { ok: false, msg: `一句话最多 ${MAX_PLAZA_TEXT} 字` });
+    const now = Date.now();
+    plazaSweep(now);
+    const mine = db.plaza.filter((x) => x.userId === a.user.id && !plazaExpired(x, now)).length;
+    if (mine >= MAX_PLAZA_PER_USER) return sendJson(res, 400, { ok: false, msg: `同时最多挂 ${MAX_PLAZA_PER_USER} 条动态，等旧的 24 小时消失或删掉一条再发` });
+    const post = { id: rid('pz'), userId: a.user.id, name: a.user.nickname || a.user.username, text, ts: now, expireAt: now + PLAZA_TTL_MS, likedBy: [], comments: [], media };
+    db.plaza.push(post);
+    if (db.plaza.length > PLAZA_KEEP_STORED) db.plaza = db.plaza.slice(-PLAZA_KEEP_STORED);
+    saveDb();
+    try { broadcast('plaza:new', { id: post.id, ts: now }); } catch {}
+    return sendJson(res, 200, { ok: true, post: publicPlaza(post, a.user.id), now });
+  }
+
+  let pzm = p.match(/^\/api\/plaza\/([A-Za-z0-9_\-]+)$/);
+  if (pzm && m === 'DELETE') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const idx = db.plaza.findIndex((x) => x.id === pzm[1]);
+    if (idx < 0) return sendJson(res, 404, { ok: false, msg: '这条动态已经消失了' });
+    const post = db.plaza[idx];
+    const isAdmin = hasAdminPower(a);
+    if (post.userId !== a.user.id && !isAdmin) return sendJson(res, 403, { ok: false, msg: '只能删自己的动态' });
+    db.plaza.splice(idx, 1);
+    if (post.media && post.media.url) removeMediaByName(String(post.media.url).replace(/^\/media\//, ''));
+    if (isAdmin && post.userId !== a.user.id) addAudit(a.user, 'plaza.delete', 'plaza', post.id, post.name, '删除动态：' + String(post.text || '').slice(0, 80));
+    saveDb();
+    try { broadcast('plaza:gone', { id: post.id }); } catch {}
+    return sendJson(res, 200, { ok: true });
+  }
+
+  pzm = p.match(/^\/api\/plaza\/([A-Za-z0-9_\-]+)\/like$/);
+  if (pzm && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const now = Date.now();
+    const post = db.plaza.find((x) => x.id === pzm[1] && !plazaExpired(x, now));
+    if (!post) return sendJson(res, 404, { ok: false, msg: '这条动态已经 24 小时消失啦' });
+    if (!Array.isArray(post.likedBy)) post.likedBy = [];
+    const i = post.likedBy.indexOf(a.user.id);
+    let liked;
+    if (i >= 0) { post.likedBy.splice(i, 1); liked = false; }
+    else { post.likedBy.push(a.user.id); liked = true; }
+    saveDb();
+    if (liked && post.userId !== a.user.id) {
+      try { notifyUser(post.userId, { type: 'plaza_like', title: '有人赞了你的动态', body: (a.user.nickname || a.user.username) + ' 给你的动态点了一个赞', data: { view: 'plaza', plazaId: post.id } }); } catch {}
+    }
+    return sendJson(res, 200, { ok: true, liked, likedCount: post.likedBy.length });
+  }
+
+  pzm = p.match(/^\/api\/plaza\/([A-Za-z0-9_\-]+)\/comments$/);
+  if (pzm && m === 'POST') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    if (db.settings.readOnly && !hasAdminPower(a)) return sendJson(res, 403, { ok: false, code: 'READONLY', msg: '全站维护中，暂时不能评论' });
+    if (a.user.mute) return sendJson(res, 403, { ok: false, code: 'MUTED', msg: '你已被禁言，暂时不能评论', mute: a.user.mute });
+    if (hitLimit(a.user.id)) return sendJson(res, 429, { ok: false, msg: '评得太快啦，歇两秒再评' });
+    const now = Date.now();
+    const post = db.plaza.find((x) => x.id === pzm[1] && !plazaExpired(x, now));
+    if (!post) return sendJson(res, 404, { ok: false, msg: '这条动态已经 24 小时消失啦' });
+    if (!Array.isArray(post.comments)) post.comments = [];
+    if (post.comments.length >= MAX_PLAZA_COMMENTS) return sendJson(res, 400, { ok: false, msg: '这条动态的评论已经满啦，去别的动态说两句吧' });
+    if (post.comments.filter((c) => c.userId === a.user.id).length >= 10) return sendJson(res, 429, { ok: false, msg: '你已经在这条动态下说了很多啦，去别的动态看看' });
+    const b = await readBody(req);
+    let text = clean(b.text, MAX_PLAZA_COMMENT + 1);
+    if (text) text = filterSensitive(text);
+    if (!text) return sendJson(res, 400, { ok: false, msg: '评论不能为空' });
+    if (text.length > MAX_PLAZA_COMMENT) return sendJson(res, 400, { ok: false, msg: `单条评论最多 ${MAX_PLAZA_COMMENT} 字` });
+    const comment = { id: rid('pc'), userId: a.user.id, name: a.user.nickname || a.user.username, text, ts: Date.now() };
+    post.comments.push(comment);
+    saveDb();
+    if (post.userId !== a.user.id) {
+      try { sendToUser(post.userId, 'plaza:update', { id: post.id }); } catch {}
+      try { notifyUser(post.userId, { type: 'plaza_comment', title: '动态收到新评论', body: comment.name + '：' + text.slice(0, 60), data: { view: 'plaza', plazaId: post.id } }); } catch {}
+    }
+    return sendJson(res, 200, { ok: true, comment: Object.assign({}, comment, { mine: true }), commentCount: post.comments.length, post: publicPlaza(post, a.user.id) });
   }
 
   /* ================= 好友私聊 ================= */

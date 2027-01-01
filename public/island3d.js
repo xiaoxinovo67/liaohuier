@@ -380,7 +380,7 @@
       plaza: { emoji: '🏮', name: '岛心广场', tag: '大地方', desc: '全岛人一起玩的地方：灯塔下是全站整点活动，许愿树挂着大家的愿望，公告牌是动态广场，邮筒能寄信。', acts: [['看看今晚活动', 'go-ny'], ['去许愿墙', 'go-wall']] },
       lh: { emoji: '🗼', name: '灯塔 · 全站活动', tag: '大地方', desc: '灯塔亮起来的时候，全岛会一起玩一场 3 分钟的整点赛（每天 20:00 / 21:00 / 22:00）。先去看看跨年活动吧。', acts: [['看看今晚活动', 'go-ny'], ['去许愿墙', 'go-wall']] },
       tree: { emoji: '🎋', name: '许愿树', tag: '许愿墙', desc: '树上挂着岛上所有人的愿望，晚上会亮起来。写下你的 2027 愿望，让它变成孔明灯升上夜空。', acts: [['写下新愿望', 'go-wall'], ['看看大家的愿望', 'go-wall']] },
-      board: { emoji: '📌', name: '公告牌 · 动态广场', tag: '马上来', desc: '以后大家发的心情和照片会贴在这块牌子上，24 小时自动消失。现在就快挂上去啦。', acts: [['知道了', 'go-board'], ['先去漂流瓶', 'go-bottle']] },
+      board: { emoji: '📌', name: '公告牌 · 动态广场', tag: '已上线', desc: '大家发的心情和照片会贴在这块牌子上，24 小时后自动消失。去看看今天岛上的人都在想什么吧。', acts: [['去动态广场', 'go-board'], ['先去漂流瓶', 'go-bottle']] },
       mail: { emoji: '📮', name: '邮筒 · 来信', tag: '来信', desc: '给未来的自己或朋友写一封信；也可以去和 ta 聊聊，元旦那封来信还在 ta 那里。', acts: [['打开时光邮筒', 'go-mail'], ['去和 ta 私聊', 'go-ai']] }
     };
 
@@ -505,7 +505,7 @@
     }
     if (act === 'go-mail') { close(); try { var mb = document.querySelector('#btnLettersSide'); if (mb) mb.click(); } catch (e) {} return; }
     if (act === 'go-bottle') { close(); try { if (A.showBottles) A.showBottles(); } catch (e) {} return; }
-    if (act === 'go-board') { toast3d('📌 公告牌 · 动态广场马上就挂上去，下一版见'); return; }
+    if (act === 'go-board') { close(); try { if (A.setView) A.setView('plaza'); } catch (e) {} return; }
     if (act === 'invite') { toast3d('＋ 这块地还空着 · 去「好友」邀请一位朋友上岛吧'); return; }
     if (act === 'look') { toast3d('🏝️ 岛上每间小屋都能点开看看'); return; }
   }
