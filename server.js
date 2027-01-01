@@ -46,7 +46,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '4.1.0';
+const VERSION = '4.2.0';
 const MAX_BODY = 64 * 1024;
 const MAX_FAVORITES = 100;
 const RECALL_WINDOW_MS = 2 * 60 * 1000;
@@ -1370,8 +1370,237 @@ function broadcastPresence() {
   broadcast('presence', { online: onlineList() });
 }
 
+
+/* ========================================================================
+ * v4.2.0（V4-5）全站整点大事件：每天 20:00 整点抢答 / 21:00 猜歌名 / 22:00 拼手速
+ * 每场 3 分钟 6 道题，全站同一场。所有状态只放在内存里（不写 db、不调 saveDb），
+ * 也不新开 setInterval：复用上面 5 秒在线心跳定时器 + 单个 setTimeout 到点推进。
+ * 新增的最小接口只有 2 个：GET /api/hourly/state 与 POST /api/hourly/answer。
+ * ====================================================================== */
+const HOURLY_TZ = 8 * 3600 * 1000;             // 北京时间（无夏令时，固定 +8）
+const HOURLY_HOURS = [20, 21, 22];
+const HOURLY_EARLY_MS = 10 * 60 * 1000;        // 开赛前 10 分钟开始顶栏倒计时横幅
+const HOURLY_KEEP_RESULT_MS = 5 * 60 * 1000;   // 结束后成绩单保留 5 分钟，方便回看
+// 仅本地自动化探针会用到的两个环境变量（线上没人设置 = 真实时间 / 真实题长，零影响）
+const HOURLY_TEST_SHIFT = Number(process.env.LH_HOURLY_SHIFT_MS) || 0;
+const HOURLY_TEST_FAST = process.env.LH_HOURLY_TEST_FAST === '1';
+const hourlyNow = () => Date.now() + HOURLY_TEST_SHIFT;
+
+const HOURLY_MODES = {
+  quiz:  { key: 'quiz',  hour: 20, icon: '🧠', title: '整点抢答', qMs: HOURLY_TEST_FAST ? 3200 : 26000, base: 100, bonus: 80,  qTotal: 6, desc: '6 道题 · 答对 100 分，答得越快加分越多（最多 +80）' },
+  guess: { key: 'guess', hour: 21, icon: '🎵', title: '猜歌名',   qMs: HOURLY_TEST_FAST ? 3200 : 26000, base: 100, bonus: 80,  qTotal: 6, desc: '6 句歌词线索 · 猜对歌名 100 分，答得越快加分越多（最多 +80）' },
+  speed: { key: 'speed', hour: 22, icon: '⚡', title: '拼手速',   qMs: HOURLY_TEST_FAST ? 3200 : 20000, base: 60,  bonus: 140, qTotal: 6, desc: '6 道一眼题 · 答对 60 分 + 手速加分（最多 +140）' },
+};
+const HOURLY_HOUR_MODE = { 20: 'quiz', 21: 'guess', 22: 'speed' };
+const HOURLY_CHAMP_TITLE = { quiz: '整点抢答王', guess: '金耳朵', speed: '手速之王' };
+const HOURLY_GAP_MS = HOURLY_TEST_FAST ? 900 : 2600;                         // 两题之间歇一下看答案
+const HOURLY_DURATION_MS = HOURLY_TEST_FAST ? 6 * (3200 + 900) + 800 : 3 * 60 * 1000;
+
+const HOURLY_BANK = {
+  quiz: [
+    { q: '「昕屿」里，哪个字是「小岛」的意思？', opts: ['昕', '屿', '海', '帆'], ans: 1 },
+    { q: '一年里白天最短的是哪个节气？', opts: ['春分', '夏至', '秋分', '冬至'], ans: 3 },
+    { q: '「海内存知己，天涯若比邻」的下一句是？', opts: ['海上升明月', '无为在歧路', '千里共婵娟', '月是故乡明'], ans: 1 },
+    { q: '企鹅主要生活在哪个半球？', opts: ['北半球', '南半球', '赤道附近', '北极'], ans: 1 },
+    { q: '2027 年 1 月 1 日是星期几？', opts: ['星期四', '星期五', '星期六', '星期日'], ans: 1 },
+    { q: '下面哪个不是编程语言？', opts: ['Python', 'Java', 'HTML', 'C++'], ans: 2 },
+  ],
+  guess: [
+    { q: '歌词线索：「我和我最后的倔强，握紧双手绝对不放」—— 这是哪首歌？', opts: ['《知足》', '《倔强》', '《突然好想你》', '《恋爱ing》'], ans: 1 },
+    { q: '歌词线索：「雨下整夜 我的爱溢出就像雨水」—— 这是哪首歌？', opts: ['《晴天》', '《七里香》', '《稻香》', '《告白气球》'], ans: 1 },
+    { q: '歌词线索：「这是一首简单的小情歌，唱着人们心肠的曲折」—— 这是哪首歌？', opts: ['《小幸运》', '《小情歌》', '《小半》', '《小宇》'], ans: 1 },
+    { q: '歌词线索：「我曾经跨过山和大海，也穿过人山人海」—— 这是哪首歌？', opts: ['《平凡之路》', '《后会无期》', '《蓝莲花》', '《旅行的意义》'], ans: 0 },
+    { q: '歌词线索：「爱你孤身走暗巷，爱你不跪的模样」—— 这是哪首歌？', opts: ['《孤勇者》', '《逆战》', '《追光者》', '《光年之外》'], ans: 0 },
+    { q: '歌词线索：「天青色等烟雨，而我在等你」—— 这是哪首歌？', opts: ['《东风破》', '《发如雪》', '《青花瓷》', '《兰亭序》'], ans: 2 },
+  ],
+  speed: [
+    { q: '7 × 8 = ?', opts: ['54', '56', '64', '48'], ans: 1 },
+    { q: '15 + 27 = ?', opts: ['32', '42', '41', '43'], ans: 1 },
+    { q: '9 的平方是多少？', opts: ['18', '72', '81', '99'], ans: 2 },
+    { q: '1 分钟有多少秒？', opts: ['30', '60', '90', '100'], ans: 1 },
+    { q: '「春夏秋冬」里排第二的是？', opts: ['春', '夏', '秋', '冬'], ans: 1 },
+    { q: '红 + 黄 = 什么颜色？', opts: ['橙', '绿', '紫', '蓝'], ans: 0 },
+  ],
+};
+
+const hourlyMem = { session: null, last: null, titles: new Map(), timer: 0, soonId: '', topSig: '', topAt: 0 };
+
+function hourlyCstDayStart(now) {
+  const d = new Date(now + HOURLY_TZ);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - HOURLY_TZ;
+}
+function hourlySlots(now) {
+  const out = [];
+  const base = hourlyCstDayStart(now);
+  for (let ib = 0; ib < 2; ib++) {
+    for (const h of HOURLY_HOURS) {
+      const startsAt = base + ib * 86400000 + h * 3600000;
+      const mode = HOURLY_MODES[HOURLY_HOUR_MODE[h]];
+      const d = new Date(startsAt + HOURLY_TZ);
+      const id = 'h' + d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, '0') + String(d.getUTCDate()).padStart(2, '0') + '_' + h;
+      out.push({ id, hour: h, startsAt, mode });
+    }
+  }
+  return out;
+}
+function hourlyTop(s, n) {
+  return [...s.players.values()]
+    .sort((a, b) => (b.score - a.score) || (b.correct - a.correct) || (a.bestMs - b.bestMs) || (a.seq - b.seq))
+    .slice(0, n)
+    .map((p, i) => ({ rank: i + 1, userId: p.userId, name: p.name, score: p.score, correct: p.correct }));
+}
+function hourlyRankOf(s, uid) {
+  const sorted = [...s.players.values()].sort((a, b) => (b.score - a.score) || (b.correct - a.correct) || (a.bestMs - b.bestMs) || (a.seq - b.seq));
+  const i = sorted.findIndex((p) => p.userId === uid);
+  return i < 0 ? 0 : i + 1;
+}
+function hourlyArm(ts) {
+  const m = hourlyMem;
+  if (m.timer) { clearTimeout(m.timer); m.timer = 0; }
+  const delay = Math.max(0, Math.min(ts - hourlyNow(), 6 * 3600 * 1000));
+  m.timer = setTimeout(() => { m.timer = 0; try { hourlyTick(hourlyNow()); } catch {} }, delay);
+  if (m.timer.unref) m.timer.unref();
+}
+function hourlyStart(sl, now) {
+  const m = hourlyMem;
+  const mode = sl.mode;
+  m.session = { id: sl.id, mode, hour: sl.hour, startsAt: sl.startsAt, startedAt: sl.startsAt, endsAt: sl.startsAt + HOURLY_DURATION_MS, qIdx: -1, qOpen: false, qClosed: false, qStartAt: 0, qEndsAt: 0, players: new Map(), questions: HOURLY_BANK[mode.key], seq: 0 };
+  m.soonId = ''; m.topSig = ''; m.topAt = 0;
+  broadcast('hourly:start', { id: sl.id, mode: mode.key, hour: sl.hour, icon: mode.icon, title: mode.title, startsAt: sl.startsAt, endsAt: m.session.endsAt, qTotal: mode.qTotal, qMs: mode.qMs });
+}
+function hourlyFinish(s, now) {
+  const m = hourlyMem;
+  if (m.session !== s) return;
+  m.session = null;
+  const sorted = [...s.players.values()].sort((a, b) => (b.score - a.score) || (b.correct - a.correct) || (a.bestMs - b.bestMs) || (a.seq - b.seq));
+  const top = sorted.slice(0, 10).map((p, i) => ({ rank: i + 1, userId: p.userId, name: p.name, score: p.score, correct: p.correct }));
+  const champ = sorted[0] ? { userId: sorted[0].userId, name: sorted[0].name, score: sorted[0].score } : null;
+  const championTitle = champ ? (s.mode.icon + ' ' + HOURLY_CHAMP_TITLE[s.mode.key]) : '';
+  if (champ) m.titles.set(champ.userId, { text: championTitle, until: now + 24 * 3600 * 1000, hour: s.hour });
+  const scores = new Map();
+  sorted.forEach((p, i) => scores.set(p.userId, { score: p.score, rank: i + 1, correct: p.correct }));
+  m.last = { id: s.id, mode: s.mode.key, hour: s.hour, icon: s.mode.icon, title: s.mode.title, endedAt: now, totalPlayers: s.players.size, qTotal: s.mode.qTotal, top, champion: champ, championTitle, scores };
+  broadcast('hourly:end', { id: s.id, mode: s.mode.key, hour: s.hour, icon: s.mode.icon, title: s.mode.title, endedAt: now, totalPlayers: s.players.size, top, champion: champ, championTitle, qTotal: s.mode.qTotal });
+}
+function hourlyProgress(s, now, addWake) {
+  if (now >= s.endsAt) { hourlyFinish(s, now); return; }
+  const slot = s.mode.qMs + HOURLY_GAP_MS;
+  const rel = Math.max(0, now - s.startedAt);
+  const idx = Math.floor(rel / slot);
+  const inSlot = rel - idx * slot;
+  if (idx < s.mode.qTotal && idx > s.qIdx) {
+    s.qIdx = idx;
+    if (inSlot < s.mode.qMs) {
+      s.qOpen = true; s.qClosed = false;
+      s.qStartAt = s.startedAt + idx * slot;
+      s.qEndsAt = s.qStartAt + s.mode.qMs;
+      broadcast('hourly:q', { id: s.id, qIdx: idx, qTotal: s.mode.qTotal, qMs: s.mode.qMs, startedAt: s.qStartAt, endsAt: s.qEndsAt });
+    } else { s.qOpen = false; s.qClosed = true; }
+  }
+  if (s.qOpen) {
+    if (now >= s.qEndsAt) {
+      s.qOpen = false; s.qClosed = true;
+      const q = s.questions[s.qIdx] || { ans: -1 };
+      broadcast('hourly:qclose', { id: s.id, qIdx: s.qIdx, qTotal: s.mode.qTotal, correct: q.ans, top: hourlyTop(s, 10), totalPlayers: s.players.size, nextAt: s.startedAt + (s.qIdx + 1) * slot, endsAt: s.endsAt });
+    } else addWake(s.qEndsAt);
+  }
+  const nextQStart = s.startedAt + (s.qIdx + 1) * slot;
+  if (nextQStart < s.endsAt) addWake(nextQStart);
+  addWake(s.endsAt);
+}
+function hourlyTick(now) {
+  const m = hourlyMem;
+  let wake = 0;
+  const addWake = (t) => { if (t > now && (!wake || t < wake)) wake = t; };
+  const slots = hourlySlots(now);
+  if (!m.session) {
+    for (const sl of slots) {
+      if (now >= sl.startsAt && now < sl.startsAt + HOURLY_DURATION_MS && (!m.last || m.last.id !== sl.id)) { hourlyStart(sl, now); break; }
+    }
+  }
+  if (m.session) hourlyProgress(m.session, now, addWake);
+  if (m.last && now - m.last.endedAt > HOURLY_KEEP_RESULT_MS) m.last = null;
+  for (const [k, v] of m.titles) if (v.until <= now) m.titles.delete(k);
+  if (!m.session) {
+    let soon = null, nextStart = 0, nextEarly = 0;
+    for (const sl of slots) {
+      if (sl.startsAt <= now) continue;
+      if (!nextStart || sl.startsAt < nextStart) nextStart = sl.startsAt;
+      if (sl.startsAt - now <= HOURLY_EARLY_MS && (!soon || sl.startsAt < soon.startsAt)) soon = sl;
+      const earlyAt = sl.startsAt - HOURLY_EARLY_MS;
+      if (earlyAt > now && (!nextEarly || earlyAt < nextEarly)) nextEarly = earlyAt;
+    }
+    if (soon && m.soonId !== soon.id) {
+      m.soonId = soon.id;
+      broadcast('hourly:soon', { id: soon.id, mode: soon.mode.key, hour: soon.hour, icon: soon.mode.icon, title: soon.mode.title, desc: soon.mode.desc, startsAt: soon.startsAt, inMs: soon.startsAt - now });
+    }
+    if (!soon) m.soonId = '';
+    if (nextStart) addWake(nextStart);
+    if (nextEarly) addWake(nextEarly);
+  }
+  if (wake) hourlyArm(wake);
+  else if (m.timer) { clearTimeout(m.timer); m.timer = 0; }
+}
+function hourlyNextInfo(sl, now) {
+  const mode = sl.mode;
+  const d = new Date(sl.startsAt + HOURLY_TZ);
+  const hm = String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+  const dayOff = Math.round((hourlyCstDayStart(sl.startsAt) - hourlyCstDayStart(now)) / 86400000);
+  return { id: sl.id, mode: mode.key, hour: sl.hour, icon: mode.icon, title: mode.title, desc: mode.desc, qTotal: mode.qTotal, qMs: mode.qMs, startsAt: sl.startsAt, inMs: Math.max(0, sl.startsAt - now), clock: hm, dayLabel: dayOff <= 0 ? '今天' : (dayOff === 1 ? '明天' : '') };
+}
+function hourlyStateFor(user) {
+  const now = hourlyNow();
+  const m = hourlyMem;
+  const uid = user.id;
+  const slots = hourlySlots(now);
+  let nextSl = null;
+  for (const sl of slots) { if (sl.startsAt > now) { nextSl = sl; break; } }
+  const s = m.session;
+  let live = null;
+  if (s) {
+    const p = s.players.get(uid);
+    const q = s.qOpen ? s.questions[s.qIdx] : null;
+    const cur = p ? (p.answered[s.qIdx] || null) : null;
+    live = {
+      id: s.id, mode: s.mode.key, hour: s.hour, icon: s.mode.icon, title: s.mode.title, desc: s.mode.desc,
+      startedAt: s.startedAt, endsAt: s.endsAt, endsInMs: Math.max(0, s.endsAt - now),
+      qIdx: s.qIdx, qTotal: s.mode.qTotal, qMs: s.mode.qMs, qOpen: !!s.qOpen, qStartsAt: s.qStartAt, qEndsAt: s.qEndsAt,
+      qLeftMs: s.qOpen ? Math.max(0, s.qEndsAt - now) : 0,
+      question: q ? { idx: s.qIdx, text: q.q, opts: q.opts.slice() } : null,
+      reveal: (!s.qOpen && s.qClosed && s.qIdx >= 0) ? (() => { const rq = s.questions[s.qIdx] || { q: '', opts: [], ans: -1 }; return { idx: s.qIdx, text: rq.q, opts: rq.opts.slice(), ans: rq.ans }; })() : null,
+      gapMs: HOURLY_GAP_MS,
+      top: hourlyTop(s, 10),
+      totalPlayers: s.players.size,
+      me: p ? { playing: true, score: p.score, correct: p.correct, rank: hourlyRankOf(s, uid), cur: cur ? { qIdx: s.qIdx, opt: cur.opt, correct: !!cur.ok, gain: cur.gain, ms: cur.ms, correctOpt: (s.questions[s.qIdx] || {}).ans } : null }
+        : { playing: false, score: 0, correct: 0, rank: 0, cur: null },
+    };
+  }
+  let last = null;
+  if (m.last) {
+    const l = m.last;
+    const mine = l.scores.get(uid);
+    last = { id: l.id, mode: l.mode, hour: l.hour, icon: l.icon, title: l.title, endedAt: l.endedAt, inMs: Math.max(0, l.endedAt + HOURLY_KEEP_RESULT_MS - now), totalPlayers: l.totalPlayers, top: l.top.map((t) => ({ ...t })), champion: l.champion, championTitle: l.championTitle, me: mine ? { score: mine.score, rank: mine.rank, correct: mine.correct } : null };
+  }
+  const phase = s ? 'live' : (m.last && now - m.last.endedAt <= HOURLY_KEEP_RESULT_MS ? 'result' : (nextSl && nextSl.startsAt - now <= HOURLY_EARLY_MS ? 'soon' : 'idle'));
+  const titleRec = m.titles.get(uid);
+  return {
+    ok: true, now, serverNow: now, version: VERSION, phase,
+    next: nextSl ? hourlyNextInfo(nextSl, now) : null,
+    live, last,
+    title: titleRec && titleRec.until > now ? { text: titleRec.text, until: titleRec.until, leftMs: titleRec.until - now } : null,
+  };
+}
+function hourlyPlayer(s, uid, name) {
+  let p = s.players.get(uid);
+  const nm = String(name || '岛民').slice(0, 24);
+  if (!p) { p = { userId: uid, name: nm, score: 0, correct: 0, seq: ++s.seq, answered: {}, bestMs: 1e9 }; s.players.set(uid, p); }
+  else p.name = nm;
+  return p;
+}
+
 // 心跳：每 20 秒发一行注释，防代理把空闲连接掐掉
 const keepAlive = setInterval(() => {
+  try { hourlyTick(hourlyNow()); } catch {}
   for (const c of clients.values()) {
     for (const conn of c.conns) {
       try { conn.res.write(': ping\n\n'); } catch {}
@@ -1383,6 +1612,7 @@ if (keepAlive.unref) keepAlive.unref();
 // 每 5 秒同步一次小岛在线人数（只有变化才广播）
 let lastRoomsPresenceSig = '';
 const roomsPresenceTimer = setInterval(() => {
+  try { hourlyTick(hourlyNow()); } catch {}
   try {
     const list = db.rooms.map((r) => ({ id: r.id, online: countRoomFocus(r.id) }));
     const sig = list.map((x) => x.id + ':' + x.online).join('|');
@@ -2111,6 +2341,45 @@ async function handleApi(req, res, url) {
   /* ================= 公共 ================= */
   if (m === 'GET' && p === '/api/health') {
     return sendJson(res, 200, { ok: true, at: Date.now() });
+  }
+
+  /* ================= 全站整点大事件（V4-5）：只读状态 + 提交答案 2 个最小接口 ================= */
+  if (m === 'GET' && p === '/api/hourly/state') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    try { hourlyTick(hourlyNow()); } catch {}
+    return sendJson(res, 200, hourlyStateFor(a.user));
+  }
+  if (m === 'POST' && p === '/api/hourly/answer') {
+    const a = requireAuth(req, res, url);
+    if (!a) return;
+    const b = await readBody(req).catch(() => null);
+    if (!b) return sendJson(res, 400, { ok: false, msg: '请求格式不对' });
+    try { hourlyTick(hourlyNow()); } catch {}
+    const now = hourlyNow();
+    const s = hourlyMem.session;
+    if (!s) return sendJson(res, 409, { ok: false, code: 'NOT_LIVE', msg: '现在没有正在进行的整点赛' });
+    const qIdx = Number(b.q);
+    if (!s.qOpen || qIdx !== s.qIdx) return sendJson(res, 409, { ok: false, code: 'Q_CLOSED', msg: '这题已经结束啦，等下一题', qIdx: s.qIdx });
+    const opt = Number(b.opt);
+    if (!Number.isInteger(opt) || opt < 0 || opt > 3) return sendJson(res, 400, { ok: false, msg: '选项不对' });
+    const p = hourlyPlayer(s, a.user.id, a.user.nickname || a.user.username);
+    if (p.answered[s.qIdx]) return sendJson(res, 409, { ok: false, code: 'ALREADY', msg: '这题你已经答过啦', qIdx: s.qIdx });
+    const q = s.questions[s.qIdx];
+    const ok = opt === q.ans;
+    const elapsed = Math.max(0, Math.min(s.mode.qMs, now - s.qStartAt));
+    const ratio = Math.max(0, 1 - elapsed / s.mode.qMs);
+    const gain = ok ? Math.round(s.mode.base + s.mode.bonus * ratio) : 0;
+    p.answered[s.qIdx] = { opt, ok: ok ? 1 : 0, gain, ms: elapsed };
+    if (ok) { p.score += gain; p.correct += 1; if (elapsed < p.bestMs) p.bestMs = elapsed; }
+    // 排行榜有变化才广播，并且最多 1.2 秒一条，防止全站刷屏
+    const top = hourlyTop(s, 10);
+    const sig = top.map((x) => x.userId + ':' + x.score).join('|');
+    if (sig !== hourlyMem.topSig && now - hourlyMem.topAt >= 1200) {
+      hourlyMem.topSig = sig; hourlyMem.topAt = now;
+      broadcast('hourly:top', { id: s.id, top, totalPlayers: s.players.size, qIdx: s.qIdx });
+    }
+    return sendJson(res, 200, { ok: true, correct: ok, gain, score: p.score, rank: hourlyRankOf(s, a.user.id), correctCount: p.correct, qIdx: s.qIdx, ms: elapsed, qTotal: s.mode.qTotal });
   }
 
   /* ================= 多人游戏 ================= */
@@ -4544,6 +4813,20 @@ function serveMedia(req, res, pathname) {
 
 /* ---------------- HTTP 服务器 ---------------- */
 const server = http.createServer(async (req, res) => {
+  // v4.2.0 修：有人用 http:// 打开网站（没带 s）时，浏览器发来的 Origin 是 http://…，会被来源白名单拒成「来源不被允许」。
+  // 判定「访客这次走的是 http」：Cloudflare 会带 cf-visitor: {"scheme":"http"}（https 时为 "https"）；没有这个头时退回看 x-forwarded-proto: http。
+  // 只对本站两个域名 301 跳 https；任何一步不确定就什么都不做，不会死循环。
+  try {
+    const xfProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    let cfScheme = '';
+    try { cfScheme = String(JSON.parse(String(req.headers['cf-visitor'] || '{}')).scheme || '').toLowerCase(); } catch {}
+    const rawHost = String(req.headers.host || '').trim().toLowerCase().replace(/:\d+$/, '');
+    const visitorScheme = cfScheme || xfProto;
+    if (visitorScheme === 'http' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc\.cd)$/.test(rawHost)) {
+      res.writeHead(301, { Location: 'https://' + rawHost + (req.url || '/'), 'Cache-Control': 'no-store', ...COMMON_SEC_HEADERS });
+      return res.end();
+    }
+  } catch {}
   const origin = String(req.headers.origin || '');
   if (origin) res._cors = corsHeadersFor(req);
 

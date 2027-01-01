@@ -1,3 +1,5 @@
+/* v4.2.0 修（httpGuard）：用 http:// 打开本站时立刻跳 https://——http 页面的接口请求 Origin 是 http://… 不在来源白名单（会提示「来源不被允许」），而且登录 Cookie（__Host- 前缀 + Secure）只能走 https。只对本站两域名生效，localhost/127/APK 的 file:// 不受影响 */
+if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc\.cd)$/.test(location.hostname)) { try { location.replace('https://' + location.host + location.pathname + location.search + location.hash); } catch (e) {} }
 /* ============================================================
    昕屿 XIN ISLE · 前端逻辑 v2.5（原生 JS，零框架）
    重要数据（账号、会话、消息、漂流瓶、好友、后台）全部在服务端；
@@ -10,7 +12,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.1.0';
+  const APP_VERSION = '4.2.0';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +261,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.1.0';
+      l.href = 'liquid-dock.css?v=4.2.0';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.1.0';
+    s.src = 'liquid-dock.js?v=4.2.0';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -816,6 +818,7 @@
     (state.online || []).forEach((u) => { if (u && u.id) { if (u.avatar) state.avatars[u.id] = u.avatar; if (u.frame) state.frames[u.id] = u.frame; } });
     if (state.me && state.me.avatar) state.avatars[state.me.id] = state.me.avatar;
     state.booted = true;
+    try { hourlyBoot(); } catch (e) {}
     showApp();
     syncAndroidNotifyService();
     applyDressFromUser();
@@ -1004,6 +1007,7 @@
       state.connected = true;
       state.everConnected = true;
       updateMeState();
+      try { if (state.booted && !state.bootFirstOpen) hourlyRefresh(); } catch (e) {}
       // v3.9.15（NY-19）：启动后的第一次连上 = enterApp 已经拿过整套数据，不再重复 resync；之后的断线重连照常补数据
       if (state.bootFirstOpen) { state.bootFirstOpen = false; return; }
       // 重连后的数据补齐延后一点，避免和切回前台的动画/首帧撞在一起
@@ -1153,6 +1157,9 @@
     es.addEventListener('game:invite', (e) => {
       try { const d = JSON.parse(e.data); if (d && d.invite) handleGameInvite(d.invite); } catch {}
     });
+    for (const evt of ['hourly:soon', 'hourly:start', 'hourly:q', 'hourly:qclose', 'hourly:top', 'hourly:end']) {
+      es.addEventListener(evt, (e) => { try { hourlyOnEvent(evt, JSON.parse(e.data)); } catch {} });
+    }
     for (const evt of ['kicked', 'banned']) {
       es.addEventListener(evt, (e) => {
         let reason = '登录状态已失效，请重新登录';
@@ -1851,6 +1858,7 @@
   // 安卓返回键：先关抽屉，再回聊天，最后交给系统退出
   window.xyHandleBack = function () {
     if (window.xyIsland3d && window.xyIsland3d.isOpen && window.xyIsland3d.isOpen()) { try { window.xyIsland3d.close(); } catch (e) {} return true; }
+    if (hourlyHandleBack()) return true;
     if (appEl.classList.contains('members-open') || appEl.classList.contains('side-open')) { closeDrawers(); return true; }
     const open = Array.from(document.querySelectorAll('.modal')).find((m) => !m.hidden);
     if (open) {
@@ -11356,7 +11364,7 @@
     if (!document.querySelector('link[data-island3d-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'island3d.css?v=4.1.0';
+      l.href = 'island3d.css?v=4.2.0';
       l.dataset.island3dCss = '1';
       document.head.appendChild(l);
     }
@@ -11368,8 +11376,8 @@
       s.addEventListener('error', () => rej(new Error('load ' + src)));
       document.head.appendChild(s);
     });
-    loadJs('vendor/three.min.js?v=4.1.0')
-      .then(() => loadJs('island3d.js?v=4.1.0'))
+    loadJs('vendor/three.min.js?v=4.2.0')
+      .then(() => loadJs('island3d.js?v=4.2.0'))
       .then(() => {
         island3dState = 'ready';
         if (island3dWant && window.xyIsland3d) { try { window.xyIsland3d.open(); } catch (e) { fail(); } }
@@ -11378,6 +11386,235 @@
   }
   const island3dSide = $('#btnIsland3dSide'); if (island3dSide) island3dSide.addEventListener('click', () => { closeDrawers(); openIsland3d(); });
   const island3dHead = $('#btnIsland3dHead'); if (island3dHead) island3dHead.addEventListener('click', () => { openIsland3d(); });
+
+  /* ===== v4.2.0（V4-5）全站整点大事件：每天 20:00 抢答 / 21:00 猜歌名 / 22:00 拼手速（全站同一场 3 分钟） ===== */
+  const HOURLY_EARLY_CLIENT = 10 * 60 * 1000;
+  const hourly = { data: null, skew: 0, overlayOpen: false, barVisible: false, viewKey: '', tickTimer: 0, answering: false, fetchBusy: false, fetchAgain: false, refreshTimer: 0, lastTouch: 0 };
+  function hourlyNow() { return Date.now() + hourly.skew; }
+  function hourlyEsc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function hourlyMmss(ms) { const t = Math.max(0, Math.ceil(ms / 1000)); const m = Math.floor(t / 60), sc = t % 60; return String(m).padStart(2, '0') + ':' + String(sc).padStart(2, '0'); }
+  function hourlyHuman(ms) {
+    const t = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sc = t % 60;
+    if (h > 0) return h + ' 小时 ' + m + ' 分'; if (m > 0) return m + ' 分 ' + sc + ' 秒'; return sc + ' 秒';
+  }
+  function hourlySkew(d) { hourly.skew = ((d && (d.serverNow || d.now)) || Date.now()) - Date.now(); }
+  function hourlyBoot() { try { hourlyRefresh(); } catch (e) {} }
+  function hourlyRefresh(delay) {
+    if (delay) { if (hourly.refreshTimer) clearTimeout(hourly.refreshTimer); hourly.refreshTimer = setTimeout(() => { hourly.refreshTimer = 0; try { hourlyRefresh(); } catch (e) {} }, delay); return; }
+    if (hourly.fetchBusy) { hourly.fetchAgain = true; return; }
+    hourly.fetchBusy = true;
+    api('/api/hourly/state', { noAuthRedirect: true }).then((d) => {
+      if (d && d.ok) hourlyApply(d);
+    }).catch(() => {}).then(() => {
+      hourly.fetchBusy = false;
+      if (hourly.fetchAgain) { hourly.fetchAgain = false; try { hourlyRefresh(); } catch (e) {} }
+    });
+  }
+  function hourlyApply(d) {
+    hourly.data = d;
+    hourlySkew(d);
+    hourlyKick();
+    hourlyBarPaint(hourlyNow());
+    if (hourly.overlayOpen) hourlyBuild(false);
+  }
+  function hourlyKick() {
+    const need = hourly.overlayOpen || hourly.barVisible || !!(hourly.data && hourly.data.live);
+    if (need && !hourly.tickTimer) hourly.tickTimer = setInterval(hourlyTickUi, 500);
+    if (!need && hourly.tickTimer) { clearInterval(hourly.tickTimer); hourly.tickTimer = 0; }
+  }
+  function hourlyBarPaint(now) {
+    const bar = $('#hourlyBar'); if (!bar) return;
+    const d = hourly.data;
+    if (!d) { hourly.barVisible = false; if (!bar.hidden) bar.hidden = true; return; }
+    let ico = '⏰', tx = '', show = false, live = false, pulse = false, go = '看预告';
+    if (d.live) {
+      const l = d.live; show = true; live = true; ico = l.icon || '🔥';
+      const cur = l.me && l.me.cur && l.me.cur.qIdx === l.qIdx ? l.me.cur : null;
+      const left = Math.max(0, Math.ceil((l.qEndsAt - now) / 1000));
+      if (l.question) { tx = '第 ' + (l.qIdx + 1) + '/' + l.qTotal + ' 题' + (cur ? (cur.correct ? ' · 已答对 +' + cur.gain : ' · 已作答') : ' · 剩 ' + left + ' 秒，快来答！'); pulse = !cur; go = cur ? '看赛场' : '去答题'; }
+      else { tx = (l.qIdx >= 0 ? '第 ' + (l.qIdx + 1) + ' 题已揭晓' : '马上开始') + ' · 下一题马上来…'; go = '看赛场'; }
+    } else if (d.phase === 'result' && d.last && now - d.last.endedAt < 90000) {
+      const l = d.last; show = true; ico = '🏆'; go = '看战绩';
+      tx = l.champion ? (l.champion.name + ' 拿下 ' + l.hour + ' 点「' + l.title + '」冠军 · ' + l.championTitle) : (l.hour + ' 点「' + l.title + '」本场没人得分');
+    } else if (d.next) {
+      const left = d.next.startsAt - now;
+      if (left <= HOURLY_EARLY_CLIENT) { show = true; ico = '⏰'; tx = (left > 0 ? hourlyMmss(left) + ' 后开赛 · ' : '马上开赛 · ') + d.next.clock + ' ' + d.next.icon + ' ' + d.next.title; pulse = left <= 60000; }
+    }
+    hourly.barVisible = show; hourly.barLive = live;
+    if (!show) { if (!bar.hidden) bar.hidden = true; return; }
+    if (bar.hidden) bar.hidden = false;
+    bar.classList.toggle('is-live', live);
+    bar.classList.toggle('is-pulse', pulse);
+    const i = $('#hourlyBarIco'), t = $('#hourlyBarTx'), g = $('#hourlyBarGo');
+    if (i && i.textContent !== ico) i.textContent = ico;
+    if (t && t.textContent !== tx) t.textContent = tx;
+    if (g && g.textContent !== go) g.textContent = go;
+  }
+  function hourlyTopHtml(top, meId) {
+    if (!top || !top.length) return '<div class="hy-empty">还没有人答题，第一分等你来抢！</div>';
+    return top.map((t) => {
+      const mine = meId && t.userId === meId;
+      const medal = t.rank === 1 ? '🥇' : t.rank === 2 ? '🥈' : t.rank === 3 ? '🥉' : String(t.rank);
+      return '<div class="hy-row' + (mine ? ' is-me' : '') + '"><i class="hy-rk">' + medal + '</i><span class="hy-nm">' + hourlyEsc(t.name) + (mine ? ' <em>我</em>' : '') + '</span><b class="hy-sc">' + (t.score | 0) + '</b></div>';
+    }).join('');
+  }
+  function hourlySchedHtml() {
+    return '<div class="hy-sched"><span>🧠 20:00 抢答</span><span>🎵 21:00 猜歌名</span><span>⚡ 22:00 拼手速</span></div>';
+  }
+  function hourlyTitleHtml(d, now) {
+    if (!d.title) return '';
+    return '<div class="hy-title">🎖 我的限时称号 · <b>' + hourlyEsc(d.title.text) + '</b> <em>还剩 ' + hourlyHuman(d.title.until - now) + '</em></div>';
+  }
+  function hourlyViewKey(d) {
+    if (d.live) { const l = d.live; const cur = l.me && l.me.cur && l.me.cur.qIdx === l.qIdx ? l.me.cur : null; return ['live', l.id, l.qIdx, l.qOpen ? 1 : 0, l.question ? 1 : 0, cur ? (cur.opt + ':' + (cur.correct ? 1 : 0)) : '', (l.top || []).map((x) => x.userId + ':' + x.score).join(','), l.totalPlayers, l.me && l.me.score, l.me && l.me.rank].join('|'); }
+    if (d.phase === 'result' && d.last) return ['result', d.last.id, d.title ? d.title.text : ''].join('|');
+    return ['idle', d.phase, d.next ? d.next.id : '', d.next ? d.next.startsAt : '', d.title ? d.title.text : ''].join('|');
+  }
+  function hourlyHtml(d, now) {
+    const meId = state.me && state.me.id;
+    const xBtn = '<button type="button" class="hy-x" data-hy-close aria-label="关闭">✕</button>';
+    if (d.live) {
+      const l = d.live; const q = l.question;
+      const cur = l.me && l.me.cur && l.me.cur.qIdx === l.qIdx ? l.me.cur : null;
+      const head = '<div class="hy-head"><span class="hy-ico">' + l.icon + '</span><div class="hy-tt"><b>' + hourlyEsc(l.title) + ' · ' + (l.qIdx >= 0 ? '第 ' + (l.qIdx + 1) + '/' + l.qTotal + ' 题' : '马上出题') + '</b><span>全站同场 · 本场剩 <i id="hyLiveLeft">' + hourlyMmss(l.endsAt - now) + '</i> · ' + l.totalPlayers + ' 人参赛</span></div>' + xBtn + '</div>';
+      let main = '';
+      if (q) {
+        const pct = l.qMs ? Math.max(0, Math.min(100, Math.round(((l.qEndsAt - now) / l.qMs) * 100))) : 0;
+        const opts = q.opts.map((o, i) => {
+          let cls = 'hy-opt';
+          if (cur) {
+            if (cur.correct && i === cur.opt) cls += ' is-right';
+            else if (!cur.correct && i === cur.opt) cls += ' is-wrong';
+            else if (i === cur.correctOpt) cls += ' is-right';
+            else cls += ' is-dim';
+          }
+          return '<button type="button" class="' + cls + '" data-hy-opt="' + i + '"' + (cur ? ' disabled' : '') + '><i>' + 'ABCD'[i] + '</i><span>' + hourlyEsc(o) + '</span></button>';
+        }).join('');
+        let fb = '';
+        if (cur) {
+          fb = cur.correct
+            ? '<div class="hy-fb is-ok">✓ 答对了！+<b>' + cur.gain + '</b> 分</div>'
+            : '<div class="hy-fb is-no">✗ 答错了 · 正确答案：<b>' + 'ABCD'[cur.correctOpt] + '. ' + hourlyEsc(q.opts[cur.correctOpt] || '') + '</b></div>';
+        } else {
+          fb = '<div class="hy-hint">剩 <b id="hyQLeft">' + Math.max(0, Math.ceil((l.qEndsAt - now) / 1000)) + '</b> 秒 · 点一下就能答，答错不扣分</div>';
+        }
+        main += '<div class="hy-qcard"><div class="hy-qtext">' + hourlyEsc(q.text) + '</div><div class="hy-qtimer"><i id="hyBarFill" style="width:' + pct + '%"></i></div><div class="hy-opts">' + opts + '</div>' + fb + '</div>';
+      } else if (l.qIdx >= 0) {
+        const rv = l.reveal;
+        main += '<div class="hy-qcard hy-reveal">' + (rv ? '<div class="hy-qtext">' + hourlyEsc(rv.text) + '</div><div class="hy-ans">正确答案：<b>' + 'ABCD'[rv.ans] + '. ' + hourlyEsc(rv.opts[rv.ans] || '') + '</b></div>' : '<div class="hy-ans">第 ' + (l.qIdx + 1) + ' 题已结束</div>') + '<div class="hy-wait">⏳ 下一题马上来…</div></div>';
+      } else {
+        main += '<div class="hy-qcard hy-reveal"><div class="hy-wait">⏳ 第一题马上出来…</div></div>';
+      }
+      const meLine = l.me && l.me.playing ? '<div class="hy-me">我的积分 <b>' + l.me.score + '</b> · 第 ' + l.me.rank + ' 名 · 答对 ' + l.me.correct + ' 题</div>' : '';
+      main += meLine + '<div class="hy-top"><div class="hy-top-h">实时前 10 <span>共 ' + l.totalPlayers + ' 人</span></div>' + hourlyTopHtml(l.top, meId) + '</div>' + hourlyTitleHtml(d, now);
+      return '<div class="hy-mask" data-hy-close></div><div class="hy-sheet" role="dialog" aria-label="全站整点大事件">' + head + '<div class="hy-body">' + main + '</div></div>';
+    }
+    if (d.phase === 'result' && d.last) {
+      const l = d.last; const champ = l.champion;
+      const head = '<div class="hy-head"><span class="hy-ico">🏆</span><div class="hy-tt"><b>' + l.hour + ' 点「' + hourlyEsc(l.title) + '」成绩单</b><span>' + l.totalPlayers + ' 人参赛 · 下一场 <i id="hyNextLine">' + (d.next ? hourlyMmss(d.next.startsAt - now) : '') + '</i> 后开赛</span></div>' + xBtn + '</div>';
+      const ch = champ
+        ? '<div class="hy-champ"><span class="hy-crown">🏆</span><div><b>' + hourlyEsc(champ.name) + '</b><em>' + champ.score + ' 分</em></div><span class="hy-cht">' + hourlyEsc(l.championTitle) + '</span></div>'
+        : '<div class="hy-champ is-none"><span class="hy-crown">🏆</span><div><b>本场没人得分</b><em>称号留空了，下一场等你</em></div></div>';
+      const meS = l.me ? '<div class="hy-me">我的成绩：第 ' + l.me.rank + ' 名 · <b>' + l.me.score + '</b> 分 · 答对 ' + l.me.correct + '/' + (l.qTotal || 6) + ' 题</div>' : '';
+      const main = ch + meS + '<div class="hy-top"><div class="hy-top-h">本场前 10</div>' + hourlyTopHtml(l.top, meId) + '</div>' + hourlyTitleHtml(d, now) + hourlySchedHtml();
+      return '<div class="hy-mask" data-hy-close></div><div class="hy-sheet" role="dialog" aria-label="全站整点大事件">' + head + '<div class="hy-body">' + main + '</div></div>';
+    }
+    // idle / soon：预告 + 倒计时
+    const n = d.next;
+    const left = n ? Math.max(0, n.startsAt - now) : 0;
+    const soon = n && left <= HOURLY_EARLY_CLIENT;
+    const head = '<div class="hy-head"><span class="hy-ico">' + (soon ? '⏰' : '🎪') + '</span><div class="hy-tt"><b>全站整点大事件</b><span>每天 20:00 / 21:00 / 22:00 · 每场 3 分钟 · 全站同一场</span></div>' + xBtn + '</div>';
+    const cd = n ? '<div class="hy-cd"><span id="hyCd"' + (soon ? '' : ' class="is-far"') + '>' + (soon ? hourlyMmss(left) : hourlyHuman(left)) + '</span><em>后开赛</em></div>' : '';
+    const what = n ? '<div class="hy-what"><span class="hy-big">' + n.icon + '</span><div><b>' + (n.dayLabel || '') + ' ' + n.clock + ' · ' + hourlyEsc(n.title) + '</b><p>' + hourlyEsc(n.desc) + '</p></div></div>' : '';
+    const tips = '<div class="hy-tips">到点自动开赛，页面开着就行 · 每题只能答一次 · 赢家拿 24 小时限时称号</div>';
+    return '<div class="hy-mask" data-hy-close></div><div class="hy-sheet" role="dialog" aria-label="全站整点大事件">' + head + '<div class="hy-body">' + cd + what + tips + hourlySchedHtml() + hourlyTitleHtml(d, now) + '</div></div>';
+  }
+  function hourlyBuild(force) {
+    const r = $('#hourlyRoot'); if (!r) return;
+    if (!hourly.data) return;
+    const key = hourlyViewKey(hourly.data);
+    if (!force && key === hourly.viewKey && !r.hidden) return;
+    hourly.viewKey = key;
+    r.innerHTML = hourlyHtml(hourly.data, hourlyNow());
+    if (r.hidden) r.hidden = false;
+  }
+  function hourlyTickUi() {
+    const d = hourly.data; if (!d) return;
+    const now = hourlyNow();
+    hourlyBarPaint(now);
+    if (!hourly.overlayOpen) return;
+    const $id = (id) => document.getElementById(id);
+    if (d.live) {
+      const l = d.live;
+      const lf = $id('hyLiveLeft'); if (lf) { const s = hourlyMmss(l.endsAt - now); if (lf.textContent !== s) lf.textContent = s; }
+      if (l.question) {
+        const ql = $id('hyQLeft'); if (ql) { const s = String(Math.max(0, Math.ceil((l.qEndsAt - now) / 1000))); if (ql.textContent !== s) ql.textContent = s; }
+        const bf = $id('hyBarFill'); if (bf) { const p = l.qMs ? Math.max(0, Math.min(100, Math.round(((l.qEndsAt - now) / l.qMs) * 100))) : 0; bf.style.width = p + '%'; }
+        if (now > l.qEndsAt + 300 && now - hourly.lastTouch > 900) { hourly.lastTouch = now; hourlyRefresh(); }
+      } else if (now - hourly.lastTouch > 900 && l.qIdx >= 0 && l.reveal && l.qIdx < l.qTotal - 1) {
+        const nextAt = l.qStartsAt + l.qMs + (l.gapMs || 2600);
+        if (now >= nextAt + 100) { hourly.lastTouch = now; hourlyRefresh(); }
+      }
+      if (now > l.endsAt + 400 && now - hourly.lastTouch > 900) { hourly.lastTouch = now; hourlyRefresh(); }
+    } else if (d.phase === 'result' && d.last) {
+      const nl = $id('hyNextLine'); if (nl && d.next) { const s = hourlyMmss(d.next.startsAt - now); if (nl.textContent !== s) nl.textContent = s; }
+      if (now > d.last.endedAt + d.last.inMs + 300 && now - hourly.lastTouch > 1500) { hourly.lastTouch = now; hourlyRefresh(); }
+    } else if (d.next) {
+      const cd = $id('hyCd');
+      const left = d.next.startsAt - now;
+      if (cd) {
+        if (left <= HOURLY_EARLY_CLIENT) { const s = hourlyMmss(left); if (cd.textContent !== s) cd.textContent = s; if (cd.classList.contains('is-far')) cd.classList.remove('is-far'); }
+        else { const s = hourlyHuman(left); if (cd.textContent !== s) cd.textContent = s; }
+      }
+      if (left <= 0 && now - hourly.lastTouch > 800) { hourly.lastTouch = now; hourlyRefresh(); }
+      if (left <= HOURLY_EARLY_CLIENT && left > 0 && now - hourly.lastTouch > 20000) { hourly.lastTouch = now; hourlyRefresh(); }
+    }
+  }
+  function hourlyOnEvent(evt, d) {
+    if (evt === 'hourly:end' && d) {
+      try {
+        const msg = d.champion
+          ? '🏆 全站公告：' + (d.champion.name || '岛民') + ' 以 ' + d.champion.score + ' 分拿下 ' + d.hour + ' 点「' + d.title + '」冠军' + (d.championTitle ? ' · 获「' + d.championTitle + '」' : '')
+          : '🏆 全站公告：' + d.hour + ' 点「' + d.title + '」本场没人得分，称号留空';
+        toast(msg);
+      } catch (e) {}
+    }
+    hourlyRefresh(40);
+  }
+  async function hourlyAnswer(opt) {
+    const d = hourly.data; const l = d && d.live;
+    if (!l || !l.question || hourly.answering) return;
+    hourly.answering = true;
+    const q = l.qIdx;
+    try {
+      const r = await api('/api/hourly/answer', { method: 'POST', body: { q, opt } });
+      if (r.correct) toast('✓ 答对了 +' + r.gain + ' 分');
+      else toast('✗ 答错了，正确答案马上揭晓');
+      hourlyRefresh();
+    } catch (e) {
+      toast((e && e.message) || '提交失败，再试一次', 'warn');
+      if (e && (e.code === 'Q_CLOSED' || e.code === 'ALREADY')) hourlyRefresh();
+    } finally { hourly.answering = false; }
+  }
+  function hourlyOpenOverlay() { hourly.overlayOpen = true; const r = $('#hourlyRoot'); if (r) r.hidden = false; hourly.viewKey = ''; hourlyKick(); if (hourly.data) hourlyBuild(true); hourlyRefresh(); }
+  function hourlyCloseOverlay() { hourly.overlayOpen = false; const r = $('#hourlyRoot'); if (r) { r.hidden = true; r.innerHTML = ''; } hourly.viewKey = ''; hourlyKick(); }
+  function hourlyHandleBack() { if (hourly.overlayOpen) { hourlyCloseOverlay(); return true; } return false; }
+  (function bindHourly() {
+    const root = $('#hourlyRoot');
+    if (root) root.addEventListener('click', (e) => {
+      if (e.target.closest('[data-hy-close]')) { hourlyCloseOverlay(); return; }
+      const opt = e.target.closest('[data-hy-opt]');
+      if (opt && !opt.disabled) { hourlyAnswer(Number(opt.getAttribute('data-hy-opt'))); return; }
+    });
+    const bar = $('#hourlyBar');
+    if (bar) {
+      bar.addEventListener('click', () => hourlyOpenOverlay());
+      bar.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hourlyOpenOverlay(); } });
+    }
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && hourly.overlayOpen) hourlyCloseOverlay(); });
+  })();
+  window.xyHourly = { info: () => ({ open: hourly.overlayOpen, barVisible: !!hourly.barVisible, barLive: !!hourly.barLive, now: hourlyNow(), state: hourly.data }), open: hourlyOpenOverlay, close: hourlyCloseOverlay, refresh: hourlyRefresh, answer: hourlyAnswer };
+
   window.xyApp = {
     state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles, showMessages, openDM, closeDM, openGroup, loadGroups, closeGroupModals,
     openAiChat, loadAiFriends, openAiPanel, aiArchiveTick, aiSaveCfg, aiLoadCfg, aiLoadChat, sendAiMessage, closeAiModals, openRoomAiModal,
@@ -11395,7 +11632,8 @@
     archiveRecent, archiveGetRoom, archiveStats, exportLocalArchive, importLocalArchive, loadOlderMessages,
     sendText: deliverTextMessage,
     openIsland3d,
-    island3dState: () => island3dState
+    island3dState: () => island3dState,
+    hourlyInfo: () => window.xyHourly.info(), hourlyOpen: hourlyOpenOverlay, hourlyClose: hourlyCloseOverlay
   };
   boot();
 })();

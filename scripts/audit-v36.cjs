@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 昕屿 4.1.0 / 正式版 1.0 发布前静态审计（零第三方依赖） */
+/* 昕屿 4.2.0 / 正式版 1.0 发布前静态审计（零第三方依赖） */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -31,14 +31,14 @@ const update = JSON.parse(read('public/update.json'));
 const pkg = JSON.parse(read('package.json'));
 const releaseMode = process.argv.includes('--release');
 
-check('技术版本递增', app.includes("APP_VERSION = '4.1.0'") && pkg.version === '4.1.0' && update.version === '4.1.0');
-check('服务端版本号同步', read('server.js').includes("const VERSION = '4.1.0'"));
-check('安卓 versionCode/versionName', /versionCode\s+86/.test(gradle) && /versionName\s+"4\.1\.0"/.test(gradle));
-check('WebView UA 同步', main.includes('XinyuApp/4.1.0'));
-check('旧版能识别升级', compareVer('4.1.0', '4.0.2') > 0 && compareVer('4.0.2', '4.1.0') < 0);
+check('技术版本递增', app.includes("APP_VERSION = '4.2.0'") && pkg.version === '4.2.0' && update.version === '4.2.0');
+check('服务端版本号同步', read('server.js').includes("const VERSION = '4.2.0'"));
+check('安卓 versionCode/versionName', /versionCode\s+87/.test(gradle) && /versionName\s+"4\.2\.0"/.test(gradle));
+check('WebView UA 同步', main.includes('XinyuApp/4.2.0'));
+check('旧版能识别升级', compareVer('4.2.0', '4.1.0') > 0 && compareVer('4.1.0', '4.2.0') < 0);
 check('不会错误改成 1.0.0 技术版本', compareVer('1.0.0', '3.5.0') < 0);
 check('正式版 1.0 对外标识', html.includes('正式版 1.0 纪念版') && update.officialName.includes('正式版 1.0'));
-check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=4.1.0') && html.includes('newyear.js?v=4.1.0'));
+check('活动 CSS/JS 接入页面', html.includes('v36-newyear.css?v=4.2.0') && html.includes('newyear.js?v=4.2.0'));
 // v3.8.7 跨年活动提前开场：12-30 00:00 起就能进（倒数/零点烟花仍在 12-31 23:55），邀请文案改成「提前开场」
 check('跨年活动提前开场（12-30 00:00 起可进）', ny.includes("startAt: '2026-12-30T00:00:00+08:00'") && ny.includes('海风跨年季提前开场') && ny.includes('活动已经提前开场啦') && ny.includes("endAt: '2027-01-03T23:59:59+08:00'"));
 // v3.8.7 跨年活动「掌心烟花」：本机 Canvas 小游戏（点哪炸哪 / 拖动画星河 / 长按大烟花 / 文字烟花 / 8 秒齐放 / 存图）
@@ -280,12 +280,12 @@ check('v4.0.2 小情绪零新接口（只写本机 xy_ai_comp_<id>.mood，不 fe
 check('v4.1.0 3D 小岛入口：index.html 有 #island3dRoot 静态壳 + 侧栏「我的小岛 3D」+ 头部 🏝️ 按钮；首屏 HTML 不引用 island3d / three（按需加载）',
   html.includes('id="island3dRoot"') && html.includes('class="i3d-root"') && html.includes('id="btnIsland3dSide"') && html.includes('id="btnIsland3dHead"') && html.includes('我的小岛') && html.includes('>3D</b>') &&
   !html.includes('island3d.js') && !html.includes('island3d.css') && !html.includes('three.min.js'));
-check('v4.1.0 3D 小岛按需加载：openIsland3d 动态注入 island3d.css?v=4.1.0 → vendor/three.min.js?v=4.1.0 → island3d.js?v=4.1.0（dataset 防重、失败 toast）；xyApp.openIsland3d / island3dState 导出；返回键先关小岛',
-  app.includes('function openIsland3d()') && app.includes("l.href = 'island3d.css?v=4.1.0';") && app.includes("l.dataset.island3dCss = '1';") && app.includes("loadJs('vendor/three.min.js?v=4.1.0')") && app.includes("loadJs('island3d.js?v=4.1.0')") &&
+check('v4.1.0 3D 小岛按需加载：openIsland3d 动态注入 island3d.css?v=4.2.0 → vendor/three.min.js?v=4.2.0 → island3d.js?v=4.2.0（dataset 防重、失败 toast）；xyApp.openIsland3d / island3dState 导出；返回键先关小岛',
+  app.includes('function openIsland3d()') && app.includes("l.href = 'island3d.css?v=4.2.0';") && app.includes("l.dataset.island3dCss = '1';") && app.includes("loadJs('vendor/three.min.js?v=4.2.0')") && app.includes("loadJs('island3d.js?v=4.2.0')") &&
   app.includes("if (!document.querySelector('link[data-island3d-css]'))") && app.includes("toast('3D 小岛加载失败，检查网络后再试试', 'warn')") &&
   app.includes("const island3dSide = $('#btnIsland3dSide'); if (island3dSide) island3dSide.addEventListener('click', () => { closeDrawers(); openIsland3d(); });") && app.includes("const island3dHead = $('#btnIsland3dHead'); if (island3dHead) island3dHead.addEventListener('click', () => { openIsland3d(); });") &&
   app.includes("if (window.xyIsland3d && window.xyIsland3d.isOpen && window.xyIsland3d.isOpen()) { try { window.xyIsland3d.close(); } catch (e) {} return true; }") &&
-  app.includes("    openIsland3d,\n    island3dState: () => island3dState\n  };"));
+  app.includes("    openIsland3d,\n    island3dState: () => island3dState,"));
 check('v4.1.0 3D 小岛随包携带 three.js（public/vendor/three.min.js 本地 600KB 级，不走 CDN）且 island3d.js / island3d.css 已就位',
   fs.existsSync(path.join(ROOT, 'public/vendor/three.min.js')) && fs.statSync(path.join(ROOT, 'public/vendor/three.min.js')).size > 500000 && read('public/vendor/three.min.js').includes('THREE') &&
   fs.statSync(path.join(ROOT, 'public/island3d.js')).size > 30000 && fs.statSync(path.join(ROOT, 'public/island3d.css')).size > 6000);
@@ -304,6 +304,33 @@ check('v4.1.0 3D 小岛样式：.i3d-root 全屏浮层（z-index 3500）+ 液态
   (() => { const c = read('public/island3d.css'); return c.includes('.i3d-root{position:fixed;inset:0;z-index:3500') && c.includes('.i3d-root[hidden]{display:none!important}') && c.includes('.i3d-glass') && c.includes('backdrop-filter') && c.includes('.i3d-root.is-night .i3d-card{') && c.includes('.i3d-fallback') && c.includes('@media (max-width:360px)') && c.includes('@media (prefers-reduced-motion:reduce)') && c.includes('html[data-fx-off] .i3d-glass') && c.includes('.i3d-acts button{flex:1 1 0;min-height:42px'); })());
 check('v4.1.0 3D 小岛零新接口零负担：island3d.js 不 fetch / 不 XHR / 不 WebSocket / 不新增 /api（只读 xyApp.state 里已有的 me / ais / friends）；server.js 没有 island3d 字眼；不动 newyear.js（活动包体不变）',
   (() => { const j = read('public/island3d.js'); const sv = read('server.js'); return !/\bfetch\s*\(|XMLHttpRequest|EventSource|sendBeacon|WebSocket\s*\(|\bapi\(/.test(j) && !/island3d|xyIsland3d/i.test(sv) && !sv.includes('three.min') && Buffer.byteLength(ny) + Buffer.byteLength(css) <= 256 * 1024; })());
+(() => { const sv = read('server.js'); const oldSv = read('dist/pre-local-archive-backup/server.js'); const cnt = (x, re) => (x.match(re) || []).length;
+// v4.2.0（V4-5）全站整点大事件：每天 20:00 整点抢答 / 21:00 猜歌名 / 22:00 拼手速（全站同一场，每场 3 分钟 6 题）
+check('v4.2.0 整点大事件入口：index.html 有 #hourlyBar 顶栏倒计时横幅（#hourlyBarTx / #hourlyBarGo）+ #hourlyRoot 赛场浮层静态壳；横幅在频道条之后、内容区之前',
+  html.includes('class="hourly-bar" id="hourlyBar"') && html.includes('id="hourlyBarIco"') && html.includes('id="hourlyBarTx"') && html.includes('id="hourlyBarGo"') && html.includes('class="hy-root" id="hourlyRoot" hidden') &&
+  html.indexOf('id="hourlyBar"') > html.indexOf('id="mobileRooms"') && html.indexOf('id="hourlyBar"') < html.indexOf('id="v34Strip"') && html.indexOf('id="hourlyRoot"') < html.indexOf('id="toasts"'));
+check('v4.2.0 整点大事件服务端：3 个整点 20/21/22 + 3 种玩法 quiz/guess/speed + 每场 6 题 + 提前 10 分钟 + 只 2 个最小接口（GET /api/hourly/state、POST /api/hourly/answer）+ 题库 18 题 + 纯内存状态不写 db 不 saveDb',
+  sv.includes('const HOURLY_HOURS = [20, 21, 22];') && sv.includes("quiz:  { key: 'quiz',  hour: 20") && sv.includes("guess: { key: 'guess', hour: 21") && sv.includes("speed: { key: 'speed', hour: 22") && sv.includes('const HOURLY_EARLY_MS = 10 * 60 * 1000;') && sv.includes('qTotal: 6') &&
+  sv.includes("p === '/api/hourly/state'") && sv.includes("p === '/api/hourly/answer'") && sv.includes('const HOURLY_BANK = {') && sv.includes('const hourlyMem = { session: null, last: null, titles: new Map()') &&
+  (() => { const a = sv.indexOf('const HOURLY_TZ = 8'); const b = sv.indexOf('// 心跳：每 20 秒发一行注释'); const seg = sv.slice(a, b); const ra = sv.indexOf("p === '/api/hourly/state'"); const rb = sv.indexOf("p.startsWith('/api/games')"); const rseg = sv.slice(ra, rb); return seg.length > 4000 && !/saveDb\(|db\.users|db\.rooms|db\.settings|writeFileSync/.test(seg) && !/saveDb\(|db\.users/.test(rseg); })());
+check('v4.2.0 整点大事件不新开定时器：复用既有 5 秒在线心跳回调 hourlyTick(hourlyNow()) + 单个 setTimeout 到点推进；SSE 复用现有 broadcast：hourly:soon / start / q / qclose / top / end 六种事件',
+  sv.includes("const keepAlive = setInterval(() => {\n  try { hourlyTick(hourlyNow()); } catch {}") && sv.includes("const roomsPresenceTimer = setInterval(() => {\n  try { hourlyTick(hourlyNow()); } catch {}") && sv.includes('m.timer = setTimeout(') && sv.includes('if (m.timer.unref) m.timer.unref();') &&
+  cnt(sv, /setInterval\s*\(/g) === cnt(oldSv, /setInterval\s*\(/g) && cnt(sv, /saveDb\(/g) <= cnt(oldSv, /saveDb\(/g) + 30 &&
+  sv.includes("broadcast('hourly:soon'") && sv.includes("broadcast('hourly:start'") && sv.includes("broadcast('hourly:q'") && sv.includes("broadcast('hourly:qclose'") && sv.includes("broadcast('hourly:top'") && sv.includes("broadcast('hourly:end'"));
+check('v4.2.0 整点大事件计分与防作弊：服务端按自己时钟算用时（越早答对加分越多），答错 0 分，一题只能答一次（ALREADY / Q_CLOSED），quiz/guess 100+80、speed 60+140，冠军拿 24 小时限时称号（整点抢答王 / 金耳朵 / 手速之王）',
+  sv.includes('const ratio = Math.max(0, 1 - elapsed / s.mode.qMs);') && sv.includes('const gain = ok ? Math.round(s.mode.base + s.mode.bonus * ratio) : 0;') && sv.includes('if (p.answered[s.qIdx]) return sendJson(res, 409') && sv.includes("code: 'ALREADY'") && sv.includes("code: 'Q_CLOSED'") && sv.includes("code: 'NOT_LIVE'") &&
+  sv.includes("const HOURLY_CHAMP_TITLE = { quiz: '整点抢答王', guess: '金耳朵', speed: '手速之王' };") && sv.includes('until: now + 24 * 3600 * 1000') && sv.includes('if (sig !== hourlyMem.topSig && now - hourlyMem.topAt >= 1200)'));
+check('v4.2.0 整点大事件客户端：hourlyBoot / hourlyRefresh / hourlyApply / hourlyBarPaint / hourlyBuild / hourlyTickUi / hourlyOnEvent / hourlyAnswer + SSE 监听 6 个 hourly:* + 断线重连自动补拉 + 返回键先关浮层 + xyHourly / xyApp.hourlyInfo 调试出口',
+  app.includes('function hourlyBarPaint(now)') && app.includes('function hourlyBuild(force)') && app.includes('function hourlyTickUi()') && app.includes('function hourlyOnEvent(evt, d)') && app.includes('async function hourlyAnswer(opt)') && app.includes('function hourlyHandleBack()') &&
+  app.includes("for (const evt of ['hourly:soon', 'hourly:start', 'hourly:q', 'hourly:qclose', 'hourly:top', 'hourly:end'])") && app.includes('if (hourlyHandleBack()) return true;') && app.includes('window.xyHourly = {') && app.includes('hourlyInfo: () => window.xyHourly.info(), hourlyOpen: hourlyOpenOverlay, hourlyClose: hourlyCloseOverlay') &&
+  app.includes('try { hourlyBoot(); } catch (e) {}') && app.includes("if (state.booted && !state.bootFirstOpen) hourlyRefresh()") && app.includes("api('/api/hourly/state', { noAuthRedirect: true })") && app.includes("api('/api/hourly/answer', { method: 'POST', body: { q, opt } })") && app.includes('全站公告：') && app.includes('我的限时称号'));
+check('v4.2.0 整点大事件样式（glass.css）：.hourly-bar 液态玻璃横幅 + is-live / is-pulse 动画 + .hy-root 底部浮层（z-index 3600）+ .hy-opt ≥50px 大按钮 + 答对 / 答错 / 置灰 + 深色 html.xy-dark 全套 + ≤360 适配 + prefers-reduced-motion；液态玻璃特效保留',
+  glassCss.includes('/* ===== v4.2.0（V4-5）全站整点大事件') && glassCss.includes('.hourly-bar{display:flex') && glassCss.includes('backdrop-filter:blur(16px)') && glassCss.includes('.hourly-bar.is-live{') && glassCss.includes('@keyframes hb-pulse{') && glassCss.includes('.hy-root{position:fixed;inset:0;z-index:3600') && glassCss.includes('backdrop-filter:blur(24px)') && glassCss.includes('.hy-opt{display:flex;align-items:center;gap:10px;min-height:50px') && glassCss.includes('.hy-opt.is-right{') && glassCss.includes('.hy-opt.is-wrong{') && glassCss.includes('html.xy-dark .hy-sheet{') && glassCss.includes('@media (max-width:360px){.hy-qtext{font-size:15px}') && glassCss.includes('@media (prefers-reduced-motion:reduce){.hourly-bar,.hy-sheet{animation:none}'));
+check('v4.2.0 整点大事件零多余接口：server.js 与 app.js 里 /api/hourly/* 只出现 state 与 answer 两条；不动 newyear.js / v36-newyear.css（活动包体 ≤256 KiB）',
+  (() => { const uni = [...new Set([...sv.matchAll(/['"`]\/api\/hourly\/([a-z]+)/g)].map((m) => m[1]))].sort().join(','); const cl = [...new Set([...app.matchAll(/['"`]\/api\/hourly\/([a-z]+)/g)].map((m) => m[1]))].sort().join(','); return uni === 'answer,state' && cl === 'answer,state' && Buffer.byteLength(ny) + Buffer.byteLength(css) <= 256 * 1024; })());
+check('v4.2.0 顺手修：http:// 打开本站自动跳 https（app.js 顶部 httpGuard location.replace 只认本站两域名；server.js 入口按 cf-visitor（退回 x-forwarded-proto）为 http 且 Host 是本站两域名才 301 跳 https，其余一律不跳不死循环）',
+  app.includes('httpGuard') && app.includes("location.protocol === 'http:' && /^(?:www\\.)?(?:xinyu\\.pc\\.ci|xiaoxinovo\\.cc\\.cd)$/.test(location.hostname)") && sv.includes("req.headers['cf-visitor']") && sv.includes("visitorScheme === 'http' && /^(?:www\\.)?(?:xinyu\\.pc\\.ci|xiaoxinovo\\.cc\\.cd)$/.test(rawHost)") && sv.includes("Location: 'https://' + rawHost + (req.url || '/')") && !sv.includes('__hdrprobe'));
+})();
 check('活动无网络请求 API', !/\bfetch\s*\(|XMLHttpRequest|EventSource|sendBeacon|WebSocket\s*\(/.test(ny));
 check('活动不读取令牌或 Cookie', !/lh_token|Authorization|document\.cookie|state\.token/.test(ny));
 check('活动不写服务器数据库', !/\/data\/db|\/api\/admin|\/api\/auth|saveDb\s*\(/.test(ny));
@@ -437,7 +464,7 @@ check('快捷短语（本机 8 条 + ＋面板入口）', app.includes("QUICK_KE
 check('浅色/蜜桃次要文字对比度达标（≥4.5）', read('public/glass.css').includes('--ink-3:#5F748C;') && read('public/glass.css').includes('--sub-ink:rgba(50,80,108,.86);') && read('public/glass.css').includes('--ink-3:#856071;') && read('public/glass.css').includes('--sub-ink:rgba(96,56,72,.86);'));
 if (releaseMode) {
   check('正式包不再指向 v3.9.7（AI 伴侣 v3 面板自定义）的旧 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/nSGyDwUyic' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/nSGyDwUyic' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/ewi7TVmkUN' && update.apkUrl !== 'https://aka.doubaocdn.com/s/ewi7TVmkUN');
-  const OLD_CDN = ['rFrrVOkzAj', 'qdQrPaaxOR', 'ddVYxEixsr', 'q6L65jJaIv', 'cVM6HJGOir', 'oZxYWE47HG', 'nPAwC6TPm5', 'VWe7k1gqMo', 'DTUUjwlGAg', 'EgqcPpH6Ap', 'NiEvcUUaH6', '0VoAz79KoI', '47pAVNsAZ6', 'JIDcNKCZTQ', 'uuaXs4sBSK', 'sRg6GuHRvA', 'pfgK7pVjND', 'V1ehiHHSjO', 'a8A7mn1SC0', 'tmIUoLIjlg', '62J4xpftxg', 'jPePNIrXdu', '3zQscUwkcr', 'm2qe29mKk7', 'YBsQI9pHGH', 'ZSAxOHEeqR', 'pYxXt0XPH2', '8RBvtT1Ti2', 'iaIZmOC0Vt', 'yOrSYFmt0o', 'lxSQOvwF1T', 'Wt3beIqnoP', 'hkqMouZPM8', 'Ir5SVvliw5', 'dJDZcEuYaF', 'e00PKMUDUR', 'xMoQF7ztV1', '842eKYgvWn', 'kr3nM4ISMI', 'KN5aijh98d', 'Z9VTrhVUXi', 'pZC5qpKyTg', 'jlUFpLckNW', 'SikHKtcREP', 'M8RIz16IFd', 'zh6jCgUFSR'];
+  const OLD_CDN = ['rFrrVOkzAj', 'qdQrPaaxOR', 'ddVYxEixsr', 'q6L65jJaIv', 'cVM6HJGOir', 'oZxYWE47HG', 'nPAwC6TPm5', 'VWe7k1gqMo', 'DTUUjwlGAg', 'EgqcPpH6Ap', 'NiEvcUUaH6', '0VoAz79KoI', '47pAVNsAZ6', 'JIDcNKCZTQ', 'uuaXs4sBSK', 'sRg6GuHRvA', 'pfgK7pVjND', 'V1ehiHHSjO', 'a8A7mn1SC0', 'tmIUoLIjlg', '62J4xpftxg', 'jPePNIrXdu', '3zQscUwkcr', 'm2qe29mKk7', 'YBsQI9pHGH', 'ZSAxOHEeqR', 'pYxXt0XPH2', '8RBvtT1Ti2', 'iaIZmOC0Vt', 'yOrSYFmt0o', 'lxSQOvwF1T', 'Wt3beIqnoP', 'hkqMouZPM8', 'Ir5SVvliw5', 'dJDZcEuYaF', 'e00PKMUDUR', 'xMoQF7ztV1', '842eKYgvWn', 'kr3nM4ISMI', 'KN5aijh98d', 'Z9VTrhVUXi', 'pZC5qpKyTg', 'jlUFpLckNW', 'SikHKtcREP', 'M8RIz16IFd', 'zh6jCgUFSR', '2piIHcr6WZ', 'Od2e2QhQ5V'];
   check('正式包不再指向 v3.9.11（整站联动）/ v3.9.12（今晚跨年时间表）/ v3.9.13（新年祝福快捷短语）/ v3.9.14（随机玩一个）/ v3.9.15（启动性能专项）/ v3.9.16（跨零点自动翻篇）/ v3.9.17（AI 伴侣跨年陪伴）/ v3.9.18（跨年登录页小条）的旧 CDN', OLD_CDN.every((x) => ![update.apkUrl, update.apkUrlFull, update.apkUrlLite].some((u) => String(u).includes(x))));
   check('正式包不再指向 v3.9.10（私聊/群聊/频道体验打磨）的旧 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/nbwxPHIehn' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/nbwxPHIehn' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/NLQoSH1XSA' && update.apkUrl !== 'https://aka.doubaocdn.com/s/NLQoSH1XSA' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/NLQoSH1XSA' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/nbwxPHIehn');
   check('正式包不再指向 v3.9.9（交友广场 v2 认识一个新朋友）的旧 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/4VPMCO2TQ2' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/4VPMCO2TQ2' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/iUbVm3XVdZ' && update.apkUrl !== 'https://aka.doubaocdn.com/s/iUbVm3XVdZ');
@@ -452,15 +479,15 @@ if (releaseMode) {
   check('正式包不再指向 v3.8.9 的旧 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/HWdbZQvTHO' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/FvH0rC4kUF');
   check('正式包不再指向旧 3.5.0 ~ 3.8.3 的 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO' && update.apkUrl !== 'https://aka.doubaocdn.com/s/cVHktldxBU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/8ZRkE2yrUl' && update.apkUrl !== 'https://aka.doubaocdn.com/s/D6ky26klBN' && update.apkUrl !== 'https://aka.doubaocdn.com/s/MfkkQ9of6t' && update.apkUrl !== 'https://aka.doubaocdn.com/s/jXX9G2PVjL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/6Hk3gso6KC' && update.apkUrl !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrl !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrl !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrl !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrl !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrl !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrl !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrl !== 'https://aka.doubaocdn.com/s/KuLuRPupKr' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/5u7pvPvKv7' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrl !== 'https://aka.doubaocdn.com/s/tb8Fa5DMwq' && update.apkUrl !== 'https://aka.doubaocdn.com/s/ZmJ1HB8Oxc' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/tb8Fa5DMwq' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/ZmJ1HB8Oxc' && update.apkUrl !== 'https://aka.doubaocdn.com/s/QruHVfCHhJ' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/QruHVfCHhJ' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/vlNRYVPfY5' && update.apkUrl !== 'https://aka.doubaocdn.com/s/18GRGVFXHS' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/18GRGVFXHS' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/BGhx5bAkiL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/BGhx5bAkiL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/WZfmPBYUuL' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/WZfmPBYUuL' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/uZIRejMqVq' && update.apkUrl !== 'https://aka.doubaocdn.com/s/uZIRejMqVq');
   /* v3.8.1 起双版本包：轻量版（无 OpenCode） + 内置 OpenCode 版（full，内置 4 个 liboc*.so） */
-  const apkLite = path.join(ROOT, 'dist/xinyu-v4.1.0-lite-official-1.0.apk');
-  const apkFull = path.join(ROOT, 'dist/xinyu-v4.1.0-full-official-1.0.apk');
+  const apkLite = path.join(ROOT, 'dist/xinyu-v4.2.0-lite-official-1.0.apk');
+  const apkFull = path.join(ROOT, 'dist/xinyu-v4.2.0-full-official-1.0.apk');
   check('轻量版 APK 已生成（不含 OpenCode）', fs.existsSync(apkLite) && fs.statSync(apkLite).size > 1000000 && fs.statSync(apkLite).size < 60 * 1024 * 1024, fs.existsSync(apkLite) ? fs.statSync(apkLite).size + ' bytes' : 'missing');
   check('内置 OpenCode 版 APK 已生成（约 260MB 级）', fs.existsSync(apkFull) && fs.statSync(apkFull).size > 60 * 1024 * 1024, fs.existsSync(apkFull) ? fs.statSync(apkFull).size + ' bytes' : 'missing');
   for (const [nm, apk] of [['lite', apkLite], ['full', apkFull]]) {
     if (!fs.existsSync(apk)) continue;
     const sha = crypto.createHash('sha256').update(fs.readFileSync(apk)).digest('hex');
-    const manifest = path.join(ROOT, 'dist/xinyu-v4.1.0-' + nm + '-official-1.0.sha256');
-    check('APK SHA256 校验文件（' + nm + '）', fs.existsSync(manifest) && read('dist/xinyu-v4.1.0-' + nm + '-official-1.0.sha256').includes(sha), sha);
+    const manifest = path.join(ROOT, 'dist/xinyu-v4.2.0-' + nm + '-official-1.0.sha256');
+    check('APK SHA256 校验文件（' + nm + '）', fs.existsSync(manifest) && read('dist/xinyu-v4.2.0-' + nm + '-official-1.0.sha256').includes(sha), sha);
   }
 }
 const failed = results.filter((x) => !x.ok);

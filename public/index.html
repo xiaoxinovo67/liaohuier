@@ -9,20 +9,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https: http:; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=4.1.0" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=4.1.0">
-<link rel="stylesheet" href="glass.css?v=4.1.0">
-<link rel="stylesheet" href="wallpapers.css?v=4.1.0">
-<link rel="stylesheet" href="games-online.css?v=4.1.0">
-<link rel="stylesheet" href="voice-hall.css?v=4.1.0">
-<link rel="stylesheet" href="listen-room.css?v=4.1.0">
-<link rel="stylesheet" href="points.css?v=4.1.0">
-<link rel="stylesheet" href="dress.css?v=4.1.0">
-<link rel="stylesheet" href="v32.css?v=4.1.0">
-<link rel="stylesheet" href="v33.css?v=4.1.0">
-<link rel="stylesheet" href="v34.css?v=4.1.0">
-<link rel="stylesheet" href="v35.css?v=4.1.0">
-<link rel="stylesheet" href="v36-newyear.css?v=4.1.0">
+<link rel="icon" href="favicon.svg?v=4.2.0" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=4.2.0">
+<link rel="stylesheet" href="glass.css?v=4.2.0">
+<link rel="stylesheet" href="wallpapers.css?v=4.2.0">
+<link rel="stylesheet" href="games-online.css?v=4.2.0">
+<link rel="stylesheet" href="voice-hall.css?v=4.2.0">
+<link rel="stylesheet" href="listen-room.css?v=4.2.0">
+<link rel="stylesheet" href="points.css?v=4.2.0">
+<link rel="stylesheet" href="dress.css?v=4.2.0">
+<link rel="stylesheet" href="v32.css?v=4.2.0">
+<link rel="stylesheet" href="v33.css?v=4.2.0">
+<link rel="stylesheet" href="v34.css?v=4.2.0">
+<link rel="stylesheet" href="v35.css?v=4.2.0">
+<link rel="stylesheet" href="v36-newyear.css?v=4.2.0">
 </head>
 <body>
 
@@ -298,6 +298,7 @@
         <span class="mp-bar" aria-hidden="true"><i id="mpBarFill"></i></span>
       </div>
       <div class="mobile-rooms" id="mobileRooms" aria-label="切换频道"></div>
+      <div class="hourly-bar" id="hourlyBar" role="button" tabindex="0" aria-label="全站整点大事件" hidden><span class="hb-ico" id="hourlyBarIco">⏰</span><span class="hb-tx" id="hourlyBarTx"></span><span class="hb-go" id="hourlyBarGo">看预告</span></div>
       <div class="v34-strip" id="v34Strip">
         <div class="mood-tide" id="moodTideCard" hidden></div>
         <div class="daily-card" id="dailyCard" hidden></div>
@@ -900,7 +901,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v4.1.0 · 进入软件时优先提醒新版本</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v4.2.0 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -1177,20 +1178,21 @@
   </div>
 </div>
 
+<div class="hy-root" id="hourlyRoot" hidden></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <!-- v4.1.0（V4-4）3D 小岛：点「🏝️ 我的小岛」才按需加载，内容都在里面 -->
 <div class="i3d-root" id="island3dRoot" hidden></div>
 
-<script src="config.js?v=4.1.0"></script>
-<script src="app.js?v=4.1.0" defer></script>
-<script src="games-online.js?v=4.1.0" defer></script>
-<script src="voice-hall.js?v=4.1.0" defer></script>
-<script src="listen-room.js?v=4.1.0" defer></script>
-<script src="points.js?v=4.1.0" defer></script>
-<script src="dress.js?v=4.1.0" defer></script>
-<script src="v34.js?v=4.1.0" defer></script>
-<script src="v35.js?v=4.1.0" defer></script>
-<script src="newyear.js?v=4.1.0" defer></script>
+<script src="config.js?v=4.2.0"></script>
+<script src="app.js?v=4.2.0" defer></script>
+<script src="games-online.js?v=4.2.0" defer></script>
+<script src="voice-hall.js?v=4.2.0" defer></script>
+<script src="listen-room.js?v=4.2.0" defer></script>
+<script src="points.js?v=4.2.0" defer></script>
+<script src="dress.js?v=4.2.0" defer></script>
+<script src="v34.js?v=4.2.0" defer></script>
+<script src="v35.js?v=4.2.0" defer></script>
+<script src="newyear.js?v=4.2.0" defer></script>
 </body>
 </html>
