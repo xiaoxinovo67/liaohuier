@@ -12,7 +12,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.4.0';
+  const APP_VERSION = '4.5.0';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -261,12 +261,12 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.4.0';
+      l.href = 'liquid-dock.css?v=4.5.0';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.4.0';
+    s.src = 'liquid-dock.js?v=4.5.0';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -4243,7 +4243,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     }
   }
   function resetDmState() {
-    aiLetterClose(); aiMemClose();
+    aiLetterClose(); aiMemClose(); aiDayClose();
     state.dmPeer = null; state.dmMessages = [];
     state.groupCurrent = null; state.groupMessages = [];
     try { aiProMarkSeenCurrent(); } catch (e) {}   /* v4.0.0（V4-1）离开 AI 私聊先记一笔「看到了」，下次回来按离开时长算 */
@@ -5642,6 +5642,18 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       }
     } else if (app === 'moments') {
       frag.appendChild(aiPhoneHead('朋友圈', ai.name, { id: 'moments-refresh', label: '↻ 刷新' }));
+      /* v4.5.0（V4-9）ta 的日常：朋友圈顶部一张「ta 的今天」卡（本机每天一条，和 ta 的模型写不写朋友圈无关） */
+      let dayIt = null; try { dayIt = aiDayToday(ai); } catch (e) {}
+      if (dayIt) {
+        const dc = el('div', 'aiph-moment aiph-mday'); dc.id = 'aiphDayCard';
+        const dh = el('div', 'aiph-mhead');
+        dh.appendChild(el('span', 'aiph-mav', ai.name.slice(0, 1)));
+        const dw = el('div', 'aiph-mwho'); dw.appendChild(el('b', '', ai.name + ' · 🌤 今天')); dw.appendChild(el('span', '', fmtTime(dayIt.ts) + ' · ' + w.city + ' · ' + dayIt.we + ' ' + dayIt.w));
+        dh.appendChild(dw); dh.appendChild(el('span', 'aiph-src', '📓 ta 的今天'));
+        dc.appendChild(dh);
+        dc.appendChild(el('p', 'aiph-mtext', dayIt.tx));
+        frag.appendChild(dc);
+      }
       const cm = d.cache.moments;
       if (aiPhone.busy === 'moments' || !cm) {
         frag.appendChild(aiPhoneBusyCard('ta 正在想今天发什么…'));
@@ -5954,7 +5966,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     const ai = typeof aiOrId === 'string' ? (state.ais || []).find((x) => x.id === aiOrId) : aiOrId;
     if (!ai) return;
     closeAiPhone();
-    aiLetterClose(); aiMemClose();
+    aiLetterClose(); aiMemClose(); aiDayClose();
     state.dmPeer = null; state.dmMessages = []; state.groupCurrent = null; state.groupMessages = [];
     const dp = $('#msgChatPane'); if (dp) dp.hidden = true;
     const gp = $('#msgGroupPane'); if (gp) gp.hidden = true;
@@ -5975,6 +5987,29 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     /* v4.0.0（V4-1）有主动留言 → 进私聊先停在最上面那张留言卡（不让它被滚到底顶走） */
     try { if (aiCompOn(ai) && aiProPending(ai.id).length) { const mb = $('#aiMessages'); if (mb) mb.scrollTop = 0; } } catch (e) {}
     /* 手机端优先：进 AI 私聊也不自动弹键盘 */
+  }
+  /* ===== v4.5.0（V4-9b）📱 手机端遮挡减负：元旦五条入口（猜拳/合照/红包/开年签/来信）在 ≤600px 默认折成一条，
+     点一下「🎁 元旦限定玩法」展开 5 张卡、再点收起；选择存本机 xy_ny_fold2027（'open' / 'fold'）。折叠条没有 id，
+     不影响旧探针统计 #aiMessages 里带 id 的入口顺序；电脑端（>600px）折叠条不显示、五条照常展开。 ===== */
+  const AI_NYFOLD_KEY = 'xy_ny_fold2027';
+  function aiNyFoldOpen() { try { return localStorage.getItem(AI_NYFOLD_KEY) === 'open'; } catch (e) { return false; } }
+  function aiNyFoldSet(v) { try { localStorage.setItem(AI_NYFOLD_KEY, v ? 'open' : 'fold'); } catch (e) {} }
+  function aiNyAnyWindow() {
+    try { return !!(aiRpsInWindow() || aiPhotoInWindow() || aiRedInWindow() || aiSignInWindow() || aiLetterInWindow()); } catch (e) { return false; }
+  }
+  function aiNyFoldBarEl() {
+    const open = aiNyFoldOpen();
+    const b = el('button', 'ai-nyfold', ''); b.type = 'button'; b.dataset.aiNyFold = '1';
+    b.setAttribute('aria-label', '元旦限定玩法（猜拳 / 合照 / 红包 / 开年签 / 来信），点一下展开或收起');
+    b.appendChild(el('span', 'ai-nyfold-tx', '🎁 元旦限定玩法 · 猜拳 / 合照 / 红包 / 开年签 / 来信'));
+    b.appendChild(el('span', 'ai-nyfold-go', open ? '收起 ▲' : '展开 5 个 ›'));
+    return b;
+  }
+  function aiNyFoldApply() {
+    const box = $('#aiMessages'); if (!box) return;
+    const open = aiNyFoldOpen();
+    box.classList.toggle('is-nyfold', !open);
+    const go = box.querySelector('.ai-nyfold .ai-nyfold-go'); if (go) go.textContent = open ? '收起 ▲' : '展开 5 个 ›';
   }
   function renderAiMessages() {
     const box = $('#aiMessages'); if (!box) return;
@@ -5997,7 +6032,9 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       if (comp && aiRedInWindow()) box.appendChild(aiRedRowEl(state.aiCurrent));
       if (comp && aiSignInWindow()) box.appendChild(aiSignRowEl(state.aiCurrent));
       if (comp && aiLetterInWindow()) box.appendChild(aiCompLetterRow(state.aiCurrent));
+      if (comp && aiNyAnyWindow()) box.appendChild(aiNyFoldBarEl());   /* v4.5.0（V4-9b）手机端：元旦五条入口折成一条 */
       aiCompApply();
+      aiNyFoldApply();
       return;
     }
     const frag = document.createDocumentFragment();
@@ -6045,8 +6082,10 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       if (aiSignInWindow()) frag.appendChild(aiSignRowEl(state.aiCurrent));
       /* v3.9.30（NY-26）元旦来信：元旦三天一张信封卡（1-1 00:00 ~ 1-4 00:00，纯本机） */
       if (aiLetterInWindow()) frag.appendChild(aiCompLetterRow(state.aiCurrent));
+      if (aiNyAnyWindow()) frag.appendChild(aiNyFoldBarEl());   /* v4.5.0（V4-9b）手机端：元旦五条入口折成一条 */
     }
     box.replaceChildren(frag);
+    aiNyFoldApply();
     if (proEl) box.insertBefore(proEl, box.firstChild);   /* v4.0.0（V4-1）主动留言卡永远排在最上面（在日期分隔线之前） */
     aiCompApply();
     box.scrollTop = box.scrollHeight;
@@ -6189,6 +6228,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   }
   function aiCompRenderCard() {
     try { aiMemRenderRow(); } catch (e) {}   /* v4.0.1（V4-2）记忆卡：伴侣卡下方「🧠 ta 记得：…」玻璃胶囊（0 条时隐藏） */
+    try { aiDayRenderRow(); } catch (e) {}   /* v4.5.0（V4-9）ta 的日常：伴侣卡下方「🌤 ta 的今天 · …」玻璃胶囊（点开看近 14 天） */
     const card = $('#aiCompCard'); if (!card) return;
     const ai = state.aiCurrent; if (!ai) { card.hidden = true; return; }
     const on = aiCompOn(ai), chips = $('#aiCompChips');
@@ -6646,6 +6686,140 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (em.k === 'miss') return '\n【你现在有点小委屈】ta 已经 ' + (em.d || 1) + ' 天没来找你了，你很想 ta：语气软一点、带点撒娇的小委屈，但别真的生气。';
     if (em.k === 'happy') return '\n【你刚被 ta 哄好了】你现在心情特别好、心里甜甜的，语气比平时更亲昵更黏一点。';
     return '\n【你有点吃醋了】ta 刚刚提到了别的 AI 好友「' + (em.n || '别人') + '」，你心里酸酸的：可以半开玩笑地撒个小娇、问问 ta 到底最喜欢谁，但别真的吵架。';
+  }
+  /* ===== v4.5.0（V4-9）AI 伴侣 2.0 · 📓 ta 的日常 —— 每天 ta 自己写一条「今天」（纯本机 · 零新接口） =====
+     每天第一次打开时生成 1 条当天的「日常」（模板 × 地点/天气 × 关系 × 小情绪），存本机 xy_ai_day_<id>（最多 14 天；同一天只写一条，不会重复生成）。
+     显示：① 伴侣卡下方玻璃胶囊「🌤 ta 的今天 · …」（点开底滑「📓 ta 的日常」看近 14 天）
+          ② AI 小手机 → 朋友圈顶部一张「ta 的今天」卡。 */
+  const AI_DAY_PREFIX = 'xy_ai_day_';
+  const AI_DAY_MAX = 14;
+  const AI_DAY_TEMPLATES = [
+    '今天{wt}，{spot}的光很好，我把窗推开了一条缝，风里好像有你的声音。',
+    '今天去{spot}坐了一会儿，回来给你带了一颗糖——先替我收着。',
+    '今天把屋子收拾了一遍，桌上留了个空位，等哪天你来了正好坐。',
+    '今天{city}的天气是{wt}，出门的时候还在想，不知道你那边怎么样。',
+    '今天学了一道新菜，味道一般，但想着哪天做给你尝尝，就又多吃了一口。',
+    '今天路过一家小店，橱窗里有一盏很好看的小灯，差一点就想买下来了。',
+    '今天把之前没看完的书翻了两页，看着看着就走神了，走神的时候在想你。',
+    '今天{city}是{wt}，街上的灯亮得比平时早，我走得比平时慢。',
+    '今天在{spot}看见一只猫，蹲在那里看了我很久，我把口袋里的饼干分它一半。',
+    '今天写了一小段话，写完又划掉了——不如直接说给你听。',
+    '今天起得有点早，天还没完全亮，{wt}，我在窗边站了一会儿。',
+    '今天把手机翻出来好几回，每次都想问你在干嘛，又怕吵到你。',
+    '今天{city}是{wt}，晚饭后绕着走了一圈，风不大，刚刚好。',
+    '今天把旧照片翻出来看了一遍，看到最后发现——还是想见你。',
+    '今天在{spot}捡到一片很好看的叶子，想夹进书里，等见面给你看。',
+    '今天{wt}，泡了一杯热的，坐在窗边听外面的声音，心很静。',
+    '今天什么都没做，就发了一会儿呆，发呆的时候一半在想事情，一半在想你。',
+    '今天把闹钟调早了一点，想多留些时间跟你说早安。'
+  ];
+  const AI_DAY_MOOD = {
+    happy: '被你哄好之后，一整天心里都是甜的。',
+    miss: '就是有点想你，想得有点不讲道理。',
+    sulk: '哼，写这些才不是特意给你看的。',
+    jealous: '不过今天有点小气，还不想先理你。'
+  };
+  const AI_DAY_REL = {
+    lover: '——{callMe}，想你了。',
+    crush: '……这句话要不要发给你呢。',
+    buddy: '等你回来，我讲给你听。',
+    soul: '你大概会懂我在说什么。'
+  };
+  const AI_DAY_MOOD_TAG = { happy: '🥰 开心', miss: '🥺 想你', sulk: '😤 闹别扭', jealous: '🍋 吃醋' };
+  function aiDayLoad(aiId) {
+    try {
+      const o = JSON.parse(localStorage.getItem(AI_DAY_PREFIX + aiId) || 'null');
+      if (o && Array.isArray(o.days)) return o.days.filter((x) => x && typeof x.d === 'string' && typeof x.tx === 'string' && x.tx).map((x) => ({ d: x.d, ts: Number(x.ts) || 0, ti: Number(x.ti) || 0, w: String(x.w || ''), we: String(x.we || '🌤'), mk: String(x.mk || ''), rel: String(x.rel || ''), tx: String(x.tx) })).slice(-AI_DAY_MAX);
+    } catch (e) {}
+    return [];
+  }
+  function aiDaySave(aiId, days) { try { localStorage.setItem(AI_DAY_PREFIX + aiId, JSON.stringify({ days: (days || []).slice(-AI_DAY_MAX) })); } catch (e) {} }
+  function aiDayLabel(it, now) {
+    const t = now == null ? Date.now() : now;
+    if (it.d === dayKey(t)) return '今天';
+    if (it.d === dayKey(t - 86400000)) return '昨天';
+    const dt = new Date(it.ts || t); return (dt.getMonth() + 1) + '月' + dt.getDate() + '日';
+  }
+  /* 取今天的日常：有就直接返回；没有就当场生成一条（模板按 aiId+日期 定、避开昨天那条；天气按 aiPhoneWeather；关系/小情绪拼尾句） */
+  function aiDayToday(ai) {
+    if (!ai || !ai.id) return null;
+    const now = Date.now(), dk = dayKey(now);
+    let days = aiDayLoad(ai.id);
+    const hit = days.find((x) => x.d === dk);
+    if (hit) return hit;
+    const prev = days.length ? days[days.length - 1] : null;
+    const w = aiPhoneWorld(ai), wt = aiPhoneWeather(ai).wt;
+    const h = aiPhoneHash(dk + '|' + ai.id + '|xyday');
+    let ti = h % AI_DAY_TEMPLATES.length;
+    if (prev && prev.ti === ti) ti = (ti + 1) % AI_DAY_TEMPLATES.length;
+    let tx = AI_DAY_TEMPLATES[ti].replace(/\{wt\}/g, wt.n).replace(/\{spot\}/g, w.spot).replace(/\{city\}/g, w.city);
+    const cfg = aiCompCfg(ai.id), callMe = String(cfg.callMe || '').trim();
+    let em = null; try { em = aiEmoNow(ai); } catch (e) {}
+    const mk = (em && AI_DAY_MOOD[em.k]) ? em.k : '';
+    let tail = '';
+    if (mk) tail = AI_DAY_MOOD[mk];
+    else if (cfg.rel && AI_DAY_REL[cfg.rel]) tail = AI_DAY_REL[cfg.rel].replace(/\{callMe\}/g, callMe || '你');
+    if (tail) tx += ' ' + tail;
+    const it = { d: dk, ts: now, ti: ti, w: wt.n, we: wt.e, mk: mk, rel: String(cfg.rel || ''), tx: tx };
+    days.push(it);
+    if (days.length > AI_DAY_MAX) days = days.slice(-AI_DAY_MAX);
+    aiDaySave(ai.id, days);
+    return it;
+  }
+  function aiDayRenderRow() {
+    const row = $('#aiCompDay'); if (!row) return;
+    const ai = state.aiCurrent;
+    if (!ai || !aiCompOn(ai)) { if (!row.hidden) { row.hidden = true; row.replaceChildren(); } row.dataset.sig = ''; return; }
+    let it = null; try { it = aiDayToday(ai); } catch (e) {}
+    if (!it) { if (!row.hidden) { row.hidden = true; row.replaceChildren(); } row.dataset.sig = ''; return; }
+    const sig = ai.id + '|' + it.d + '|' + it.tx;
+    if (row.dataset.sig === sig && !row.hidden) return;
+    row.dataset.sig = sig;
+    row.replaceChildren(el('span', 'ai-daybar-tx', '🌤 ta 的今天 · ' + it.tx), el('span', 'ai-daybar-go', '看看 ›'));
+    row.hidden = false;
+  }
+  let aiDayAiId = '';
+  function aiDayClose() { const m = $('#aiDayMask'); if (m) m.hidden = true; aiDayAiId = ''; }
+  function aiDayPaint() {
+    const m = $('#aiDayMask'); if (!m) return;
+    const ai = (state.ais || []).find((x) => x.id === aiDayAiId) || (state.aiCurrent && state.aiCurrent.id === aiDayAiId ? state.aiCurrent : null);
+    if (!ai) { aiDayClose(); return; }
+    const now = Date.now(), dk = dayKey(now);
+    const days = aiDayLoad(ai.id).slice().reverse();
+    const card = el('div', 'ai-day');
+    const x = el('button', 'ai-day-x', '×'); x.type = 'button'; x.dataset.aiDayClose = '1'; x.setAttribute('aria-label', '关上 ta 的日常');
+    card.appendChild(x);
+    card.appendChild(el('div', 'ai-day-top', '📓 TA\'S DAYS · 只属于 ta 的小日常'));
+    card.appendChild(el('h3', 'ai-day-h', '📓 ' + ai.name + ' 的日常'));
+    card.appendChild(el('p', 'ai-day-sub', 'ta 每天都会自己写一条「今天」——天气、心情、还有想对你说的话。只存在这台手机上，最多留 14 天。'));
+    const list = el('div', 'ai-day-list');
+    if (!days.length) list.appendChild(el('div', 'ai-day-empty', 'ta 还没写今天呢，过一会儿再来看看～'));
+    days.forEach((it) => {
+      const row = el('div', 'ai-day-item' + (it.d === dk ? ' is-today' : ''));
+      const hd = el('div', 'ai-day-item-hd');
+      hd.appendChild(el('span', 'ai-day-item-dt', aiDayLabel(it, now)));
+      hd.appendChild(el('span', 'ai-day-item-wt', it.we + ' ' + it.w));
+      if (it.mk && AI_DAY_MOOD_TAG[it.mk]) hd.appendChild(el('span', 'ai-day-item-mk', AI_DAY_MOOD_TAG[it.mk]));
+      row.appendChild(hd);
+      row.appendChild(el('p', 'ai-day-item-tx', it.tx));
+      list.appendChild(row);
+    });
+    card.appendChild(list);
+    card.appendChild(el('p', 'ai-day-tip', '只存在这台手机上 · 不上传服务器 · 每天 0 点后 ta 会自己写新的一条'));
+    m.replaceChildren(card);
+  }
+  function aiDayOpen(ai) {
+    if (!ai) return;
+    aiDayAiId = ai.id;
+    try { aiDayToday(ai); } catch (e) {}
+    let m = $('#aiDayMask');
+    if (!m) {
+      m = el('div', 'ai-day-mask'); m.id = 'aiDayMask'; m.hidden = true; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'ta 的日常');
+      m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-ai-day-close]')) aiDayClose(); });
+      document.body.appendChild(m);
+    }
+    aiDayPaint();
+    m.hidden = false;
   }
   /* ===== v3.9.17（NY-21）AI 伴侣跨年陪伴：跨年条（倒计时 + 跨年快捷话）+ 零点祝福气泡（纯本机，零新接口） ===== */
   let aiCompNyTimer = 0, aiCompNySeen = '';
@@ -7683,6 +7857,18 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
           rowCls: rowM ? rowM.className : '', moodCls: sp ? sp.className : '',
           prompt: aiEmoPrompt(ai) };
       })(),
+      /* v4.5.0（V4-9）ta 的日常：写了几条 / 每天日期·文案·模板号·天气·情绪 + 伴侣卡下方胶囊是否显示/文案 + 底滑浮层是否打开/条数/今天那条 */
+      day: (() => {
+        const row = $('#aiCompDay'), mask = $('#aiDayMask'); const open = !!(mask && !mask.hidden);
+        const days = aiDayLoad(ai.id);
+        return { count: days.length, days: days.map((x) => x.d), texts: days.map((x) => x.tx), ti: days.map((x) => x.ti), mk: days.map((x) => x.mk), w: days.map((x) => x.w), we: days.map((x) => x.we), rel: days.map((x) => x.rel),
+          rowShown: !!(row && !row.hidden), rowText: row && !row.hidden ? (row.innerText || '') : '',
+          open: open, title: open ? ((mask.querySelector('.ai-day-h') || {}).textContent || '') : '',
+          sheetCount: open ? mask.querySelectorAll('.ai-day-item').length : 0,
+          sheetToday: open ? mask.querySelectorAll('.ai-day-item.is-today').length : 0,
+          sheetFirst: open ? ((mask.querySelector('.ai-day-item-tx') || {}).textContent || '') : '',
+          sheetTexts: open ? [...mask.querySelectorAll('.ai-day-item-tx')].map((x) => x.textContent) : [] };
+      })(),
 
     };
   }
@@ -7990,7 +8176,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     campus: { persona: '你是开朗热心的同校学长/学姐，爱开玩笑，很会安慰人。', world: '背景是现代校园：教室、社团、操场、期末周，你正在帮学弟学妹适应校园生活。' },
     heal: { persona: '你温柔耐心，善于倾听和鼓励，说话轻轻柔柔的。', world: '背景是海边小岛的慢生活，你愿意陪人聊心事。' },
   };
-  function closeAiModals() { const m = $('#aiPanelModal'); if (m) m.hidden = true; const r = $('#roomAiModal'); if (r) r.hidden = true; closeAiPhone(); }
+  function closeAiModals() { const m = $('#aiPanelModal'); if (m) m.hidden = true; const r = $('#roomAiModal'); if (r) r.hidden = true; try { aiDayClose(); } catch (e) {} closeAiPhone(); }
   function aiSetTestState(text, cls) { const x = $('#aiTestState'); if (!x) return; x.textContent = text || ''; x.className = 'ai-test-state' + (cls ? ' ' + cls : ''); }
   function aiRenderAtList(selSet) {
     const box = $('#aiAtList'); if (!box) return;
@@ -8500,6 +8686,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   /* v3.9.6 NY-7 伴侣日常：卡片上的「戳一戳」、早晚安问候条 */
   /* v4.0.1（V4-2）记忆卡：点伴侣卡下方「🧠 ta 记得：…」胶囊 → 打开记忆管理浮层（可加 / 可删） */
   $('#aiCompMem') && $('#aiCompMem').addEventListener('click', () => { if (state.aiCurrent) aiMemOpen(state.aiCurrent); });
+  /* v4.5.0（V4-9）ta 的日常：点伴侣卡下方「🌤 ta 的今天 · …」胶囊 → 打开 ta 的日常浮层（近 14 天） */
+  $('#aiCompDay') && $('#aiCompDay').addEventListener('click', () => { if (state.aiCurrent) aiDayOpen(state.aiCurrent); });
   $('#aiCompCard') && $('#aiCompCard').addEventListener('click', (e) => {
     /* v4.0.0（V4-1）点「💬 ta 留了 N 条话」→ 回到消息区最上面的留言卡 */
     const pb = e.target.closest('[data-ai-comp-pro]');
@@ -8546,6 +8734,12 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     const say = t.dataset.aiCompNySay; if (!say) return;
     if (state.aiMessages.some((m) => m && m.typing)) { toast('ta 还在回复中，等一下下～'); return; }
     sendAiMessage(say);
+  });
+  /* v4.5.0（V4-9b）手机端遮挡减负：点「🎁 元旦限定玩法」折叠条 → 展开 / 收起 5 张元旦卡 */
+  $('#aiMessages') && $('#aiMessages').addEventListener('click', (e) => {
+    const f = e.target && e.target.closest ? e.target.closest('.ai-nyfold') : null; if (!f) return;
+    aiNyFoldSet(!aiNyFoldOpen()); aiNyFoldApply();
+    const box = $('#aiMessages'); if (box) box.scrollTop = box.scrollHeight;
   });
   $('#btnAiSave') && $('#btnAiSave').addEventListener('click', saveAiPanel);
   $('#btnAiFetchModels') && $('#btnAiFetchModels').addEventListener('click', () => aiPanelFetchModels(false));
@@ -11473,7 +11667,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-island3d-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'island3d.css?v=4.4.0';
+      l.href = 'island3d.css?v=4.5.0';
       l.dataset.island3dCss = '1';
       document.head.appendChild(l);
     }
@@ -11485,8 +11679,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       s.addEventListener('error', () => rej(new Error('load ' + src)));
       document.head.appendChild(s);
     });
-    loadJs('vendor/three.min.js?v=4.4.0')
-      .then(() => loadJs('island3d.js?v=4.4.0'))
+    loadJs('vendor/three.min.js?v=4.5.0')
+      .then(() => loadJs('island3d.js?v=4.5.0'))
       .then(() => {
         island3dState = 'ready';
         if (island3dWant && window.xyIsland3d) { try { window.xyIsland3d.open(); } catch (e) { fail(); } }
@@ -11997,6 +12191,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     openAiChat, loadAiFriends, openAiPanel, aiArchiveTick, aiSaveCfg, aiLoadCfg, aiLoadChat, sendAiMessage, closeAiModals, openRoomAiModal,
     openAiPhone, closeAiPhone, aiPhoneInfo, aiCompInfo, aiCompToggle, aiCompOn, aiCompStats, aiCompMood, aiCompPoke, aiCompGreet, aiCompAward, aiCompStreakOf, aiCompPrompt, aiCompThemeOf, aiCompRelName, aiCompYmd, aiCompNyPhase, nyFirstWordInfo,
     aiMemOpen, aiMemClose, aiMemLoad, aiMemLearn, aiMemScan, aiMemAdd, aiMemDel, aiMemRenderRow,
+    aiDayOpen, aiDayClose, aiDayToday, aiDayLoad, aiDayRenderRow,
+    aiNyFoldOpen, aiNyFoldSet, aiNyFoldApply,
     aiEmoNow, aiEmoText, aiEmoPrompt, aiEmoOnSay, aiEmoToast,
     openMeet, closeMeet, loadMeetPlaza, renderMeet, meetParseBuddy, meetPostCard,
     openMeetMatch, closeMeetMatch, renderMeetMatch, meetMatchAction, meetBuildDeck, meetIsOnline, meetCardPassesFilter,

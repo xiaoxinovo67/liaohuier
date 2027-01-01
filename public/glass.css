@@ -2317,3 +2317,102 @@ html.xy-dark .qz-like.is-on{background:rgba(238,124,157,.22);border-color:rgba(2
   .qz-hero h2{font-size:17px}
 }
 @media (prefers-reduced-motion:reduce){.qz-card{animation:none}}
+
+
+/* ===== v4.5.0（V4-9）AI 伴侣 2.0 · 📓 ta 的日常：伴侣卡下方「🌤 ta 的今天」玻璃胶囊 + 日常底滑浮层 + 小手机朋友圈「ta 的今天」卡 ===== */
+.ai-daybar{position:relative; z-index:2; display:flex; align-items:center; gap:6px; width:calc(100% - 24px); margin:6px 12px 0; min-height:34px; padding:5px 10px; border-radius:14px; border:1px solid rgba(150,190,255,.45);
+  background:linear-gradient(135deg,rgba(226,242,255,.62),rgba(236,226,255,.5)); -webkit-backdrop-filter:blur(12px) saturate(1.25); backdrop-filter:blur(12px) saturate(1.25);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6), 0 4px 12px rgba(120,160,255,.12); text-align:left; font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent}
+.ai-daybar[hidden]{display:none}
+.ai-daybar:active{transform:scale(.985)}
+.ai-daybar-tx{flex:1; min-width:0; font-size:11.5px; font-weight:700; color:#3f5480; line-height:1.35; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ai-daybar-go{flex:none; font-size:10.5px; font-weight:800; color:#6a7fb0; white-space:nowrap}
+.ai-day-mask{position:fixed; inset:0; z-index:120; display:flex; align-items:flex-end; justify-content:center; background:rgba(20,26,44,.42); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); animation:aiMemFade .2s ease both}
+.ai-day-mask[hidden]{display:none}
+.ai-day{position:relative; width:100%; max-width:520px; max-height:86vh; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px)); border-radius:22px 22px 0 0;
+  border:1px solid rgba(160,190,255,.55); border-bottom:0;
+  background:radial-gradient(120% 60% at 50% 0%, rgba(224,240,255,.9) 0%, rgba(224,240,255,0) 70%), linear-gradient(180deg,#f7f9ff 0%,#f1f2ff 60%,#eef4ff 100%);
+  box-shadow:0 -14px 40px rgba(40,60,120,.22), inset 0 1px 0 rgba(255,255,255,.9); animation:aiMemUp .26s ease both}
+.ai-day-x{position:absolute; top:12px; right:12px; width:34px; height:34px; border-radius:50%; border:1px solid rgba(130,150,200,.4); background:rgba(255,255,255,.7); color:#5a6a95; font-size:18px; line-height:1; cursor:pointer; -webkit-tap-highlight-color:transparent}
+.ai-day-top{font-size:10.5px; font-weight:800; letter-spacing:.12em; color:#7a8ec0; margin-bottom:4px}
+.ai-day-h{margin:0 36px 4px 0; font-size:17px; font-weight:800; color:#2f3d66}
+.ai-day-sub{margin:0 0 10px; font-size:12px; line-height:1.5; color:#6a78a0}
+.ai-day-list{display:flex; flex-direction:column; gap:6px; margin-bottom:10px}
+.ai-day-item{padding:9px 11px; border-radius:14px; border:1px solid rgba(160,185,240,.42); background:rgba(255,255,255,.72); box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
+.ai-day-item.is-today{border-color:rgba(255,170,120,.6); background:linear-gradient(135deg,rgba(255,246,232,.9),rgba(255,238,246,.8))}
+.ai-day-item-hd{display:flex; align-items:center; gap:6px; margin-bottom:3px}
+.ai-day-item-dt{font-size:11.5px; font-weight:800; color:#4a5a88}
+.ai-day-item-wt{font-size:10.5px; font-weight:700; color:#7a89b0}
+.ai-day-item-mk{font-size:10.5px; font-weight:700; color:#b06a52}
+.ai-day-item-tx{margin:0; font-size:13px; font-weight:600; line-height:1.6; color:#2c3448; word-break:break-word}
+.ai-day-empty{padding:14px 12px; border-radius:14px; border:1px dashed rgba(150,170,220,.5); font-size:12.5px; line-height:1.6; color:#6a78a0; background:rgba(255,255,255,.45)}
+.ai-day-tip{margin:8px 0 0; text-align:center; font-size:10.5px; line-height:1.4; color:#8a94b4}
+html.xy-dark .ai-daybar{border-color:rgba(90,120,190,.5); background:linear-gradient(135deg,rgba(30,42,78,.62),rgba(44,30,72,.55)); box-shadow:inset 0 1px 0 rgba(255,255,255,.1), 0 4px 12px rgba(0,0,0,.25)}
+html.xy-dark .ai-daybar-tx{color:#cfdcff}
+html.xy-dark .ai-daybar-go{color:#9fb0de}
+html.xy-dark .ai-day-mask{background:rgba(6,8,16,.62)}
+html.xy-dark .ai-day{border-color:rgba(100,130,200,.45); background:radial-gradient(120% 60% at 50% 0%, rgba(50,70,130,.5) 0%, rgba(50,70,130,0) 70%), linear-gradient(180deg,#18203a 0%,#141a2c 56%,#161b30 100%); box-shadow:0 -14px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.1)}
+html.xy-dark .ai-day-top{color:#9fb0de}
+html.xy-dark .ai-day-h{color:#e6edff}
+html.xy-dark .ai-day-sub, html.xy-dark .ai-day-tip{color:#93a0c4}
+html.xy-dark .ai-day-x{border-color:rgba(130,150,210,.4); background:rgba(255,255,255,.1); color:#c9d4f5}
+html.xy-dark .ai-day-item{border-color:rgba(110,140,210,.35); background:rgba(255,255,255,.08); box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+html.xy-dark .ai-day-item.is-today{border-color:rgba(220,160,110,.5); background:linear-gradient(135deg,rgba(90,64,40,.5),rgba(80,40,60,.45))}
+html.xy-dark .ai-day-item-dt{color:#c9d4f5}
+html.xy-dark .ai-day-item-wt{color:#93a0c4}
+html.xy-dark .ai-day-item-mk{color:#ffb08a}
+html.xy-dark .ai-day-item-tx{color:#e9eefb}
+html.xy-dark .ai-day-empty{border-color:rgba(110,140,210,.4); background:rgba(255,255,255,.05); color:#93a0c4}
+.aiph-mday{border-color:var(--aiph-accent,#8fe3ff)!important; box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 0 0 1px rgba(255,255,255,.08)}
+@media (max-width:350px){ .ai-daybar-tx{font-size:11px} .ai-day{padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px))} .ai-day-h{font-size:16px} }
+html[data-fx-off] .ai-day-mask, html[data-fx-off] .ai-day{animation:none}
+@media (prefers-reduced-motion:reduce){ .ai-day-mask, .ai-day{animation:none} }
+/* ===== v4.5.0（V4-9b）📱 手机端遮挡减负：顶栏不出屏 / 伴侣区瘦身 / 元旦五条折成一条 ===== */
+@media (max-width:430px){
+  .head-actions{gap:4px}
+  .head-actions .icon-btn{position:relative; width:33px; height:33px}
+  .head-actions .icon-btn .ico{width:17px; height:17px}
+  .head-actions .icon-btn::after{content:''; position:absolute; inset:-6px; border-radius:50%}
+  #btnAiPanel, #btnAiPhone{height:30px; padding:0 9px; font-size:11.5px}
+  .ai-comp-card{padding:6px 10px; gap:8px; margin-top:6px}
+  .ai-comp-av{width:36px; height:36px; font-size:14px}
+  .ai-comp-top{gap:5px}
+  .ai-comp-name{font-size:13px}
+  .ai-comp-lv, .ai-comp-pct{font-size:9.5px}
+  .ai-comp-poke{min-height:28px; padding:0 6px; font-size:10.5px}
+  .ai-comp-sub{margin-top:1px; font-size:10.5px; line-height:1.25}
+  .ai-comp-bar{display:none}
+  .ai-comp-moodrow{margin-top:1px}
+  .ai-comp-mood, .ai-comp-anniv{font-size:10px}
+  .ai-daybar{min-height:30px; padding:0 9px; margin-top:4px}
+  .ai-daybar-tx{font-size:11px}
+  .ai-comp-ny{margin-top:2px; padding:2px 8px 3px}
+  .ai-comp-ny-chip{min-height:24px; font-size:10.5px; padding:0 7px}
+  .ai-comp-chips{gap:5px}
+  #nyTopbar{min-height:32px; padding:4px 8px 4px 11px; font-size:11.5px}
+  #nyTopbar .ny-topbar-go{min-height:26px; padding:2px 10px; font-size:11.5px}
+  #nyTopbar .ny-topbar-x{width:28px; height:28px; font-size:17px}
+}
+@media (max-width:374px){
+  .head-actions{gap:3px}
+  .head-actions .icon-btn{width:30px; height:30px}
+  .head-actions .icon-btn .ico{width:16px; height:16px}
+}
+@media (max-height:700px){
+  .ai-comp-ny-chips{display:none}
+  .ai-comp-ny{padding-bottom:3px}
+  .ai-comp-chips{padding-top:2px}
+  .ai-comp-daily-in{padding:2px 8px}
+  .ai-daybar{min-height:24px}
+  .ai-comp-card{padding:5px 10px}
+}
+.ai-nyfold{display:none}
+@media (max-width:600px){
+  .ai-nyfold{display:flex; align-items:center; gap:6px; width:100%; min-height:40px; margin:0; padding:6px 10px; border-radius:15px; border:1px dashed rgba(235,140,110,.62); background:linear-gradient(135deg,rgba(255,247,236,.95),rgba(255,232,238,.9)); color:#8a3a2a; font-family:inherit; font-size:12px; font-weight:800; text-align:left; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .12s}
+  .ai-nyfold:active{transform:scale(.985)}
+  .ai-nyfold-tx{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .ai-nyfold-go{flex:none; font-size:11px; font-weight:800; padding:4px 9px; border-radius:999px; background:rgba(255,160,120,.26); color:#8a4630; white-space:nowrap}
+  #aiMessages.is-nyfold .ai-rps-row, #aiMessages.is-nyfold .ai-photo-row, #aiMessages.is-nyfold .ai-red-row, #aiMessages.is-nyfold .ai-sign-row, #aiMessages.is-nyfold .ai-letter-row{display:none}
+  html.xy-dark .ai-nyfold{background:linear-gradient(135deg,rgba(92,56,44,.6),rgba(80,44,66,.5)); border-color:rgba(255,170,130,.36); color:#ffd4bc}
+  html.xy-dark .ai-nyfold-go{background:rgba(255,160,120,.2); color:#ffd4bc}
+}
