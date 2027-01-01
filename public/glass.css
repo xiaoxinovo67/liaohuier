@@ -2005,3 +2005,39 @@ html.xy-dark .ai-rps-foot{color:#c086a0}
 @media (max-height:680px){ .ai-rps{padding:12px 14px 10px; border-radius:18px} .ai-rps-h{font-size:15.5px; margin:2px 32px 6px 0} .ai-rps-hand{width:60px; height:60px; font-size:30px} .ai-rps-stage{gap:10px; margin:0 0 6px} .ai-rps-btn{min-height:56px} .ai-rps-res{padding:6px 8px; font-size:12px; margin-bottom:5px} .ai-rps-say{font-size:12px; margin-bottom:6px} .ai-rps-tip{font-size:12px; margin-bottom:6px} .ai-rps-score{margin-bottom:6px} .ai-rps-btns{margin-bottom:6px} }
 @media (max-width:350px){ .ai-rps{padding:14px 14px 12px} .ai-rps-btns{gap:6px} .ai-rps-bj{font-size:21px} .ai-rps-bn{font-size:11px} }
 @media (prefers-reduced-motion:reduce){ .ai-rps-mask, .ai-rps, .ai-rps-hand.is-pop{animation:none} }
+
+/* ===== v4.0.0（V4-1）AI 伴侣 2.0 ①「主动留言」：你不在时 ta 留的话（玻璃留言卡 + 红点胶囊） ===== */
+.ai-pro{position:relative; margin:10px 10px 6px; padding:10px 12px 8px; border-radius:18px; border:1px solid rgba(255,143,179,.46);
+  background:linear-gradient(160deg,rgba(255,255,255,.78),rgba(255,238,244,.62)); -webkit-backdrop-filter:blur(14px) saturate(1.25); backdrop-filter:blur(14px) saturate(1.25);
+  box-shadow:0 8px 22px rgba(255,120,160,.16), inset 0 1px 0 rgba(255,255,255,.9); animation:aiProIn .32s ease both}
+@keyframes aiProIn{from{opacity:0; transform:translateY(-6px)} to{opacity:1; transform:none}}
+.ai-pro-head{display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px}
+.ai-pro-tx{font-size:12.5px; font-weight:800; color:#b2255a}
+.ai-pro-when{margin-left:auto; font-size:10.5px; font-weight:700; color:#a8537a; white-space:nowrap}
+.ai-pro-row{display:flex; align-items:flex-end; gap:6px; margin:6px 0 0; min-width:0}
+.ai-pro-name{flex:none; max-width:72px; font-size:10.5px; font-weight:700; color:#c2557f; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-bottom:3px}
+.ai-pro-bubble{flex:0 1 auto; max-width:78%; padding:8px 12px; border-radius:16px 16px 16px 6px; border:1px solid rgba(255,143,179,.36); background:rgba(255,255,255,.72);
+  -webkit-backdrop-filter:blur(10px) saturate(1.2); backdrop-filter:blur(10px) saturate(1.2); box-shadow:0 4px 12px rgba(255,120,160,.10);
+  font-size:13.5px; line-height:1.55; color:#3a2730; word-break:break-word; white-space:pre-wrap}
+.ai-pro-time{flex:none; font-size:10px; color:rgba(170,80,110,.72); padding-bottom:2px}
+.ai-pro-hint{margin:8px 0 0; text-align:center; font-size:10.5px; line-height:1.4; color:#b06a82}
+html.xy-dark .ai-pro{border-color:rgba(255,160,195,.34); background:linear-gradient(160deg,rgba(80,36,56,.62),rgba(48,22,36,.52)); box-shadow:0 8px 22px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.12)}
+html.xy-dark .ai-pro-tx{color:#ffc9da}
+html.xy-dark .ai-pro-when{color:#e0a3b6}
+html.xy-dark .ai-pro-name{color:#ffb3c9}
+html.xy-dark .ai-pro-bubble{background:rgba(255,255,255,.10); border-color:rgba(255,160,195,.30); color:#f8eef2; box-shadow:0 4px 12px rgba(0,0,0,.22)}
+html.xy-dark .ai-pro-time{color:rgba(255,190,210,.55)}
+html.xy-dark .ai-pro-hint{color:#c086a0}
+/* 伴侣卡 mood 行：💬 ta 留了 N 条话（未读红点胶囊，回一句就消失） */
+.ai-comp-pro{flex:none; position:relative; min-height:24px; padding:0 8px; border-radius:999px; border:1px solid rgba(224,51,110,.5); background:rgba(224,51,110,.12);
+  color:#b2255a; font:inherit; font-size:10.5px; font-weight:800; white-space:nowrap; cursor:pointer; -webkit-tap-highlight-color:transparent}
+.ai-comp-pro::after{content:''; position:absolute; top:-2px; right:-2px; width:7px; height:7px; border-radius:50%; background:#e0336e; box-shadow:0 0 0 2px rgba(255,255,255,.85)}
+.ai-comp-pro:active{transform:scale(.96)}
+html.xy-dark .ai-comp-pro{color:#ffd0e0; background:rgba(224,51,110,.22); border-color:rgba(255,143,179,.5)}
+html.xy-dark .ai-comp-pro::after{box-shadow:0 0 0 2px rgba(40,18,28,.9)}
+/* AI 好友列表：💬 N 小红点 */
+.ai-conv-pro{flex:none; font-size:9.5px; font-weight:800; padding:1px 6px; border-radius:999px; color:#fff; background:linear-gradient(135deg,#e0336e,#cf3f55); white-space:nowrap}
+html.xy-dark .ai-conv-pro{color:#fff; background:linear-gradient(135deg,#c22c62,#a83348)}
+@media (max-width:350px){ .ai-pro{margin:8px 8px 4px; padding:8px 10px 6px; border-radius:16px} .ai-pro-tx{font-size:12px} .ai-pro-bubble{font-size:13px; padding:7px 10px} .ai-pro-when{font-size:10px} }
+html[data-fx-off] .ai-pro{animation:none}
+@media (prefers-reduced-motion:reduce){ .ai-pro{animation:none} }

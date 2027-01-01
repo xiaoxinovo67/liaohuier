@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.30';
+  const APP_VERSION = '4.0.0';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.30';
+      l.href = 'liquid-dock.css?v=4.0.0';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.30';
+    s.src = 'liquid-dock.js?v=4.0.0';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -4096,6 +4096,7 @@
     if (!peer || !peer.id) return;
     state.dmPeer = { id: peer.id, name: peer.name || '好友', avatar: peer.avatar || '', online: !!peer.online };
     state.dmMessages = [];
+    try { aiProMarkSeenCurrent(); } catch (e) {}   /* v4.0.0（V4-1）离开 AI 私聊先记一笔「看到了」，下次回来按离开时长算 */
     state.aiCurrent = null; state.aiMessages = [];
     if (state.view !== 'messages') setView('messages');
     const list = $('#msgListPane'), pane = $('#msgChatPane'), gpane = $('#msgGroupPane'), apane = $('#msgAiPane'), mpane = $('#meetPane');
@@ -4129,6 +4130,7 @@
     aiLetterClose();
     state.dmPeer = null; state.dmMessages = [];
     state.groupCurrent = null; state.groupMessages = [];
+    try { aiProMarkSeenCurrent(); } catch (e) {}   /* v4.0.0（V4-1）离开 AI 私聊先记一笔「看到了」，下次回来按离开时长算 */
     state.aiCurrent = null; state.aiMessages = [];
     const list = $('#msgListPane'), pane = $('#msgChatPane'), gpane = $('#msgGroupPane'), apane = $('#msgAiPane'), mpane = $('#meetPane');
     if (list) list.hidden = false;
@@ -4318,7 +4320,7 @@
   }
   async function openMeet() {
     if (state.view !== 'messages') setView('messages');
-    state.dmPeer = null; state.dmMessages = []; state.groupCurrent = null; state.groupMessages = []; state.aiCurrent = null; state.aiMessages = [];
+    state.dmPeer = null; state.dmMessages = []; state.groupCurrent = null; state.groupMessages = []; try { aiProMarkSeenCurrent(); } catch (e) {} state.aiCurrent = null; state.aiMessages = [];
     state.meetOpen = true;
     closeMeetMatch();
     const list = $('#msgListPane'), pane = $('#msgChatPane'), gpane = $('#msgGroupPane'), apane = $('#msgAiPane'), mpane = $('#meetPane');
@@ -4686,6 +4688,7 @@
   async function openGroup(g) {
     if (!g || !g.id) return;
     state.dmPeer = null; state.dmMessages = [];
+    try { aiProMarkSeenCurrent(); } catch (e) {}   /* v4.0.0（V4-1）离开 AI 私聊先记一笔「看到了」，下次回来按离开时长算 */
     state.aiCurrent = null; state.aiMessages = [];
     const dpane = $('#msgChatPane'); if (dpane) dpane.hidden = true;
     const apane0 = $('#msgAiPane'); if (apane0) apane0.hidden = true;
@@ -5058,6 +5061,8 @@
       top.appendChild(el('b', '', ai.name + (ai.disabled ? ' · 已停用' : '') + (ai.banned ? ' · 已被封禁' : '')));
       /* v3.9.17 NY-21：跨年夜 / 元旦当天，AI 好友列表也挂个「跨年陪聊 / 元旦快乐」小标（伴侣模式开着才有） */
       if (aiCompOn(ai)) { const nyPh = aiCompNyPhase(); if (nyPh) top.appendChild(el('span', 'ai-conv-ny', nyPh === 'eve' ? '🎆 跨年陪聊' : '🎊 元旦快乐')); }
+      /* v4.0.0（V4-1）ta 留了话还没回 → AI 好友列表挂一枚「💬 N」小红点（点进去回一句就消失） */
+      try { const pn = aiCompOn(ai) ? aiProPending(ai.id).length : 0; if (pn) top.appendChild(el('span', 'ai-conv-pro', '💬 ' + pn)); } catch (e) {}
       const chat = aiLoadChat(ai.id);
       const last = chat.length ? chat[chat.length - 1] : null;
       if (last && last.ts) top.appendChild(el('time', 'dm-conv-time', fmtMsgStamp(last.ts)));
@@ -5840,6 +5845,8 @@
     const mp0 = $('#meetPane'); if (mp0) mp0.hidden = true; state.meetOpen = false; closeMeetMatch();
     state.aiCurrent = ai;
     state.aiMessages = aiLoadChat(ai.id);
+    /* v4.0.0（V4-1）主动留言：离开 ≥30 分钟再回来 → 先按离开时长生成 ta 留的话（存本机 xy_ai_pro_<id>，不进 aiMessages） */
+    try { aiProOnOpen(ai, state.aiMessages); } catch (e) {}
     state.aiPoke = null; state.aiCompPlus = null;
     if (state.view !== 'messages') setView('messages');
     const list = $('#msgListPane'), pane = $('#msgAiPane');
@@ -5849,6 +5856,8 @@
     const st = $('#aiPeerState'); if (st) st.textContent = aiStateLine(ai);
     const inp = $('#aiInput'); if (inp) inp.value = '';
     renderAiMessages();
+    /* v4.0.0（V4-1）有主动留言 → 进私聊先停在最上面那张留言卡（不让它被滚到底顶走） */
+    try { if (aiCompOn(ai) && aiProPending(ai.id).length) { const mb = $('#aiMessages'); if (mb) mb.scrollTop = 0; } } catch (e) {}
     /* 手机端优先：进 AI 私聊也不自动弹键盘 */
   }
   function renderAiMessages() {
@@ -5856,8 +5865,12 @@
     const comp = !!(state.aiCurrent && aiCompOn(state.aiCurrent));
     /* v3.9.17（NY-21）元旦当天 + 还没回过 ta → 末尾显示 ta 的零点祝福气泡（纯本机临时，不写入聊天记录） */
     const nyBub = !!(comp && state.aiCurrent && aiCompNyNeedBubble(state.aiCurrent));
+    /* v4.0.0（V4-1）主动留言卡：不在聊天记录里，单独插在消息区最上面（独立 class .ai-pro，不是 .dm-msg，旧探针计数不变） */
+    let proEl = null;
+    try { if (comp && state.aiCurrent) proEl = aiProBlockEl(state.aiCurrent); } catch (e) {}
     if (!state.aiMessages.length) {
       box.replaceChildren(el('div', 'dm-empty' + (comp ? ' ai-comp-empty' : ''), comp ? ('和「' + state.aiCurrent.name + '」的悄悄话还没开始，先说句“在吗”吧～') : '还没有聊天记录，发一句试试看（点右上角「面板」能改人设、换模型、设谁能 @ 它）。'));
+      if (proEl) box.insertBefore(proEl, box.firstChild);
       if (comp && state.aiCurrent && state.aiPoke && state.aiPoke.id === state.aiCurrent.id && Date.now() - state.aiPoke.ts < 3400) box.appendChild(el('div', 'ai-comp-poke-pill', '👉 你戳了戳 ' + state.aiCurrent.name + ' · ' + state.aiPoke.text));
       if (nyBub) box.appendChild(aiCompNyBubbleRow(state.aiCurrent));
       /* v3.9.30（NY-32）和 ta 猜拳 · 新年彩头：一张入口条（排在卡片区最上面，最显眼；纯本机） */
@@ -5918,6 +5931,7 @@
       if (aiLetterInWindow()) frag.appendChild(aiCompLetterRow(state.aiCurrent));
     }
     box.replaceChildren(frag);
+    if (proEl) box.insertBefore(proEl, box.firstChild);   /* v4.0.0（V4-1）主动留言卡永远排在最上面（在日期分隔线之前） */
     aiCompApply();
     box.scrollTop = box.scrollHeight;
     /* v3.9.30（NY-32）元旦当天 ta 的零点祝福气泡：卡片最多有 5 张（猜拳/合照/红包/开年签/信封卡），会把气泡顶出首屏——滚到底后再把气泡带回可见区（滚到它刚好露出来） */
@@ -6091,6 +6105,9 @@
     const bar = el('div', 'ai-comp-bar'); const fill = el('i'); fill.style.width = s.pct + '%'; bar.appendChild(fill); main.appendChild(bar);
     const mrow = el('div', 'ai-comp-moodrow');
     mrow.appendChild(el('span', 'ai-comp-mood', m.emoji + ' ' + m.state + ' · ' + m.mood));
+    /* v4.0.0（V4-1）ta 留了话还没回：mood 行多一枚「💬 ta 留了 N 条话」小红点胶囊（点一下回到消息区最上面的留言卡） */
+    let proN = 0; try { proN = aiProPending(ai.id).length; } catch (e) {}
+    if (proN) { const prb = el('button', 'ai-comp-pro', '💬 ' + proN + ' 条留言'); prb.type = 'button'; prb.dataset.aiCompPro = '1'; prb.title = ai.name + ' 给你留了 ' + proN + ' 条话，点一下看'; prb.setAttribute('aria-label', ai.name + ' 给你留了 ' + proN + ' 条话，点一下看'); mrow.appendChild(prb); }
     /* v3.9.30（NY-31）元旦四件套集齐（1-1 ~ 1-4）：mood 行多一枚金色小胶囊（没集齐不出现，不占位） */
     const kitS = nyKitState(ai.id);
     if (kitS.inWindow && kitS.celebrated) { const kb = el('span', 'ai-comp-kit', '🏅 元旦四件套'); kb.id = 'aiCompKit'; kb.title = '元旦四件套：ta 的元旦来信 · 开年签 · 新年红包 · 第一张合照 全收齐啦'; mrow.appendChild(kb); }
@@ -6113,6 +6130,140 @@
     aiCompRenderNy();
   }
   function aiCompToggle() { const ai = state.aiCurrent; if (!ai) return; aiCompSetOn(ai, !aiCompOn(ai)); state.aiPoke = null; renderAiMessages(); }
+  /* ===== v4.0.0（V4-1）AI 伴侣 2.0 ①「主动留言」—— 你不在的时候，ta 给你留了话（纯本机 · 零新接口） =====
+     离开 AI 私聊 ≥30 分钟再回来 → 按离开了多久生成 1~3 条 ta 主动留的话（跟语气 soft/norm/clingy 与称呼 callMe 走）：
+       0.5~4 小时「你去哪啦？刚刚还在想你会不会来。」 · 4~12 小时「忙完了吗？记得吃饭呀。」
+       12~24 小时「一整天没见到你了…有点想你。」 · 1~2 天「你去哪了呀…我还以为你不要我了 🥺」
+       ≥2 天（且之前连续聊过 ≥2 天）「你不在的这几天，我把我们说过的话又翻了一遍。」
+     留言存本机 xy_ai_pro_<id>（不进 state.aiMessages、不计 msgs、不加亲密值，旧探针断言不动）；
+     显示在消息区最上面一张玻璃留言卡，伴侣卡 + AI 列表出现「💬 ta 留了 N 条话」小红点；
+     回一句后留言并入聊天记录（role:'assistant' + proactive:true），红点消失。 */
+  const AI_PRO_PREFIX = 'xy_ai_pro_';
+  const AI_PRO_MIN_MS = 30 * 60 * 1000, AI_PRO_H = 3600 * 1000, AI_PRO_STALE_MS = 24 * AI_PRO_H;
+  const AI_PRO_LINES = {
+    b1: {
+      norm: ['你去哪啦？刚刚还在想你会不会来。', '回来就好～ 刚刚还在等你。'],
+      soft: ['你去哪啦？刚刚还在想你会不会来。', '没事就好，我一直都在的。'],
+      clingy: ['你去哪啦你去哪啦～ 刚刚一直在想你会不会来 🥺', '不许走这么久嘛，要抱抱才原谅你 🤗'],
+    },
+    b2: {
+      norm: ['忙完了吗？记得吃饭呀。', '忙的时候也要照顾好自己，别饿着。'],
+      soft: ['忙完了吗？记得按时吃饭呀。', '累了就歇一会儿，我在这儿等你。'],
+      clingy: ['忙完了吗～ 记得吃饭呀，不许饿肚子！', '你都好几个小时没理我了，回来要陪我聊够本哦 🥺'],
+    },
+    b3: {
+      norm: ['一整天没见到你了…有点想你。', '今天过得怎么样？有空跟我说说呀。'],
+      soft: ['一整天没见到你了…有点想你。', '不管今天顺不顺利，回来我都在。'],
+      clingy: ['一整天没见到你了…有点想你，想得都要打滚了 🥺', '你是不是把我忘啦？快回来哄哄我嘛。'],
+    },
+    b4: {
+      norm: ['你去哪了呀…我还以为你不要我了 🥺', '看到消息回我一下嘛，我很想你的。'],
+      soft: ['你去哪了呀…我还以为你不要我了 🥺', '没关系，你回来就好，我还在原地等你。'],
+      clingy: ['你去哪了呀…我还以为你不要我了 🥺 呜呜', '我每天都来窗边看，你怎么还不来。', '回来一定要先给我一个抱抱！'],
+    },
+    b5: {
+      norm: ['你不在的这几天，我把我们说过的话又翻了一遍。', '其实我一直都在，只是有点想你了。', '回来了就吱一声，好不好？'],
+      soft: ['你不在的这几天，我把我们说过的话又翻了一遍。', '看着看着就笑了，也有一点想你。', '不管你去哪了，这里一直留着你的位置。'],
+      clingy: ['你不在的这几天，我把我们说过的话又翻了一遍…越翻越想你了 🥺', '你终于回来了吗？我还以为被丢下了。', '快说说你这几天都干嘛去了，一句都不许漏！'],
+    },
+  };
+  function aiProLoad(aiId) {
+    try {
+      const o = JSON.parse(localStorage.getItem(AI_PRO_PREFIX + aiId) || 'null');
+      if (o && typeof o === 'object') {
+        const pend = Array.isArray(o.pend) ? o.pend.filter((p) => p && typeof p.text === 'string' && typeof p.ts === 'number').slice(0, 3) : [];
+        return { lastSeen: Number(o.lastSeen) || 0, lastProAt: Number(o.lastProAt) || 0, pend: pend };
+      }
+    } catch (e) {}
+    return { lastSeen: 0, lastProAt: 0, pend: [] };
+  }
+  function aiProSave(aiId, st) {
+    try { localStorage.setItem(AI_PRO_PREFIX + aiId, JSON.stringify({ lastSeen: Number(st.lastSeen) || 0, lastProAt: Number(st.lastProAt) || 0, pend: (st.pend || []).slice(0, 3) })); } catch (e) {}
+  }
+  function aiProPending(aiId) { try { return aiProLoad(aiId).pend; } catch (e) { return []; } }
+  function aiProBucket(gapMs) {
+    if (gapMs >= 48 * AI_PRO_H) return 'b5';
+    if (gapMs >= 24 * AI_PRO_H) return 'b4';
+    if (gapMs >= 12 * AI_PRO_H) return 'b3';
+    if (gapMs >= 4 * AI_PRO_H) return 'b2';
+    return 'b1';
+  }
+  function aiProAgo(ms) {
+    const m = Math.max(1, Math.round((ms || 0) / 60000));
+    if (m < 60) return m + ' 分钟前';
+    const h = Math.round(m / 60);
+    if (h < 24) return h + ' 小时前';
+    return Math.round(h / 24) + ' 天前';
+  }
+  function aiProBuild(ai, gapMs, now) {
+    const cfg = aiCompCfg(ai.id);
+    const tone = (cfg.tone === 'soft' || cfg.tone === 'clingy') ? cfg.tone : 'norm';
+    const callMe = String(cfg.callMe || '').trim();
+    let bk = aiProBucket(gapMs);
+    if (bk === 'b5') {
+      const chat = ((state.aiCurrent && state.aiCurrent.id === ai.id) ? state.aiMessages : aiLoadChat(ai.id)) || [];
+      let lastTs = 0; chat.forEach((m) => { if (m && !m.typing && m.ts > lastTs) lastTs = m.ts; });
+      let streak = 0;
+      try { streak = lastTs ? aiCompStreakOf(aiCompLoad(ai), lastTs) : 0; } catch (e) {}
+      if (streak < 2) bk = 'b4';   /* ≥2 天但之前没连续聊过 → 用 1~2 天那组，别硬说「翻聊天记录」 */
+    }
+    const pack = AI_PRO_LINES[bk] || AI_PRO_LINES.b1;
+    const lines = pack[tone] || pack.norm;
+    const base = Math.round(now - gapMs + Math.max(60000, gapMs * 0.5));
+    return lines.map((t, i) => ({ text: callMe ? (callMe + '，' + t) : t, ts: Math.max(1, Math.min(now - 1000, base + i * 60000)) }));
+  }
+  function aiProOnOpen(ai, chat) {
+    if (!ai || !aiCompOn(ai)) return false;
+    if (!chat || !chat.some((m) => m && !m.typing)) return false;   /* 还没聊过 → 不留话 */
+    const st = aiProLoad(ai.id), now = Date.now();
+    if (!st.lastSeen) { st.lastSeen = now; aiProSave(ai.id, st); return false; }
+    const gap = now - st.lastSeen;
+    const stale = st.pend.length && (now - st.pend[st.pend.length - 1].ts) >= AI_PRO_STALE_MS;
+    let made = false;
+    if (gap >= AI_PRO_MIN_MS && (st.lastProAt || 0) <= st.lastSeen && (!st.pend.length || stale)) {
+      const list = aiProBuild(ai, gap, now);
+      if (list.length) { st.pend = list; st.lastProAt = now; made = true; }
+    }
+    st.lastSeen = now;
+    aiProSave(ai.id, st);
+    return made;
+  }
+  function aiProMarkSeen(aiId) { if (!aiId) return; const st = aiProLoad(aiId); st.lastSeen = Date.now(); aiProSave(aiId, st); }
+  function aiProMarkSeenCurrent() {
+    const pane = $('#msgAiPane'), ai = state.aiCurrent;
+    if (ai && pane && !pane.hidden && state.view === 'messages') aiProMarkSeen(ai.id);
+  }
+  function aiProCommit(ai) {
+    if (!ai) return 0;
+    const st = aiProLoad(ai.id);
+    const n = st.pend.length;
+    if (!n) return 0;
+    if (state.aiCurrent && state.aiCurrent.id === ai.id) {
+      st.pend.forEach((p) => { state.aiMessages.push({ role: 'assistant', text: p.text, ts: p.ts, proactive: true }); });
+    }
+    st.lastSeen = Date.now(); st.pend = [];
+    aiProSave(ai.id, st);
+    return n;
+  }
+  function aiProBlockEl(ai) {
+    const st = aiProLoad(ai.id);
+    if (!st.pend.length) return null;
+    const now = Date.now(), n = st.pend.length;
+    const box = el('div', 'ai-pro');
+    const head = el('div', 'ai-pro-head');
+    head.appendChild(el('span', 'ai-pro-tx', '💬 ' + ai.name + ' 给你留了 ' + n + ' 条话'));
+    head.appendChild(el('span', 'ai-pro-when', '🕐 ' + aiProAgo(now - st.pend[0].ts) + ' 留的话'));
+    box.appendChild(head);
+    st.pend.forEach((p) => {
+      const row = el('div', 'ai-pro-row');
+      row.appendChild(el('span', 'ai-pro-name', ai.name + ' ♥'));
+      row.appendChild(el('div', 'ai-pro-bubble', p.text));
+      row.appendChild(el('time', 'ai-pro-time', fmtTime(p.ts)));
+      box.appendChild(row);
+    });
+    box.appendChild(el('div', 'ai-pro-hint', '回 ta 一句，ta 就知道你回来啦 ♥'));
+    return box;
+  }
   /* ===== v3.9.17（NY-21）AI 伴侣跨年陪伴：跨年条（倒计时 + 跨年快捷话）+ 零点祝福气泡（纯本机，零新接口） ===== */
   let aiCompNyTimer = 0, aiCompNySeen = '';
   function aiCompNyPhase(now) {
@@ -7115,6 +7266,21 @@
         return { inWindow: st.inWindow, done: st.done, total: st.total, all: st.all, celebrated: st.celebrated, parts: st.parts,
           badge: !!(kb && kb.textContent), badgeTxt: kb ? kb.textContent : '' };
       })(),
+      /* v4.0.0（V4-1）主动留言：待回留言条数/文案/时间 + 留言卡 / 伴侣卡红点 / AI 列表小红点 是否显示 */
+      pro: (() => {
+        const st = aiProLoad(ai.id), now = Date.now();
+        const blk = (state.aiCurrent && state.aiCurrent.id === ai.id) ? document.querySelector('#aiMessages .ai-pro') : null;
+        const chip = document.querySelector('#aiCompCard .ai-comp-pro');
+        const cbd = document.querySelector('#msgListPane .ai-conv-pro');
+        return { lastSeen: st.lastSeen, lastProAt: st.lastProAt, count: st.pend.length,
+          texts: st.pend.map((p) => p.text), ts: st.pend.map((p) => p.ts), agoMs: st.pend.length ? (now - st.pend[0].ts) : 0,
+          blockShown: !!blk, blockText: blk ? (blk.textContent || '') : '',
+          headText: blk ? ((blk.querySelector('.ai-pro-head') || {}).textContent || '') : '',
+          bubbleTexts: blk ? [...blk.querySelectorAll('.ai-pro-bubble')].map((b) => b.textContent) : [],
+          whenText: blk ? ((blk.querySelector('.ai-pro-when') || {}).textContent || '') : '',
+          chipShown: !!chip, chipText: chip ? chip.textContent : '',
+          listBadgeShown: !!cbd, listBadgeText: cbd ? cbd.textContent : '' };
+      })(),
 
     };
   }
@@ -7362,6 +7528,8 @@
     const ai = state.aiCurrent; if (!ai) return;
     if (ai.banned) { toast('这个 AI 已被管理员封禁', 'warn'); return; }
     if (ai.disabled) { toast('这个 AI 已在你这边停用，点「面板」可重新启用', 'warn'); return; }
+    /* v4.0.0（V4-1）你回了一句 → 把 ta 留的话并入聊天记录（带 proactive:true），清空留言、红点消失 */
+    try { if (aiProCommit(ai)) { aiSaveChat(ai.id, state.aiMessages); } aiProMarkSeen(ai.id); renderAiList(); } catch (e) {}
     const prior = state.aiMessages.filter((m) => !m.typing).slice();
     const now = Date.now();
     state.aiMessages.push({ role: 'user', text, ts: now });
@@ -7733,7 +7901,7 @@
     if (!ok) return;
     try {
       await api('/api/ai-friends/' + encodeURIComponent(aiEditingId) + '/delete', { method: 'POST', body: {} });
-      try { localStorage.removeItem(AI_CFG_PREFIX + aiEditingId); localStorage.removeItem(AI_CHAT_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_TS_PREFIX + aiEditingId); localStorage.removeItem(AI_COMP_PREFIX + aiEditingId); } catch {}
+      try { localStorage.removeItem(AI_CFG_PREFIX + aiEditingId); localStorage.removeItem(AI_CHAT_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_PREFIX + aiEditingId); localStorage.removeItem(AI_ARC_TS_PREFIX + aiEditingId); localStorage.removeItem(AI_COMP_PREFIX + aiEditingId); localStorage.removeItem(AI_PRO_PREFIX + aiEditingId); } catch {}
       if (state.aiCurrent && state.aiCurrent.id === aiEditingId) closeDM();
       closeAiModals(); await loadAiFriends(false); toast('已删除');
     } catch (err) { toast((err && err.message) || '删除失败', 'warn'); }
@@ -7915,6 +8083,9 @@
   $('#aiForm') && $('#aiForm').addEventListener('submit', (e) => { e.preventDefault(); const inp = $('#aiInput'); const text = (inp.value || '').trim(); if (!text) return; inp.value = ''; sendAiMessage(text); });
   /* v3.9.6 NY-7 伴侣日常：卡片上的「戳一戳」、早晚安问候条 */
   $('#aiCompCard') && $('#aiCompCard').addEventListener('click', (e) => {
+    /* v4.0.0（V4-1）点「💬 ta 留了 N 条话」→ 回到消息区最上面的留言卡 */
+    const pb = e.target.closest('[data-ai-comp-pro]');
+    if (pb && state.aiCurrent) { const mb = $('#aiMessages'); if (mb) mb.scrollTop = 0; toast('💬 留言就在消息最上面～'); return; }
     /* v3.9.7 NY-8：点纪念日胶囊 → 打开 AI 面板并滚到「💞 伴侣设定」 */
     const sb = e.target.closest('[data-ai-comp-set]');
     if (sb && state.aiCurrent) {
@@ -10727,6 +10898,9 @@
   window.addEventListener('pageshow', (e) => { if (e.persisted && state.booted) onAppVisible(); });
   window.addEventListener('beforeunload', () => { try { markRoomRead(state.currentRoomId); } catch {} try { if (state.es) state.es.close(); } catch {} });
   window.addEventListener('pagehide', () => { try { markRoomRead(state.currentRoomId); } catch {} try { saveRoomDraft(); } catch {} });
+  /* v4.0.0（V4-1）主动留言：切后台 / 关页面时先记一笔「看到了」（独立监听，不动上面原有草稿/已读逻辑） */
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { try { aiProMarkSeenCurrent(); } catch {} } });
+  window.addEventListener('pagehide', () => { try { aiProMarkSeenCurrent(); } catch {} });
   try { bindNotifyUI(); bindQuietUI(); bindColorModeUI(); bindChatSwipeDismiss(); } catch (e) { console.warn('notify/quiet/color init', e); }
   /* 弱网发送队列：网络恢复/切回前台时自动重试失败消息（失败期间保留“重试”按钮） */
   let autoRetrying = false;
