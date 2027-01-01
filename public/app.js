@@ -12,7 +12,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.6.2';
+  const APP_VERSION = '4.6.3';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -261,12 +261,12 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.6.2';
+      l.href = 'liquid-dock.css?v=4.6.3';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.6.2';
+    s.src = 'liquid-dock.js?v=4.6.3';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -1852,7 +1852,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       glyph.textContent = '瓶'; name.textContent = '漂流瓶'; topic.textContent = '把没说出口的话，交给海';
       search.hidden = true;
     } else if (state.view === 'plaza') {
-      glyph.textContent = '广'; name.textContent = '动态广场'; topic.textContent = '24 小时后自动消失 · 只留今天的此刻';
+      glyph.textContent = '广'; name.textContent = '动态广场'; topic.textContent = '24 小时后自动消失\u00a0· 只留今天的此刻';
       search.hidden = true;
     } else if (state.view === 'friends') {
       glyph.textContent = '友'; name.textContent = '好友'; topic.textContent = '在岛上认识的人';
@@ -1861,7 +1861,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       glyph.textContent = '信'; name.textContent = '消息'; topic.textContent = '私聊和群聊';
       search.hidden = true;
     } else if (state.view === 'game') {
-      glyph.textContent = '游'; name.textContent = '游戏厅'; topic.textContent = '4 个多人联机游戏 · 和朋友一起玩';
+      glyph.textContent = '游'; name.textContent = '游戏厅'; topic.textContent = '4 个多人联机游戏\u00a0· 和朋友一起玩';
       search.hidden = true;
     } else if (state.view === 'voice') {
       glyph.textContent = '麦'; name.textContent = '语音厅'; topic.textContent = '开个房间，上麦一起聊天';
@@ -1870,7 +1870,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       glyph.textContent = '音'; name.textContent = '一起听'; topic.textContent = '和朋友们同步听同一首歌';
       search.hidden = true;
     } else if (state.view === 'points') {
-      glyph.textContent = '积'; name.textContent = '积分中心'; topic.textContent = '每日签到 · 做任务攒积分 · 兑换称号和道具';
+      glyph.textContent = '积'; name.textContent = '积分中心'; topic.textContent = '每日签到\u00a0· 攒积分\u00a0· 换称号道具';
       search.hidden = true;
     } else if (state.view === 'dress') {
       glyph.textContent = '装'; name.textContent = '主题装扮'; topic.textContent = '换主题、头像框和聊天气泡';
@@ -11670,7 +11670,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-island3d-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'island3d.css?v=4.6.2';
+      l.href = 'island3d.css?v=4.6.3';
       l.dataset.island3dCss = '1';
       document.head.appendChild(l);
     }
@@ -11682,8 +11682,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       s.addEventListener('error', () => rej(new Error('load ' + src)));
       document.head.appendChild(s);
     });
-    loadJs('vendor/three.min.js?v=4.6.2')
-      .then(() => loadJs('island3d.js?v=4.6.2'))
+    loadJs('vendor/three.min.js?v=4.6.3')
+      .then(() => loadJs('island3d.js?v=4.6.3'))
       .then(() => {
         island3dState = 'ready';
         if (island3dWant && window.xyIsland3d) { try { window.xyIsland3d.open(); } catch (e) { fail(); } }

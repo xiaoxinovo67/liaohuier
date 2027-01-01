@@ -2461,3 +2461,9 @@ html[data-fx-off] .ai-day-mask, html[data-fx-off] .ai-day{animation:none}
   .aiph-btn{padding:9px 11px}
   .aiph-hint{font-size:10.5px; line-height:1.35}
 }
+
+
+/* ===== v4.6.3（V4-13-6）📱 手机端顶栏副标题全展示：动态广场 / 游戏厅 / 积分中心 / 自建房间的说明文字改成最多两行完整显示（原来单行省略号被截掉 13~82px），不再「看不全」 ===== */
+@media (max-width:860px){
+  .room-title p{white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; text-overflow:clip; line-height:1.3; word-break:keep-all; overflow-wrap:anywhere}
+}
