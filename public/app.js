@@ -12,7 +12,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.6.0';
+  const APP_VERSION = '4.6.1';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -261,12 +261,12 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.6.0';
+      l.href = 'liquid-dock.css?v=4.6.1';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.6.0';
+    s.src = 'liquid-dock.js?v=4.6.1';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -1838,6 +1838,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     appEl.classList.remove(other); appEl.classList.add(cls); $('#scrim').hidden = false;
   }
   $('#btnMenu').addEventListener('click', () => openDrawer('side-open'));
+  // v4.6.1（V4-13-4）手机端顶栏减负：🌊 海面音景挪进左侧抽屉「玩法」，点它等于点原来的顶栏按钮
+  { const ab = $('#btnAmbientSide'); if (ab) ab.addEventListener('click', () => { closeDrawers(); const h = $('#btnAmbient'); if (h) h.click(); }); }
   $('#btnMembers').addEventListener('click', () => openDrawer('members-open'));
   const btnMembersMobile = $('#btnMembersMobile');
   if (btnMembersMobile) btnMembersMobile.addEventListener('click', () => openDrawer('members-open'));
@@ -6747,11 +6749,12 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     let days = aiDayLoad(ai.id);
     const hit = days.find((x) => x.d === dk);
     if (hit) return hit;
-    const prev = days.length ? days[days.length - 1] : null;
     const w = aiPhoneWorld(ai), wt = aiPhoneWeather(ai).wt;
     const h = aiPhoneHash(dk + '|' + ai.id + '|xyday');
-    let ti = h % AI_DAY_TEMPLATES.length;
-    if (prev && prev.ti === ti) ti = (ti + 1) % AI_DAY_TEMPLATES.length;
+    // v4.6.1：模板不只避开「昨天」，改成避开最近 7 天用过的 —— 一周内不重样（18 条模板里必有一条没用过）
+    const TPL_N = AI_DAY_TEMPLATES.length, recentTi = new Set(days.slice(-7).map((x) => x.ti));
+    let ti = h % TPL_N;
+    if (recentTi.has(ti)) { for (let k = 1; k < TPL_N; k++) { const c = (ti + k) % TPL_N; if (!recentTi.has(c)) { ti = c; break; } } }
     let tx = AI_DAY_TEMPLATES[ti].replace(/\{wt\}/g, wt.n).replace(/\{spot\}/g, w.spot).replace(/\{city\}/g, w.city);
     const cfg = aiCompCfg(ai.id), callMe = String(cfg.callMe || '').trim();
     let em = null; try { em = aiEmoNow(ai); } catch (e) {}
@@ -11667,7 +11670,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-island3d-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'island3d.css?v=4.6.0';
+      l.href = 'island3d.css?v=4.6.1';
       l.dataset.island3dCss = '1';
       document.head.appendChild(l);
     }
@@ -11679,8 +11682,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       s.addEventListener('error', () => rej(new Error('load ' + src)));
       document.head.appendChild(s);
     });
-    loadJs('vendor/three.min.js?v=4.6.0')
-      .then(() => loadJs('island3d.js?v=4.6.0'))
+    loadJs('vendor/three.min.js?v=4.6.1')
+      .then(() => loadJs('island3d.js?v=4.6.1'))
       .then(() => {
         island3dState = 'ready';
         if (island3dWant && window.xyIsland3d) { try { window.xyIsland3d.open(); } catch (e) { fail(); } }
@@ -12221,5 +12224,24 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     aiChatTopSync();
   })();
   window.xyApp.aiChatTopSync = aiChatTopSync;
+  // v4.6.1（V4-13-3）聊天页顶部小胶囊条（心情潮汐 / 每日一签 / 记忆墙 / 动态广场）在手机上单行横滑：右缘渐隐提示"还能往右滑"，滑到底渐隐消失
+  function v34StripFade() {
+    const st = $('#v34Strip'); if (!st) return;
+    const calc = () => st.scrollWidth - st.clientWidth - Math.round(st.scrollLeft);
+    const upd = () => {
+      const more = calc() > 4; st.classList.toggle('can-right', more);
+      // 刚插入 / 刚从隐藏变可见时布局还没落定：下一帧再量一次，能滑就补上渐隐提示
+      if (!more) requestAnimationFrame(() => st.classList.toggle('can-right', calc() > 4));
+    };
+    // 胶囊条是懒加载进来的：内容到位 → 样式到位有时间差，多补几次定时重算，避免"能滑但没提示"
+    const refresh = () => { st.classList.toggle('can-right', calc() > 4); [80, 350, 900, 1800].forEach((d) => setTimeout(upd, d)); };
+    st.addEventListener('scroll', upd, { passive: true });
+    window.addEventListener('resize', refresh);
+    window.addEventListener('load', refresh);
+    try { new MutationObserver(refresh).observe(st, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'style'] }); } catch (e) {}
+    try { const cv = $('#chatView'); if (cv) new MutationObserver(refresh).observe(cv, { attributes: true, attributeFilter: ['hidden', 'class', 'style'] }); } catch (e) {}
+    refresh();
+  }
+  v34StripFade();
   boot();
 })();
