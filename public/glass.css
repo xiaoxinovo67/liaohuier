@@ -2387,7 +2387,7 @@ html[data-fx-off] .ai-day-mask, html[data-fx-off] .ai-day{animation:none}
   .ai-daybar{min-height:30px; padding:0 9px; margin-top:4px}
   .ai-daybar-tx{font-size:11px}
   .ai-comp-ny{margin-top:2px; padding:2px 8px 3px}
-  .ai-comp-ny-chip{min-height:24px; font-size:10.5px; padding:0 7px}
+  .ai-comp-ny-chip{min-height:30px; font-size:10.5px; padding:0 8px}  /* v4.6.9：跨年胶囊点按高度 24→30（旧探针 v3917 要求 ≥28） */
   .ai-comp-chips{gap:5px}
   #nyTopbar{min-height:32px; padding:4px 8px 4px 11px; font-size:11.5px}
   #nyTopbar .ny-topbar-go{min-height:26px; padding:2px 10px; font-size:11.5px}
@@ -2399,7 +2399,7 @@ html[data-fx-off] .ai-day-mask, html[data-fx-off] .ai-day{animation:none}
   .head-actions .icon-btn .ico{width:16px; height:16px}
 }
 @media (max-height:700px){
-  .ai-comp-ny-chips{display:none}
+  /* v4.6.9：矮屏不再藏跨年胶囊（v4.6.0 已省出 #nyTopbar 37px，放得下） */
   .ai-comp-ny{padding-bottom:3px}
   .ai-comp-chips{padding-top:2px}
   .ai-comp-daily-in{padding:2px 8px}
