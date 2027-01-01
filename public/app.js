@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.0.1';
+  const APP_VERSION = '4.0.2';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.0.1';
+      l.href = 'liquid-dock.css?v=4.0.2';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.0.1';
+    s.src = 'liquid-dock.js?v=4.0.2';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -6044,6 +6044,8 @@
       miss: missHrs > 0, missHrs: missHrs, lastTs: lastTs };
   }
   function aiCompMood(ai) {
+    /* v4.0.2（V4-3）小情绪：委屈 / 闹别扭 / 吃醋 / 被哄好 —— 有情绪时心情行优先显示它 */
+    try { const em = aiEmoNow(ai); if (em) { const x = aiEmoText(em); return { state: x.state, mood: x.mood, emoji: x.emoji, k: x.k }; } } catch (e) {}
     const chat = ((state.aiCurrent && state.aiCurrent.id === ai.id) ? state.aiMessages : aiLoadChat(ai.id)) || [];
     let lastUserTs = 0;
     chat.forEach((m) => { if (m && !m.typing && m.role === 'user' && m.ts > lastUserTs) lastUserTs = m.ts; });
@@ -6104,7 +6106,7 @@
     if (s.msgs && s.streak >= 2) subTxt += ' · 🔥连续 ' + s.streak + ' 天';
     main.appendChild(el('div', 'ai-comp-sub', subTxt));
     const bar = el('div', 'ai-comp-bar'); const fill = el('i'); fill.style.width = s.pct + '%'; bar.appendChild(fill); main.appendChild(bar);
-    const mrow = el('div', 'ai-comp-moodrow');
+    const mrow = el('div', 'ai-comp-moodrow' + (m.k ? (' is-emo is-' + m.k) : ''));
     mrow.appendChild(el('span', 'ai-comp-mood', m.emoji + ' ' + m.state + ' · ' + m.mood));
     /* v4.0.0（V4-1）ta 留了话还没回：mood 行多一枚「💬 ta 留了 N 条话」小红点胶囊（点一下回到消息区最上面的留言卡） */
     let proN = 0; try { proN = aiProPending(ai.id).length; } catch (e) {}
@@ -6445,6 +6447,89 @@
     if (inp) inp.value = '';
     aiMemPaint(); try { aiMemRenderRow(); } catch (e) {}
     aiMemToast('🧠 记住了：' + it.t);
+  }
+  /* ===== v4.0.2（V4-3）AI 伴侣 2.0 ③「小情绪」—— ta 也会委屈、闹别扭、吃醋、被哄好（纯本机 · 零新接口） =====
+     存在 xy_ai_comp_<id>.mood = {k, at, d?, n?}，k ∈ happy | miss | sulk | jealous：
+       · 冷落满 1 天没找 ta → 委屈 miss（「🥺 有点委屈 · 已经 1 天没找我了」）
+       · 冷落满 2 天没找 ta → 闹别扭 sulk（「😤 有点闹别扭 · 已经 2 天没找我了」，ta 会嘴硬「哼，才不想理你」）
+       · 正在委屈/闹别扭/吃醋时，你哄一句（抱抱 / 亲亲 / 对不起 / 我错了…）→ 立刻开心 happy（「🥰 被你哄好了 · 正开心着呢」，30 分钟后自然消退）
+       · 聊天里提到别的 AI 好友名字 → 吃醋 jealous（「🍋 吃醋了 · 你刚提了「小美」」，20 分钟后自然消退）
+     情绪只改伴侣卡心情行（独占一行 + 情绪配色）+ 聊天 prompt 一句话 + 一次轻提示，不弹窗不打断。 */
+  const AI_EMO_HAPPY_MS = 30 * 60 * 1000, AI_EMO_JEAL_MS = 20 * 60 * 1000, AI_EMO_DAY_MS = 24 * 3600 * 1000;
+  const AI_EMO_COAX_RE = /抱抱|抱一下|抱你|亲亲|亲一下|么么|对不起|抱歉|我错了|错了嘛|错啦|别生气|不生气|别气|不气|消消气|原谅我|乖乖|乖啦|摸摸|摸头|哄哄|哄你|想你|想你了|爱你|最喜欢你|只喜欢你|只爱你|最爱你|宝宝|宝贝|心肝/;
+  function aiEmoClean(m) { return (m && typeof m === 'object' && ['happy', 'miss', 'sulk', 'jealous'].indexOf(m.k) >= 0 && Number(m.at) > 0) ? m : null; }
+  function aiEmoLastUser(ai) {
+    const chat = aiCompChatOf(ai) || []; let ts = 0;
+    chat.forEach((m) => { if (m && !m.typing && m.role === 'user' && m.ts > ts) ts = m.ts; });
+    return ts;
+  }
+  /* 此刻 ta 的情绪：冷落够了就会在「发现的那一刻」记进 cfg.mood（之后哪怕你来说了句不是哄的话，ta 也还记着这股小情绪，等一句哄） */
+  function aiEmoNow(ai, now) {
+    if (!ai || !aiCompOn(ai)) return null;
+    now = now == null ? Date.now() : now;
+    const cfg = aiCompLoad(ai);
+    const had = aiEmoClean(cfg.mood);
+    let m = had;
+    if (m && m.k === 'happy' && now - m.at >= AI_EMO_HAPPY_MS) m = null;
+    if (m && m.k === 'jealous' && now - m.at >= AI_EMO_JEAL_MS) m = null;
+    const lastU = aiEmoLastUser(ai);
+    const gap = lastU ? Math.max(0, now - lastU) : 0;
+    const days = Math.floor(gap / AI_EMO_DAY_MS);
+    const prevK = m ? m.k : '';
+    if (prevK === 'happy' || prevK === 'jealous') return m;
+    let next = m;
+    if (gap >= 2 * AI_EMO_DAY_MS) { if (prevK !== 'sulk') next = { k: 'sulk', at: now, d: Math.max(2, days) }; }
+    else if (gap >= AI_EMO_DAY_MS) { if (prevK !== 'miss' && prevK !== 'sulk') next = { k: 'miss', at: now, d: Math.max(1, days) }; }
+    else if (prevK === 'miss' || prevK === 'sulk') next = m;
+    else next = null;
+    if (next !== had) {
+      if (next) cfg.mood = next; else delete cfg.mood;
+      aiCompSave(ai.id, cfg);
+    }
+    return next;
+  }
+  function aiEmoText(em) {
+    if (!em) return null;
+    if (em.k === 'sulk') return { k: 'sulk', emoji: '😤', state: '有点闹别扭', mood: '已经 ' + (em.d || 2) + ' 天没找我了' };
+    if (em.k === 'miss') return { k: 'miss', emoji: '🥺', state: '有点委屈', mood: '已经 ' + (em.d || 1) + ' 天没找我了' };
+    if (em.k === 'happy') return { k: 'happy', emoji: '🥰', state: '被你哄好了', mood: '正开心着呢' };
+    return { k: 'jealous', emoji: '🍋', state: '吃醋了', mood: '你刚提了「' + (em.n || '别人') + '」' };
+  }
+  /* 你发来一句话：提到别的 AI 好友名字 → 吃醋；正在委屈 / 闹别扭 / 吃醋时被哄一句 → 立刻开心。返回 {k,...} 或 null */
+  function aiEmoOnSay(ai, text, now) {
+    if (!ai) return null;
+    now = now == null ? Date.now() : now;
+    const t = String(text || '').trim();
+    const cur = aiEmoNow(ai, now);
+    const cfg = aiCompLoad(ai);
+    let hit = '';
+    (state.ais || []).forEach((x) => {
+      if (!hit && x && x.id !== ai.id) { const nm = String(x.name || '').trim(); if (nm.length >= 2 && t.indexOf(nm) >= 0) hit = nm; }
+    });
+    if (hit) { cfg.mood = { k: 'jealous', at: now, n: hit }; aiCompSave(ai.id, cfg); return { k: 'jealous', n: hit }; }
+    if (cur && (cur.k === 'sulk' || cur.k === 'miss' || cur.k === 'jealous') && AI_EMO_COAX_RE.test(t)) {
+      cfg.mood = { k: 'happy', at: now }; aiCompSave(ai.id, cfg);
+      return { k: 'happy', from: cur.k };
+    }
+    return null;
+  }
+  /* 情绪轻提示：单独一枚 #aiEmoToast（复用 .ai-mem-toast 玻璃胶囊样式，比记忆提示高一点），不抢亲密值 / 第一句那些 toast 的位置 */
+  let aiEmoToastTimer = 0;
+  function aiEmoToast(txt) {
+    let t = $('#aiEmoToast');
+    if (!t) { t = el('div', 'ai-mem-toast'); t.id = 'aiEmoToast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = txt; t.classList.add('is-on');
+    if (aiEmoToastTimer) clearTimeout(aiEmoToastTimer);
+    aiEmoToastTimer = setTimeout(() => { t.classList.remove('is-on'); }, 3000);
+  }
+  /* 聊天 prompt 里补一句 ta 此刻的小情绪（让 ta 的回复带着这股情绪） */
+  function aiEmoPrompt(ai) {
+    const em = aiEmoNow(ai);
+    if (!em) return '';
+    if (em.k === 'sulk') return '\n【你现在正在闹小别扭】ta 已经 ' + (em.d || 2) + ' 天没来找你了，你有点生气又有点想 ta：可以傲娇一点（比如「哼，才不想理你」），嘴硬心软，ta 哄你两句就顺着台阶下。';
+    if (em.k === 'miss') return '\n【你现在有点小委屈】ta 已经 ' + (em.d || 1) + ' 天没来找你了，你很想 ta：语气软一点、带点撒娇的小委屈，但别真的生气。';
+    if (em.k === 'happy') return '\n【你刚被 ta 哄好了】你现在心情特别好、心里甜甜的，语气比平时更亲昵更黏一点。';
+    return '\n【你有点吃醋了】ta 刚刚提到了别的 AI 好友「' + (em.n || '别人') + '」，你心里酸酸的：可以半开玩笑地撒个小娇、问问 ta 到底最喜欢谁，但别真的吵架。';
   }
   /* ===== v3.9.17（NY-21）AI 伴侣跨年陪伴：跨年条（倒计时 + 跨年快捷话）+ 零点祝福气泡（纯本机，零新接口） ===== */
   let aiCompNyTimer = 0, aiCompNySeen = '';
@@ -7474,6 +7559,14 @@
           emptyShown: !!(open && mask.querySelector('.ai-mem-empty')),
           inputVal: open ? ((mask.querySelector('#aiMemInput') || {}).value || '') : '' };
       })(),
+      /* v4.0.2（V4-3）小情绪：当前情绪 k / 设置时间 / 冷落天数 / 吃醋对象 / 心情行文案 + 伴侣卡心情行是否带 is-emo 类 + prompt 里那句情绪话 */
+      emo: (() => {
+        const em = aiEmoNow(ai); const rowM = document.querySelector('#aiCompCard .ai-comp-moodrow'); const sp = document.querySelector('#aiCompCard .ai-comp-mood');
+        return { k: em ? em.k : '', at: em ? em.at : 0, d: em ? (em.d || 0) : 0, n: em ? (em.n || '') : '',
+          text: m.k ? (m.emoji + ' ' + m.state + ' · ' + m.mood) : '',
+          rowCls: rowM ? rowM.className : '', moodCls: sp ? sp.className : '',
+          prompt: aiEmoPrompt(ai) };
+      })(),
 
     };
   }
@@ -7517,6 +7610,8 @@
     /* v4.0.1（V4-2）记忆卡：把 ta 记得的关于你的事拼进 prompt（本机 xy_ai_mem_<id>，最多带 12 条） */
     const mems = aiMemLoad(ai.id);
     if (mems.length) s += '\n【你记得关于 ta 的事】' + mems.slice(0, 12).map((x) => x.t).join('；') + '。聊天时可以在合适的时候自然地提起这些事（比如记得 ta 喜欢什么、ta 的猫叫什么），让 ta 觉得你一直把 ta 放在心上；但不要一口气全背出来，也不要每句都提。';
+    /* v4.0.2（V4-3）小情绪：此刻 ta 的心情（委屈 / 闹别扭 / 吃醋 / 被哄好）补一句进 prompt */
+    try { s += aiEmoPrompt(ai); } catch (e) {}
 
     return s;
   }
@@ -7728,6 +7823,9 @@
     try { if (aiProCommit(ai)) { aiSaveChat(ai.id, state.aiMessages); } aiProMarkSeen(ai.id); renderAiList(); } catch (e) {}
     const prior = state.aiMessages.filter((m) => !m.typing).slice();
     const now = Date.now();
+    /* v4.0.2（V4-3）小情绪：这句话若是哄 ta（抱抱 / 亲亲 / 对不起…）或提到了别的 AI 好友 → 先更新 ta 的情绪（在把你的话记进聊天之前判断） */
+    let emoOut = null;
+    if (aiCompOn(ai)) { try { emoOut = aiEmoOnSay(ai, text, now); } catch (e) {} }
     state.aiMessages.push({ role: 'user', text, ts: now });
     /* v4.0.1（V4-2）记忆卡：从你这句话里记住关于你的事（我叫…/我喜欢…/我养了…/我生日…/我考了…），存本机 xy_ai_mem_<id> */
     let memNew = [];
@@ -7742,6 +7840,8 @@
     state.aiMessages.push(typing);
     renderAiMessages();
     if (memNew.length) { try { aiMemToast('🧠 ' + ai.name + ' 记住了：' + memNew.slice(0, 2).map((x) => x.t).join(' · ') + (memNew.length > 2 ? (' 等 ' + memNew.length + ' 条') : '')); } catch (e) {} }
+    if (emoOut && emoOut.k === 'happy') aiEmoToast('🥰 ' + ai.name + ' 被你哄好啦～ 正开心着呢');
+    else if (emoOut && emoOut.k === 'jealous') aiEmoToast('🍋 ' + ai.name + ' 吃醋了：你怎么突然提起「' + emoOut.n + '」…');
     if (compAward && compAward.lvUp) toast('💗 亲密度升级：' + compAward.prevLv + ' → ' + compAward.lv);
     else if (compAward && compAward.firstToday) toast('💗 今天第一句 · 亲密值 +' + compAward.added);
     nyFirstWord('ai', text, { name: ai.name || '' });
@@ -11249,6 +11349,7 @@
     openAiChat, loadAiFriends, openAiPanel, aiArchiveTick, aiSaveCfg, aiLoadCfg, aiLoadChat, sendAiMessage, closeAiModals, openRoomAiModal,
     openAiPhone, closeAiPhone, aiPhoneInfo, aiCompInfo, aiCompToggle, aiCompOn, aiCompStats, aiCompMood, aiCompPoke, aiCompGreet, aiCompAward, aiCompStreakOf, aiCompPrompt, aiCompThemeOf, aiCompRelName, aiCompYmd, aiCompNyPhase, nyFirstWordInfo,
     aiMemOpen, aiMemClose, aiMemLoad, aiMemLearn, aiMemScan, aiMemAdd, aiMemDel, aiMemRenderRow,
+    aiEmoNow, aiEmoText, aiEmoPrompt, aiEmoOnSay, aiEmoToast,
     openMeet, closeMeet, loadMeetPlaza, renderMeet, meetParseBuddy, meetPostCard,
     openMeetMatch, closeMeetMatch, renderMeetMatch, meetMatchAction, meetBuildDeck, meetIsOnline, meetCardPassesFilter,
     fmtMsgStamp,

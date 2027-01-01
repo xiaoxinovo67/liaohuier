@@ -2095,3 +2095,16 @@ html.xy-dark .ai-mem-toast{background:rgba(255,232,240,.94); color:#5a1e38}
 @media (max-width:350px){ .ai-comp-mem-tx{font-size:11px} .ai-mem{padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px))} .ai-mem-h{font-size:16px} }
 html[data-fx-off] .ai-mem-mask, html[data-fx-off] .ai-mem{animation:none}
 @media (prefers-reduced-motion:reduce){ .ai-mem-mask, .ai-mem{animation:none} .ai-mem-toast{transition:none} }
+
+/* ===== v4.0.2（V4-3）AI 伴侣 2.0 ③「小情绪」：心情行四种情绪配色（独占一行，不被留言/纪念日胶囊挤掉） ===== */
+#aiEmoToast{bottom:140px}
+.ai-comp-moodrow.is-emo{flex-wrap:wrap; row-gap:4px}
+.ai-comp-moodrow.is-emo .ai-comp-mood{flex:1 1 100%; white-space:normal; overflow:visible; text-overflow:clip; font-weight:600}
+.ai-comp-moodrow.is-happy .ai-comp-mood{color:#d94f8a}
+.ai-comp-moodrow.is-miss .ai-comp-mood{color:#c0658a}
+.ai-comp-moodrow.is-sulk .ai-comp-mood{color:#c9503f}
+.ai-comp-moodrow.is-jealous .ai-comp-mood{color:#b07a12}
+html.xy-dark .ai-comp-moodrow.is-happy .ai-comp-mood{color:#ff9ec4}
+html.xy-dark .ai-comp-moodrow.is-miss .ai-comp-mood{color:#f6a8c0}
+html.xy-dark .ai-comp-moodrow.is-sulk .ai-comp-mood{color:#ff9a86}
+html.xy-dark .ai-comp-moodrow.is-jealous .ai-comp-mood{color:#ffd27a}
