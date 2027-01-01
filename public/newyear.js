@@ -484,10 +484,16 @@
   }
   function showInvite(isReturn) {
     if (!root || document.hidden) return;
-    $('#nyInviteTitle', root).textContent = isReturn ? '新年好，回来看看海' : '海风跨年季提前开场';
+    /* v4.6.5（V4-13-8）元旦窗口：跨过零点后首次弹的邀请卡不再说 12-30/12-31 的「提前开场 · 23:55 来倒数」，
+       改成 2027 新年版（补看烟花 / 纪念章还能补领），并把已经过期的「加到系统日历 · 23:55 提醒我」藏掉（纯本机，零请求） */
+    const afterZero = now() >= MIDNIGHT;
+    $('#nyInviteTitle', root).textContent = isReturn ? '新年好，回来看看海' : (afterZero ? '2027 · 新年快乐' : '海风跨年季提前开场');
     $('#nyInviteText', root).textContent = isReturn
       ? '跨年纪念章和新年海报还可以补领。所有内容只保存在这台手机，不上传聊天记录。'
-      : '活动已经提前开场啦！12月31日 23:55 来海岛倒数，烟花、许愿和新年海报都在你的手机里完成，断网也能参加。';
+      : afterZero
+        ? '跨年倒数已经结束啦！1 月 3 日前还能补看零点烟花、写新年愿望、生成 2027 新年海报，跨年纪念章也还能补领。全部在手机里完成，断网也能玩。'
+        : '活动已经提前开场啦！12月31日 23:55 来海岛倒数，烟花、许愿和新年海报都在你的手机里完成，断网也能参加。';
+    const cal = $('.ny-calendar-link', root); if (cal) cal.hidden = afterZero;
     $('#nyInvite', root).hidden = false;
     root.hidden = false; root.dataset.page = 'invite';
     data.invited = true;
@@ -582,7 +588,7 @@
     const done = () => guide.remove();
     skip.addEventListener('click', done);
     next.addEventListener('click', () => {
-      if (step === 1) { step = 2; text.textContent = '第 2 / 2 步：先逛游园会集碎片，23:55 再自愿进入倒数页。'; next.textContent = '知道了'; }
+      if (step === 1) { step = 2; text.textContent = now() >= MIDNIGHT ? '第 2 / 2 步：先逛游园会集碎片，想再看一遍零点烟花就点首页的「补看零点烟花」。' : '第 2 / 2 步：先逛游园会集碎片，23:55 再自愿进入倒数页。'; next.textContent = '知道了'; }
       else done();
     });
   }
@@ -759,13 +765,15 @@
       tag: ny ? '🎊 2027 新年快乐' : (ye ? '🧧 2026 最后一天' : '🏮 海风跨年季'),
       sub: ny ? (nyd ? '错过零点也没关系，1 月 1–3 日都能补看烟花、补领纪念章。' : (tl <= 1 ? '跨年活动今天最后一天 · 烟花、纪念章和 2027 第一句，今晚 23:59 收摊前都还能补。' : '跨年活动还剩 ' + tl + ' 天 · 零点烟花、纪念章，还有你的 2027 第一句都还能补。')) : '12 月 31 日 23:55 全屏倒数 · 零点烟花齐放',
       desc: ny ? (tl <= 1 ? '2027 元旦 · 跨年活动今天最后一天；全部在本机完成。' : '2027 元旦 · 跨年活动还能玩 ' + tl + ' 天；全部在本机完成。') : '新玩法：烟花许愿墙 + 跨年一起玩；全部在本机完成。',
-      acts: t >= PEAK ? (ny ? '补看零点烟花' : '进入海岛倒数') + '|奏响新年|加到日历' : '奏响新年|加到日历',
+      /* v4.6.5（V4-13-8）：跨过零点后「加到日历 · 23:55 提醒我」已经是过去的时间 → 不再出现在 hero 按钮里 */
+      acts: (t >= PEAK ? (ny ? '补看零点烟花' : '进入海岛倒数') + '|' : '') + '奏响新年' + (t < MIDNIGHT ? '|加到日历' : ''),
     };
   }
   function homeHeroActions(t) {
     const w = el('div', 'ny-inline-actions'); w.id = 'nyHeroActs';
     if (t >= PEAK) w.append(btn(phase() === 'newyear' ? '补看零点烟花' : '进入海岛倒数', 'ny-primary', 'countdown'));
-    w.append(btn('奏响新年', 'ny-ghost', 'music'), btn('加到日历', 'ny-ghost', 'calendar'));
+    w.append(btn('奏响新年', 'ny-ghost', 'music'));
+    if (t < MIDNIGHT) w.append(btn('加到日历', 'ny-ghost', 'calendar'));
     return w;
   }
   function syncHomeHero(t) {
