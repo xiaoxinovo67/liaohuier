@@ -14,16 +14,16 @@ jobs:
       - name: Download and verify bundle
         run: |
           for i in 1 2 3 4 5 6 7 8; do
-            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/NLte2iO46L" -o /tmp/site.tgz && break
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/zjYYnqeELO" -o /tmp/site.tgz && break
             echo "curl attempt $i failed, retrying..."
             sleep 3
           done
           test -s /tmp/site.tgz
-          echo "70dbb870c5ba6b938aa5178aaf09e5051e3e38f236e206837bd89de9b2b2a15a  /tmp/site.tgz" | sha256sum -c -
+          echo "e01a64ae26d2e213c9ce364c594d31ddb1e508745183e8ec3a807691f03f58d9  /tmp/site.tgz" | sha256sum -c -
           tar -xzf /tmp/site.tgz -C .
       - name: Commit synced source
         run: |
           git config user.name "xiaoxinovo67"
           git config user.email "2491079990@qq.com"
           git add -A
-          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v4.3.0（V4-6 动态广场 24h 自动消失）" && git push; fi
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v4.3.0（V4-6 动态广场 24h 自动消失）+ README" && git push; fi
