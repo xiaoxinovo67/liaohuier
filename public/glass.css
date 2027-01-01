@@ -2467,3 +2467,32 @@ html[data-fx-off] .ai-day-mask, html[data-fx-off] .ai-day{animation:none}
 @media (max-width:860px){
   .room-title p{white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; text-overflow:clip; line-height:1.3; word-break:keep-all; overflow-wrap:anywhere}
 }
+
+/* ===== v4.6.6（V4-10）🖼 名场面卡（金句截图）：从 AI 伴侣私聊点 📸 / 长按 ta 的气泡，本机 Canvas 出 1080×1350 玻璃金句卡 ===== */
+.ai-shot-mask{position:fixed; inset:0; z-index:438; display:flex; align-items:center; justify-content:center; padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px)); background:rgba(8,18,38,.55); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px)}
+.ai-shot-mask[hidden]{display:none}
+.ai-shot-panel{width:min(440px,100%); max-height:calc(100vh - 28px); max-height:calc(100dvh - 28px); overflow:auto; -webkit-overflow-scrolling:touch; border-radius:24px; padding:12px 14px 14px; background:linear-gradient(180deg, rgba(255,255,255,.96), rgba(255,246,250,.94)); border:1px solid rgba(255,255,255,.78); box-shadow:0 24px 60px -24px rgba(20,10,40,.55), inset 0 1px 0 rgba(255,255,255,.9)}
+.ai-shot-head{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px}
+.ai-shot-head b{font-size:15px; color:var(--ink, #1C2B3A)}
+.ai-shot-x{width:38px; height:38px; min-width:38px; font-size:20px; line-height:1}
+.ai-shot-step[hidden]{display:none}
+.ai-shot-lead{margin:0 0 10px; font-size:12.5px; line-height:1.5; color:var(--ink-3, #5F748C)}
+.ai-shot-list{display:flex; flex-direction:column; gap:8px}
+.ai-shot-item{display:flex; flex-direction:column; gap:4px; width:100%; text-align:left; padding:10px 12px; border-radius:16px; border:1px solid rgba(255,255,255,.7); background:rgba(255,255,255,.62); color:var(--ink, #1C2B3A); font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent}
+.ai-shot-item:active{transform:scale(.985)}
+.ai-shot-tag{align-self:flex-start; padding:1px 9px; border-radius:99px; font-size:10.5px; font-weight:700; background:rgba(255,138,178,.24); color:#c2497a}
+.ai-shot-item.is-level .ai-shot-tag{background:rgba(255,190,90,.3); color:#9a5a00}
+.ai-shot-item.is-anniv .ai-shot-tag{background:rgba(120,150,255,.24); color:#3d55b8}
+.ai-shot-tx{font-size:13.5px; font-weight:600; line-height:1.5; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+.ai-shot-sub{font-size:11px; color:var(--ink-3, #5F748C)}
+.ai-shot-img{display:block; width:100%; aspect-ratio:4 / 5; border-radius:18px; box-shadow:0 16px 40px -18px rgba(30,10,50,.55); background:rgba(255,255,255,.4)}
+.ai-shot-tip{margin:8px 0 0; font-size:11.5px; line-height:1.4; text-align:center; color:var(--ink-3, #5F748C)}
+.ai-shot-acts{display:flex; gap:8px; margin-top:10px}
+.ai-shot-acts .btn{flex:1; min-height:44px; border-radius:14px}
+@media (max-width:440px){ .ai-shot-btn{padding:6px 8px; font-size:12px} }
+/* 伴侣模式：ta 的气泡长按只出「名场面卡」，不弹系统选字/复制菜单（不然真机上长按会被选字打断） */
+#msgAiPane.is-comp #aiMessages .dm-msg.ai-msg .dm-msg-bubble{-webkit-user-select:none; user-select:none; -webkit-touch-callout:none}
+html.xy-dark .ai-shot-panel{background:rgba(28,26,48,.92); border-color:rgba(255,255,255,.16)}
+html.xy-dark .ai-shot-item{background:rgba(255,255,255,.1); border-color:rgba(255,255,255,.16); color:#f0ecff}
+html.xy-dark .ai-shot-tx{color:#f0ecff}
+html.xy-dark .ai-shot-x{color:#f0ecff}

@@ -12,7 +12,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.6.5';
+  const APP_VERSION = '4.6.6';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -261,12 +261,12 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.6.5';
+      l.href = 'liquid-dock.css?v=4.6.6';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.6.5';
+    s.src = 'liquid-dock.js?v=4.6.6';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -11670,7 +11670,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-island3d-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'island3d.css?v=4.6.5';
+      l.href = 'island3d.css?v=4.6.6';
       l.dataset.island3dCss = '1';
       document.head.appendChild(l);
     }
@@ -11682,8 +11682,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       s.addEventListener('error', () => rej(new Error('load ' + src)));
       document.head.appendChild(s);
     });
-    loadJs('vendor/three.min.js?v=4.6.5')
-      .then(() => loadJs('island3d.js?v=4.6.5'))
+    loadJs('vendor/three.min.js?v=4.6.6')
+      .then(() => loadJs('island3d.js?v=4.6.6'))
       .then(() => {
         island3dState = 'ready';
         if (island3dWant && window.xyIsland3d) { try { window.xyIsland3d.open(); } catch (e) { fail(); } }
@@ -12242,6 +12242,248 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     try { const cv = $('#chatView'); if (cv) new MutationObserver(refresh).observe(cv, { attributes: true, attributeFilter: ['hidden', 'class', 'style'] }); } catch (e) {}
     refresh();
   }
+  /* ===== v4.6.6（V4-10）🖼 名场面卡（金句截图）：把 ta 的长句 / 亲密升级 / 纪念日做成 1080×1350 玻璃金句卡 =====
+     入口：① AI 伴侣私聊里长按 ta 的气泡 → 直接出卡；② 点头部 📸 按钮 → 列候选（ta 的金句 / 亲密度 / 纪念日）挑一张 → 预览 → 保存。
+     纯本机 Canvas 绘制（主题色沿用伴侣主题 peach/mint/sunset/night），零新接口、零新存储；
+     保存优先走原生相册桥 XinyuNativeAudio.saveMediaBase64（APK 存系统相册），网页端回退 a.download。 */
+  let aiShotCur = null;
+  const AI_SHOT_TAG = { quote: '金句', level: '亲密升级', anniv: '纪念日' };
+  function aiShotStrip(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+  function aiShotAi() {
+    const m = $('#aiShotMask'); const id = (m && m.dataset) ? m.dataset.aiId : '';
+    if (state.aiCurrent && (!id || state.aiCurrent.id === id)) return state.aiCurrent;
+    return (state.ais || []).find((x) => x.id === id) || state.aiCurrent || null;
+  }
+  function aiShotCandidates(ai) {
+    if (!ai) return [];
+    const out = [];
+    const cfg = aiCompLoad(ai), sm = aiCompStats(ai), name = String(cfg.callTa || '').trim() || ai.name || 'ta';
+    /* ① ta 的长句：最近 60 条里挑 3 条最有分量的（12~140 字，优先长句），按「金句」出卡 */
+    const chat = (state.aiMessages || []).filter((m) => m && m.role === 'assistant' && !m.typing && !m.failed && m.text);
+    const pool = chat.slice(-60).map((m) => ({ m: m, t: aiShotStrip(m.text) })).filter((x) => x.t.length >= 12 && x.t.length <= 140);
+    pool.sort((a, b) => (b.t.length - a.t.length) || ((b.m.ts || 0) - (a.m.ts || 0)));
+    const seen = {};
+    pool.forEach((x) => {
+      const key = x.t.slice(0, 24); if (seen[key] || out.length >= 3) return; seen[key] = 1;
+      out.push({ kind: 'quote', tag: AI_SHOT_TAG.quote, text: x.t, sub: 'ta 说 · ' + aiCompYmd(x.m.ts || Date.now()), ts: x.m.ts || Date.now() });
+    });
+    /* ② 亲密升级：当前等级 + 亲密度 + 在一起天数 */
+    out.push({ kind: 'level', tag: AI_SHOT_TAG.level, text: '我们已经走到「' + sm.lv + '」啦♥', sub: '亲密度 ' + sm.pct + '% · 在一起第 ' + sm.days + ' 天', ts: Date.now() });
+    /* ③ 纪念日：从哪天开始 + 第几天 */
+    out.push({ kind: 'anniv', tag: AI_SHOT_TAG.anniv, text: '和 ' + name + ' 在一起的第 ' + sm.days + ' 天', sub: '从 ' + (sm.anniv || '') + ' 开始的我们', ts: Date.now() });
+    return out;
+  }
+  function aiShotWrap(ctx, text, maxW, maxLines) {
+    const src = String(text == null ? '' : text).replace(/\r/g, '').split('\n').map((s) => s.trim()).filter(Boolean).join(' ');
+    const chars = Array.from(src);
+    const NO_HEAD = ' ，。！？、；：）」』”’~～…,.!?;:)♥';
+    const lines = []; let cur = ''; let cut = false;
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i], next = cur + ch;
+      if (cur && ctx.measureText(next).width > maxW && NO_HEAD.indexOf(ch) < 0) {
+        lines.push(cur);
+        if (lines.length >= maxLines) { cut = true; cur = ''; break; }
+        cur = ch;
+      } else cur = next;
+    }
+    if (cur) { if (lines.length < maxLines) lines.push(cur); else cut = true; }
+    if (cut && lines.length) {
+      let last = lines[lines.length - 1];
+      while (last.length > 1 && ctx.measureText(last + '…').width > maxW) last = last.slice(0, -1);
+      lines[lines.length - 1] = last + '…';
+    }
+    return { lines: lines, cut: cut };
+  }
+  function aiShotLayout(ctx, text, font, maxW, maxH, startSize, minSize) {
+    let size = startSize;
+    for (;;) {
+      ctx.font = '800 ' + size + 'px ' + font;
+      const lineH = Math.round(size * 1.5);
+      const maxLines = Math.max(1, Math.floor(maxH / lineH));
+      const r = aiShotWrap(ctx, text, maxW, maxLines);
+      if (!r.cut || size <= minSize) return { lines: r.lines, size: size, lineH: lineH };
+      size -= 4;
+    }
+  }
+  function aiShotCanvas(o, ai) {
+    const W = 1080, H = 1350;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d'); if (!ctx) return c;
+    const cfg = aiCompLoad(ai), theme = aiCompThemeOf(cfg), th = AI_PHOTO_THEME[theme] || AI_PHOTO_THEME.peach;
+    const dark = theme === 'night';
+    const name = String(cfg.callTa || '').trim() || ai.name || 'ta';
+    const nick = name.slice(0, 1) || 'A';
+    const font = '"PingFang SC","Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei",sans-serif';
+    const rr = (x, y, w, h, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
+    /* 1) 底：主题色渐变 + 两团柔光 + 漂浮光点（玻璃质感，纯 Canvas） */
+    let g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, th.a); g.addColorStop(0.55, th.b); g.addColorStop(1, th.c);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    let rg = ctx.createRadialGradient(W * 0.8, H * 0.14, 20, W * 0.8, H * 0.14, 620); rg.addColorStop(0, th.glow); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+    rg = ctx.createRadialGradient(W * 0.12, H * 0.9, 10, W * 0.12, H * 0.9, 520); rg.addColorStop(0, th.glow); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = th.burst; ctx.globalAlpha = dark ? 0.5 : 0.62;
+    [[0.1, 0.12, 26], [0.24, 0.07, 14], [0.68, 0.1, 18], [0.9, 0.16, 22], [0.94, 0.5, 12], [0.06, 0.46, 14], [0.12, 0.78, 10], [0.9, 0.82, 16], [0.52, 0.05, 10]].forEach(([fx, fy, r]) => { ctx.beginPath(); ctx.arc(W * fx, H * fy, r, 0, Math.PI * 2); ctx.fill(); });
+    ctx.globalAlpha = 1;
+    /* 2) 玻璃卡片面板：半透明 + 白描边 + 渐变高光 */
+    const PX = 76, PY = 96, PW = 928, PH = 1158;
+    ctx.save();
+    ctx.shadowColor = dark ? 'rgba(0,0,0,.35)' : 'rgba(120,60,90,.18)'; ctx.shadowBlur = 46; ctx.shadowOffsetY = 18;
+    rr(PX, PY, PW, PH, 64); ctx.fillStyle = dark ? 'rgba(28,24,64,.42)' : 'rgba(255,255,255,.30)'; ctx.fill();
+    ctx.restore();
+    const pg = ctx.createLinearGradient(PX, PY, PX + PW, PY + PH); pg.addColorStop(0, dark ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.42)'); pg.addColorStop(1, dark ? 'rgba(255,255,255,.03)' : 'rgba(255,255,255,.08)');
+    rr(PX, PY, PW, PH, 64); ctx.fillStyle = pg; ctx.fill();
+    rr(PX, PY, PW, PH, 64); ctx.lineWidth = 4; ctx.strokeStyle = dark ? 'rgba(255,255,255,.34)' : 'rgba(255,255,255,.78)'; ctx.stroke();
+    const ink = dark ? '#f6f1ff' : '#3a2b25';
+    const inkSoft = dark ? 'rgba(240,232,255,.72)' : th.date;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    /* 3) 顶部小标 + 头像 + 名字 + 副标签 */
+    ctx.fillStyle = inkSoft; ctx.font = '700 30px ' + font; ctx.fillText('· 名 场 面 ·', 540, 196);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(540, 344, 96, 0, Math.PI * 2); ctx.fillStyle = dark ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.72)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(540, 344, 82, 0, Math.PI * 2); ctx.fillStyle = th.taBg; ctx.fill();
+    ctx.fillStyle = th.taInk; ctx.font = '900 84px ' + font; ctx.fillText(nick, 540, 350);
+    ctx.restore();
+    /* 名字 + 主题色爱心（分开画：爱心用 th.heart，不跟名字一起变黑） */
+    const nmStr = aiPhotoFitText(ctx, name, 700, 56, '900');
+    ctx.font = '900 56px ' + font;
+    const nmW = ctx.measureText(nmStr).width, htW = ctx.measureText('♥').width, hGap = 16;
+    const nmX = 540 - (nmW + hGap + htW) / 2;
+    ctx.textAlign = 'left'; ctx.fillStyle = ink; ctx.fillText(nmStr, nmX, 500);
+    ctx.fillStyle = th.heart; ctx.fillText('♥', nmX + nmW + hGap, 500);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = inkSoft; ctx.font = '600 30px ' + font; ctx.fillText(aiPhotoFitText(ctx, o.sub || '', 760, 30, '600'), 540, 560);
+    /* 4) 金句正文：自动字号 + 自动换行 + 居中对齐在 620~1030 区域 */
+    const qTop = 620, qH = 410, qW = 780;
+    /* 金句才套外层「」；亲密升级 / 纪念日本身就是一句话，不套双层引号 */
+    const full = o.kind === 'quote' ? ('「' + aiShotStrip(o.text) + '」') : aiShotStrip(o.text);
+    const startSize = o.kind === 'quote' ? (full.length <= 24 ? 70 : full.length <= 42 ? 62 : full.length <= 76 ? 54 : 46) : (full.length <= 14 ? 58 : 50);
+    const L = aiShotLayout(ctx, full, font, qW, qH, startSize, 38);
+    ctx.font = '800 ' + L.size + 'px ' + font; ctx.fillStyle = ink;
+    const blockH = L.lines.length * L.lineH;
+    let yy = qTop + (qH - blockH) / 2 + L.lineH / 2;
+    L.lines.forEach((ln) => { ctx.fillText(ln, 540, yy); yy += L.lineH; });
+    /* 5) 分隔线（小爱心）+ 日期 + 品牌 */
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,.25)' : 'rgba(255,255,255,.85)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(392, 1066); ctx.lineTo(508, 1066); ctx.moveTo(572, 1066); ctx.lineTo(688, 1066); ctx.stroke();
+    ctx.fillStyle = th.heart; ctx.font = '700 34px ' + font; ctx.fillText('♥', 540, 1066);
+    const d = new Date(Number(o.ts) || Date.now());
+    const p2 = (n) => (n < 10 ? '0' : '') + n;
+    ctx.fillStyle = ink; ctx.font = '800 42px ' + font; ctx.fillText(d.getFullYear() + ' · ' + p2(d.getMonth() + 1) + ' · ' + p2(d.getDate()), 540, 1136);
+    ctx.fillStyle = inkSoft; ctx.font = '700 28px ' + font; ctx.fillText('昕屿 · XIN ISLE', 540, 1196);
+    return c;
+  }
+  function aiShotMaskEl() {
+    let m = $('#aiShotMask');
+    if (m) return m;
+    m = el('div', 'ai-shot-mask'); m.id = 'aiShotMask'; m.hidden = true;
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', '名场面卡');
+    const panel = el('div', 'ai-shot-panel');
+    const head = el('div', 'ai-shot-head');
+    head.appendChild(el('b', '', '📸 名场面卡'));
+    const xb = el('button', 'icon-btn ai-shot-x', '×'); xb.type = 'button'; xb.dataset.aiShotClose = '1'; xb.setAttribute('aria-label', '关闭'); head.appendChild(xb);
+    panel.appendChild(head);
+    const pick = el('div', 'ai-shot-step'); pick.id = 'aiShotPick';
+    pick.appendChild(el('p', 'ai-shot-lead', '挑一句做成 1080×1350 玻璃金句卡：可以保存到相册，也可以发给朋友～'));
+    const list = el('div', 'ai-shot-list'); list.id = 'aiShotList'; pick.appendChild(list);
+    panel.appendChild(pick);
+    const stage = el('div', 'ai-shot-step'); stage.id = 'aiShotStage'; stage.hidden = true;
+    const img = el('img', 'ai-shot-img'); img.id = 'aiShotImg'; img.alt = '名场面卡预览'; stage.appendChild(img);
+    stage.appendChild(el('p', 'ai-shot-tip', '📱 手机端也可以长按这张图 → 保存到相册'));
+    const acts = el('div', 'ai-shot-acts');
+    const sv = el('button', 'btn btn-primary', '⬇ 保存图片'); sv.type = 'button'; sv.id = 'aiShotSave'; acts.appendChild(sv);
+    const bk = el('button', 'btn btn-ghost', '换一张'); bk.type = 'button'; bk.id = 'aiShotBack'; acts.appendChild(bk);
+    stage.appendChild(acts);
+    panel.appendChild(stage);
+    m.appendChild(panel);
+    m.addEventListener('click', (e) => {
+      const tg = e.target;
+      if (tg === m || (tg.closest && tg.closest('[data-ai-shot-close]'))) { aiShotClose(); return; }
+      const it = tg.closest && tg.closest('[data-ai-shot-idx]');
+      if (it) { const ai = aiShotAi(); const items = aiShotCandidates(ai); const o = items[Number(it.dataset.aiShotIdx)]; if (o) aiShotShow(o, ai); return; }
+      if (tg.closest && tg.closest('#aiShotSave')) { aiShotSave(); return; }
+      if (tg.closest && tg.closest('#aiShotBack')) { const ai = aiShotAi(); if (ai) aiShotOpenList(ai); return; }
+    });
+    document.body.appendChild(m);
+    return m;
+  }
+  function aiShotOpenList(ai) {
+    if (!ai) return;
+    const m = aiShotMaskEl(); m.dataset.aiId = ai.id || ''; aiShotCur = null;
+    const pick = $('#aiShotPick'), stage = $('#aiShotStage'); if (pick) pick.hidden = false; if (stage) stage.hidden = true;
+    const list = $('#aiShotList');
+    if (list) {
+      list.replaceChildren();
+      aiShotCandidates(ai).forEach((it, i) => {
+        const b = el('button', 'ai-shot-item' + (it.kind === 'quote' ? '' : ' is-' + it.kind));
+        b.type = 'button'; b.dataset.aiShotIdx = String(i);
+        b.appendChild(el('span', 'ai-shot-tag', it.tag));
+        b.appendChild(el('span', 'ai-shot-tx', '「' + it.text + '」'));
+        b.appendChild(el('span', 'ai-shot-sub', it.sub));
+        list.appendChild(b);
+      });
+    }
+    m.hidden = false;
+    try { const p = m.querySelector('.ai-shot-panel'); if (p) p.scrollTop = 0; } catch (e) {}
+  }
+  function aiShotShow(o, ai) {
+    if (!o || !ai) return;
+    const m = aiShotMaskEl(); m.dataset.aiId = ai.id || ''; aiShotCur = o;
+    const cv = aiShotCanvas(o, ai);
+    let url = ''; try { url = cv.toDataURL('image/png'); } catch (e) {}
+    const img = $('#aiShotImg'); if (img) img.src = url;
+    const pick = $('#aiShotPick'), stage = $('#aiShotStage'); if (pick) pick.hidden = true; if (stage) stage.hidden = false;
+    m.hidden = false;
+    try { const p = m.querySelector('.ai-shot-panel'); if (p) p.scrollTop = 0; } catch (e) {}
+  }
+  function aiShotClose() { const m = $('#aiShotMask'); if (m) m.hidden = true; aiShotCur = null; }
+  async function aiShotSave() {
+    const m = $('#aiShotMask'); if (!m || m.hidden || !aiShotCur) return;
+    const ai = aiShotAi(); if (!ai) return;
+    const btn = $('#aiShotSave'); if (btn) btn.disabled = true;
+    try {
+      const cv = aiShotCanvas(aiShotCur, ai);
+      const blob = await new Promise((res, rej) => cv.toBlob((b) => b ? res(b) : rej(new Error('卡片编码失败')), 'image/png'));
+      const name = 'xinyu-moment-' + aiCompYmd(Date.now()) + '.png';
+      const bridge = window.XinyuNativeAudio;
+      if (bridge && typeof bridge.saveMediaBase64 === 'function') {
+        const b64 = await blobToBase64(blob);
+        const ok = bridge.saveMediaBase64(b64, 'image/png', name);
+        if (ok) { toast('📸 名场面卡已保存到系统相册', 'ok'); return; }
+      }
+      aiPhotoDownload(blob, name);
+      toast('📸 名场面卡已开始保存到本机', 'ok');
+    } catch (e) { toast((e && e.message) || '保存名场面卡失败，请稍后再试', 'warn'); }
+    finally { if (btn) btn.disabled = false; }
+  }
+  (function aiShotBind() {
+    const btn = $('#btnAiShot');
+    if (btn) btn.addEventListener('click', () => { const ai = state.aiCurrent; if (ai) aiShotOpenList(ai); });
+    const box = $('#aiMessages'); if (!box) return;
+    let t = 0, held = null, xy = null;
+    const cancel = () => { clearTimeout(t); t = 0; held = null; xy = null; };
+    box.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const ai = state.aiCurrent; if (!ai || !aiCompOn(ai)) return;
+      const tg = e.target; if (!tg || !tg.closest) return;
+      const bub = tg.closest('.dm-msg.ai-msg .dm-msg-bubble'); if (!bub) return;
+      if (bub.closest('.ai-comp-miss') || bub.closest('.ai-comp-ny-bubble')) return;
+      cancel(); held = bub; xy = { x: e.clientX, y: e.clientY };
+      t = setTimeout(() => {
+        const txt = aiShotStrip(bub.textContent); held = null; t = 0; xy = null;
+        if (!txt || !state.aiCurrent) return;
+        aiShotShow({ kind: 'quote', tag: AI_SHOT_TAG.quote, text: txt, sub: 'ta 说 · ' + aiCompYmd(Date.now()), ts: Date.now() }, state.aiCurrent);
+      }, 520);
+    }, { passive: true });
+    box.addEventListener('pointermove', (e) => { if (held && xy && (Math.abs(e.clientX - xy.x) > 10 || Math.abs(e.clientY - xy.y) > 10)) cancel(); }, { passive: true });
+    box.addEventListener('pointerup', cancel, { passive: true });
+    box.addEventListener('pointercancel', cancel, { passive: true });
+    box.addEventListener('pointerleave', cancel, { passive: true });
+  })();
+  window.xyApp.aiShotOpenList = aiShotOpenList; window.xyApp.aiShotShow = aiShotShow; window.xyApp.aiShotClose = aiShotClose;
+  window.xyApp.aiShotCandidates = () => aiShotCandidates(state.aiCurrent);
+  window.xyApp.aiShotInfo = () => { const m = $('#aiShotMask'); const cv = (aiShotCur && state.aiCurrent) ? aiShotCanvas(aiShotCur, state.aiCurrent) : null; return { open: !!(m && !m.hidden), cur: aiShotCur ? { kind: aiShotCur.kind, text: aiShotCur.text } : null, w: cv ? cv.width : 0, h: cv ? cv.height : 0, urlLen: cv ? cv.toDataURL('image/png').length : 0 }; };
+
   v34StripFade();
   boot();
 })();
