@@ -1,0 +1,29 @@
+name: Apply v4.0.0 README
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v400b.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify README bundle
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/fXyq2rlht1" -o /tmp/readme.tgz && break
+            echo "curl attempt $i failed, retrying..."
+            sleep 3
+          done
+          test -s /tmp/readme.tgz
+          echo "92d1ab667e251e9f2530d489de20cc9dcaa93c00b3081575d50dbb26d5504bba  /tmp/readme.tgz" | sha256sum -c -
+          tar -xzf /tmp/readme.tgz -C .
+      - name: Commit README
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add -A
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "docs: README v4.0.0 GitHub sync info" && git push; fi
