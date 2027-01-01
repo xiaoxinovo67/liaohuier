@@ -117,6 +117,7 @@
 @keyframes lt-pulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.1)}}
 @keyframes lt-float{0%{opacity:0;transform:translateY(26px) scale(.8)}18%{opacity:1;transform:translateY(0) scale(1.06)}100%{opacity:0;transform:translateY(-230px) scale(1)}}
 @media(max-width:760px){
+  .lt-hero .lt-style-pill{max-width:100%}
   .listen-view{margin-bottom:calc(78px + env(safe-area-inset-bottom,0px));padding:12px 12px 20px}
   .lt-hero{grid-template-columns:1fr;padding:16px;gap:13px;border-radius:18px}
   .lt-hero h2{font-size:20px}
