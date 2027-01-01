@@ -12,7 +12,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.5.1';
+  const APP_VERSION = '4.6.0';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -261,12 +261,12 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.5.1';
+      l.href = 'liquid-dock.css?v=4.6.0';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.5.1';
+    s.src = 'liquid-dock.js?v=4.6.0';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -11667,7 +11667,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-island3d-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'island3d.css?v=4.5.1';
+      l.href = 'island3d.css?v=4.6.0';
       l.dataset.island3dCss = '1';
       document.head.appendChild(l);
     }
@@ -11679,8 +11679,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       s.addEventListener('error', () => rej(new Error('load ' + src)));
       document.head.appendChild(s);
     });
-    loadJs('vendor/three.min.js?v=4.5.1')
-      .then(() => loadJs('island3d.js?v=4.5.1'))
+    loadJs('vendor/three.min.js?v=4.6.0')
+      .then(() => loadJs('island3d.js?v=4.6.0'))
       .then(() => {
         island3dState = 'ready';
         if (island3dWant && window.xyIsland3d) { try { window.xyIsland3d.open(); } catch (e) { fail(); } }
@@ -12210,5 +12210,16 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     plazaInfo: () => window.xyPlaza.info(), plazaOpen: openPlaza,
     lazyInfo: xyLazyInfo, lazyLoad: xyLazyLoad
   };
+  /* ===== v4.6.0（V4-13-1）📱 手机端专项 · AI 伴侣私聊里隐藏顶部重复的跨年条 #nyTopbar =====
+     私聊里已经有 .ai-comp-ny 跨年条 + 聊天头 🎆 入口，顶部的全局跨年条（约 43px）是重复的遮盖；
+     这里只做一件事：跟着 #msgAiPane 的 hidden 属性给 body 加/去 is-ai-chat，CSS 在 ≤760px 下把 #nyTopbar 藏掉。
+     不新增接口、不写存储；离开 AI 私聊（回列表 / 私聊 / 群聊）body 去掉类，跨年条立刻回来。 */
+  function aiChatTopSync() { const p = $('#msgAiPane'); if (document.body) document.body.classList.toggle('is-ai-chat', !!(p && !p.hidden)); }
+  (function aiChatTopWatch() {
+    const p = $('#msgAiPane');
+    if (p) { try { new MutationObserver(aiChatTopSync).observe(p, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) {} }
+    aiChatTopSync();
+  })();
+  window.xyApp.aiChatTopSync = aiChatTopSync;
   boot();
 })();

@@ -2423,3 +2423,7 @@ html[data-fx-off] .ai-day-mask, html[data-fx-off] .ai-day{animation:none}
   #btnAiPanel::after, #btnAiPhone::after{content:''}
   #aiPeerState{white-space:normal; overflow:hidden; text-overflow:clip; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; line-height:1.28}
 }
+/* ===== v4.6.0（V4-13-1）📱 手机端专项 · AI 伴侣私聊隐藏顶部重复的跨年条（聊天里已有 .ai-comp-ny 跨年条 + 头部 🎆 入口） ===== */
+@media (max-width:760px){
+  body.is-ai-chat #nyTopbar{display:none!important}
+}
