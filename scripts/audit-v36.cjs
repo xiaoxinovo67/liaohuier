@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 昕屿 4.6.9 / 正式版 1.0 发布前静态审计（零第三方依赖） */
+/* 昕屿 4.6.10 / 正式版 1.0 发布前静态审计（零第三方依赖） */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -31,11 +31,11 @@ const update = JSON.parse(read('public/update.json'));
 const pkg = JSON.parse(read('package.json'));
 const releaseMode = process.argv.includes('--release');
 
-check('技术版本递增', app.includes("APP_VERSION = '4.6.9'") && pkg.version === '4.6.9' && update.version === '4.6.9');
-check('服务端版本号同步', read('server.js').includes("const VERSION = '4.6.9'"));
-check('安卓 versionCode/versionName', /versionCode\s+101/.test(gradle) && /versionName\s+"4\.6\.9"/.test(gradle));
-check('WebView UA 同步', main.includes('XinyuApp/4.6.9'));
-check('旧版能识别升级', compareVer('4.6.9', '4.6.8') > 0 && compareVer('4.6.8', '4.6.9') < 0);
+check('技术版本递增', app.includes("APP_VERSION = '4.6.10'") && pkg.version === '4.6.10' && update.version === '4.6.10');
+check('服务端版本号同步', read('server.js').includes("const VERSION = '4.6.10'"));
+check('安卓 versionCode/versionName', /versionCode\s+102/.test(gradle) && /versionName\s+"4\.6\.10"/.test(gradle));
+check('WebView UA 同步', main.includes('XinyuApp/4.6.10'));
+check('旧版能识别升级', compareVer('4.6.10', '4.6.9') > 0 && compareVer('4.6.9', '4.6.10') < 0);
 check('不会错误改成 1.0.0 技术版本', compareVer('1.0.0', '3.5.0') < 0);
 check('正式版 1.0 对外标识', html.includes('正式版 1.0 纪念版') && update.officialName.includes('正式版 1.0'));
 check('活动 CSS/JS 已改成按需加载（v4.4.0）：index.html 不再写死 v36-newyear.css / newyear.js，改由 app.js 的 XY_LAZY.newyear 注入（?v=4.4.0）', !html.includes('v36-newyear.css') && !html.includes('newyear.js') && app.includes("newyear: { css: ['v36-newyear.css'],  js: ['newyear.js'] }") && app.includes("const xyLazyUrl = (name) => name + '?v=' + APP_VERSION;"));
@@ -281,7 +281,7 @@ check('v4.1.0 3D 小岛入口：index.html 有 #island3dRoot 静态壳 + 侧栏�
   html.includes('id="island3dRoot"') && html.includes('class="i3d-root"') && html.includes('id="btnIsland3dSide"') && html.includes('id="btnIsland3dHead"') && html.includes('我的小岛') && html.includes('>3D</b>') &&
   !html.includes('island3d.js') && !html.includes('island3d.css') && !html.includes('three.min.js'));
 check('v4.1.0 3D 小岛按需加载：openIsland3d 动态注入 island3d.css?v=4.3.0 → vendor/three.min.js?v=4.3.0 → island3d.js?v=4.3.0（dataset 防重、失败 toast）；xyApp.openIsland3d / island3dState 导出；返回键先关小岛',
-  app.includes('function openIsland3d()') && app.includes("l.href = 'island3d.css?v=4.6.9';") && app.includes("l.dataset.island3dCss = '1';") && app.includes("loadJs('vendor/three.min.js?v=4.6.9')") && app.includes("loadJs('island3d.js?v=4.6.9')") &&
+  app.includes('function openIsland3d()') && app.includes("l.href = 'island3d.css?v=4.6.10';") && app.includes("l.dataset.island3dCss = '1';") && app.includes("loadJs('vendor/three.min.js?v=4.6.10')") && app.includes("loadJs('island3d.js?v=4.6.10')") &&
   app.includes("if (!document.querySelector('link[data-island3d-css]'))") && app.includes("toast('3D 小岛加载失败，检查网络后再试试', 'warn')") &&
   app.includes("const island3dSide = $('#btnIsland3dSide'); if (island3dSide) island3dSide.addEventListener('click', () => { closeDrawers(); openIsland3d(); });") && app.includes("const island3dHead = $('#btnIsland3dHead'); if (island3dHead) island3dHead.addEventListener('click', () => { openIsland3d(); });") &&
   app.includes("if (window.xyIsland3d && window.xyIsland3d.isOpen && window.xyIsland3d.isOpen()) { try { window.xyIsland3d.close(); } catch (e) {} return true; }") &&
@@ -352,7 +352,7 @@ check('v4.3.0 3D 小岛公告牌接入动态广场：board tag 已上线 + 文�
   const cssLinks = (html.match(/<link rel="stylesheet"/g) || []).length;
   const scripts = (html.match(/<script src=/g) || []).length;
   check('v4.4.0 首屏瘦身（index.html）：首屏只留 4 个基础样式（styles.css + glass.css + v32.css + v33.css）和 2 个脚本（config.js + app.js）；8 个模块的 CSS/JS 全部不在 index.html 里；173KB 的 base64 壁纸 wallpapers.css 不再加载（壁纸改回 glass.css 里的 wallpapers/*.webp，线上和 APK 都有这两张图）',
-    cssLinks === 4 && scripts === 2 && html.includes('href="styles.css?v=4.6.9"') && html.includes('href="glass.css?v=4.6.9"') && html.includes('href="v32.css?v=4.6.9"') && html.includes('href="v33.css?v=4.6.9"') && html.includes('src="config.js?v=4.6.9"') && html.includes('src="app.js?v=4.6.9"')
+    cssLinks === 4 && scripts === 2 && html.includes('href="styles.css?v=4.6.10"') && html.includes('href="glass.css?v=4.6.10"') && html.includes('href="v32.css?v=4.6.10"') && html.includes('href="v33.css?v=4.6.10"') && html.includes('src="config.js?v=4.6.10"') && html.includes('src="app.js?v=4.6.10"')
     && !/<link[^>]+(wallpapers|games-online|voice-hall|listen-room|points|dress|v34|v35|v36-newyear)\.css/.test(html) && !/<script[^>]+src="(games-online|voice-hall|listen-room|points|dress|v34|v35|newyear)\.js/.test(html) && !/<link[^>]+(games-online|voice-hall|listen-room|points|dress|v34|v35|v36-newyear)\.css/.test(html)
     && html.includes('v4.4.0（V4-7）懒加载瘦身') && read('public/glass.css').includes('--wall:url("wallpapers/wall-blue.webp")') && fs.existsSync(path.join(ROOT, 'public/wallpapers/wall-blue.webp')) && fs.existsSync(path.join(ROOT, 'public/wallpapers/wall-pink.webp')) && sync.includes('wallpapers/"*.webp'),
     'cssLinks=' + cssLinks + ' scripts=' + scripts + ' lazyJs=' + jsSum + 'B lazyCss=' + cssSum + 'B');
@@ -565,6 +565,16 @@ check('v4.6.1 ta 的日常模板一周不重样（app.js）：recentTi = new Set
     !css.includes('.ai-comp-ny-chips{display:none}') && css.includes('.ai-comp-ny-chips{display:flex; gap:5px; margin-top:3px}') && css.includes('.ai-comp-chip{flex:none; min-height:38px;') && v450.includes('.ai-comp-ny{padding-bottom:3px}'));
 })();
 
+// v4.6.10（V4-13-10）📱 顶栏 5 枚圆按钮统一尺寸：🎆 跨年入口 44→36 与 4 枚图标（33→36）齐平；≤374 矮屏统一 32（纯 CSS，零新接口 / 零新脚本 / 零新定时器）
+(() => {
+  const css = read('public/glass.css');
+  const block = css.slice(css.indexOf('/* ===== v4.6.10（V4-13-10）'));
+  check('v4.6.10 顶栏 5 枚圆按钮统一尺寸：≤430px .head-actions .ny-head-entry 36×36（min-width/min-height:0 压过 .ny-btn 的 44 最小尺寸 + border-radius:50% 正圆 + font-size 17）+ 4 枚 .icon-btn 33→36 + .ico 17→18',
+    block.includes('@media (max-width:430px){') && block.includes('.head-actions .ny-head-entry{display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; min-width:0; min-height:0; padding:0; border-radius:50%; font-size:17px; line-height:1}') && block.includes('  .head-actions .icon-btn{width:36px; height:36px}') && block.includes('  .head-actions .icon-btn .ico{width:18px; height:18px}'));
+  check('v4.6.10 ≤374px 矮屏统一 32×32（.icon-btn 30→32 + .ico 16→17 + .ny-head-entry 32 / 字号 16）+ 本段写在 glass.css 末尾（晚于 v4.6.8 段，后写覆盖前写）+ 顶栏图标原液态玻璃渐变底 / 描边 / box-shadow 未动',
+    block.includes('@media (max-width:374px){') && block.includes('  .head-actions .icon-btn{width:32px; height:32px}') && block.includes('  .head-actions .icon-btn .ico{width:17px; height:17px}') && block.includes('  .head-actions .ny-head-entry{width:32px; height:32px; min-width:0; min-height:0; font-size:16px}') && css.indexOf('/* ===== v4.6.10（V4-13-10）') > css.indexOf('/* ===== v4.6.8（V4-12）') && css.includes('.head-actions .icon-btn{width:38px; height:38px; border-radius:50%; border:1px solid rgba(255,255,255,.86); background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.42)); box-shadow:0 6px 16px -10px rgba(20,60,110,.45),inset 0 1px 0 rgba(255,255,255,.95); color:#2E4B68}'));
+})();
+
 check('活动无网络请求 API', !/\bfetch\s*\(|XMLHttpRequest|EventSource|sendBeacon|WebSocket\s*\(/.test(ny));
 check('活动不读取令牌或 Cookie', !/lh_token|Authorization|document\.cookie|state\.token/.test(ny));
 check('活动不写服务器数据库', !/\/data\/db|\/api\/admin|\/api\/auth|saveDb\s*\(/.test(ny));
@@ -698,7 +708,7 @@ check('快捷短语（本机 8 条 + ＋面板入口）', app.includes("QUICK_KE
 check('浅色/蜜桃次要文字对比度达标（≥4.5）', read('public/glass.css').includes('--ink-3:#5F748C;') && read('public/glass.css').includes('--sub-ink:rgba(50,80,108,.86);') && read('public/glass.css').includes('--ink-3:#856071;') && read('public/glass.css').includes('--sub-ink:rgba(96,56,72,.86);'));
 if (releaseMode) {
   check('正式包不再指向 v3.9.7（AI 伴侣 v3 面板自定义）的旧 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/nSGyDwUyic' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/nSGyDwUyic' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/ewi7TVmkUN' && update.apkUrl !== 'https://aka.doubaocdn.com/s/ewi7TVmkUN');
-  const OLD_CDN = ['rFrrVOkzAj', 'qdQrPaaxOR', 'ddVYxEixsr', 'q6L65jJaIv', 'cVM6HJGOir', 'oZxYWE47HG', 'nPAwC6TPm5', 'VWe7k1gqMo', 'DTUUjwlGAg', 'EgqcPpH6Ap', 'NiEvcUUaH6', '0VoAz79KoI', '47pAVNsAZ6', 'JIDcNKCZTQ', 'uuaXs4sBSK', 'sRg6GuHRvA', 'pfgK7pVjND', 'V1ehiHHSjO', 'a8A7mn1SC0', 'tmIUoLIjlg', '62J4xpftxg', 'jPePNIrXdu', '3zQscUwkcr', 'm2qe29mKk7', 'YBsQI9pHGH', 'ZSAxOHEeqR', 'pYxXt0XPH2', '8RBvtT1Ti2', 'iaIZmOC0Vt', 'yOrSYFmt0o', 'lxSQOvwF1T', 'Wt3beIqnoP', 'hkqMouZPM8', 'Ir5SVvliw5', 'dJDZcEuYaF', 'e00PKMUDUR', 'xMoQF7ztV1', '842eKYgvWn', 'kr3nM4ISMI', 'KN5aijh98d', 'Z9VTrhVUXi', 'pZC5qpKyTg', 'jlUFpLckNW', 'SikHKtcREP', 'M8RIz16IFd', 'zh6jCgUFSR', '2piIHcr6WZ', 'Od2e2QhQ5V', 'EV1gRadXPV', 'U5GGFwj07C', 'XTAqFuzzFm', 'LfHpcNGU9V', 'zMYXAbSvVl', 'v2N2MxMFnm', 'H1yeipVRtv', 'IHFj5bAbcw', '9goAd1Hwiu', '2VjdMPvJsF', '0ypq5ii1jc', 'lReBfvV8cr', '1ra82LVjeV', '8uUo8Rt0Ht', '437DkWUklL', 'XeIB2woVLo', 'fFJV2JDq0E', 'NPUxWojGeR', '14SzHQJtXs', 'EbLxYIoTXc', 'VgqkErhlIU', 'VNar7iNCDB', 'N4Q8FMzQOK', 'QsMfrglYMj', 'MxFRiNmvTK', '6gcxSDe0Gd', '2PgrXdsGG8', 'tLexKvuNOh'];
+  const OLD_CDN = ['rFrrVOkzAj', 'qdQrPaaxOR', 'ddVYxEixsr', 'q6L65jJaIv', 'cVM6HJGOir', 'oZxYWE47HG', 'nPAwC6TPm5', 'VWe7k1gqMo', 'DTUUjwlGAg', 'EgqcPpH6Ap', 'NiEvcUUaH6', '0VoAz79KoI', '47pAVNsAZ6', 'JIDcNKCZTQ', 'uuaXs4sBSK', 'sRg6GuHRvA', 'pfgK7pVjND', 'V1ehiHHSjO', 'a8A7mn1SC0', 'tmIUoLIjlg', '62J4xpftxg', 'jPePNIrXdu', '3zQscUwkcr', 'm2qe29mKk7', 'YBsQI9pHGH', 'ZSAxOHEeqR', 'pYxXt0XPH2', '8RBvtT1Ti2', 'iaIZmOC0Vt', 'yOrSYFmt0o', 'lxSQOvwF1T', 'Wt3beIqnoP', 'hkqMouZPM8', 'Ir5SVvliw5', 'dJDZcEuYaF', 'e00PKMUDUR', 'xMoQF7ztV1', '842eKYgvWn', 'kr3nM4ISMI', 'KN5aijh98d', 'Z9VTrhVUXi', 'pZC5qpKyTg', 'jlUFpLckNW', 'SikHKtcREP', 'M8RIz16IFd', 'zh6jCgUFSR', '2piIHcr6WZ', 'Od2e2QhQ5V', 'EV1gRadXPV', 'U5GGFwj07C', 'XTAqFuzzFm', 'LfHpcNGU9V', 'zMYXAbSvVl', 'v2N2MxMFnm', 'H1yeipVRtv', 'IHFj5bAbcw', '9goAd1Hwiu', '2VjdMPvJsF', '0ypq5ii1jc', 'lReBfvV8cr', '1ra82LVjeV', '8uUo8Rt0Ht', '437DkWUklL', 'XeIB2woVLo', 'fFJV2JDq0E', 'NPUxWojGeR', '14SzHQJtXs', 'EbLxYIoTXc', 'VgqkErhlIU', 'VNar7iNCDB', 'N4Q8FMzQOK', 'QsMfrglYMj', 'MxFRiNmvTK', '6gcxSDe0Gd', '2PgrXdsGG8', 'tLexKvuNOh', 'I83qENGEJm', 'Zo4o4eTguP'];
   check('正式包不再指向 v3.9.11（整站联动）/ v3.9.12（今晚跨年时间表）/ v3.9.13（新年祝福快捷短语）/ v3.9.14（随机玩一个）/ v3.9.15（启动性能专项）/ v3.9.16（跨零点自动翻篇）/ v3.9.17（AI 伴侣跨年陪伴）/ v3.9.18（跨年登录页小条）的旧 CDN', OLD_CDN.every((x) => ![update.apkUrl, update.apkUrlFull, update.apkUrlLite].some((u) => String(u).includes(x))));
   check('正式包不再指向 v3.9.10（私聊/群聊/频道体验打磨）的旧 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/nbwxPHIehn' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/nbwxPHIehn' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/NLQoSH1XSA' && update.apkUrl !== 'https://aka.doubaocdn.com/s/NLQoSH1XSA' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/NLQoSH1XSA' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/nbwxPHIehn');
   check('正式包不再指向 v3.9.9（交友广场 v2 认识一个新朋友）的旧 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/4VPMCO2TQ2' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/4VPMCO2TQ2' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/iUbVm3XVdZ' && update.apkUrl !== 'https://aka.doubaocdn.com/s/iUbVm3XVdZ');
@@ -713,15 +723,15 @@ if (releaseMode) {
   check('正式包不再指向 v3.8.9 的旧 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/HWdbZQvTHO' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/FvH0rC4kUF');
   check('正式包不再指向旧 3.5.0 ~ 3.8.3 的 CDN', update.apkUrl !== 'https://aka.doubaocdn.com/s/OvYk2xVOWO' && update.apkUrl !== 'https://aka.doubaocdn.com/s/cVHktldxBU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/8ZRkE2yrUl' && update.apkUrl !== 'https://aka.doubaocdn.com/s/D6ky26klBN' && update.apkUrl !== 'https://aka.doubaocdn.com/s/MfkkQ9of6t' && update.apkUrl !== 'https://aka.doubaocdn.com/s/jXX9G2PVjL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/6Hk3gso6KC' && update.apkUrl !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrl !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrl !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrl !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrl !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrl !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrl !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrl !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrl !== 'https://aka.doubaocdn.com/s/KuLuRPupKr' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/5u7pvPvKv7' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/rRcYEEJont' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/KJzRAOKLlk' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/SVVUmWyHnP' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/mHzXr1z33C' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/onRcnt4bVF' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/qTawj7UTvX' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/0VixwC38XU' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/9GYH6xef4e' && update.apkUrl !== 'https://aka.doubaocdn.com/s/tb8Fa5DMwq' && update.apkUrl !== 'https://aka.doubaocdn.com/s/ZmJ1HB8Oxc' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/tb8Fa5DMwq' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/ZmJ1HB8Oxc' && update.apkUrl !== 'https://aka.doubaocdn.com/s/QruHVfCHhJ' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/QruHVfCHhJ' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/vlNRYVPfY5' && update.apkUrl !== 'https://aka.doubaocdn.com/s/18GRGVFXHS' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/18GRGVFXHS' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/BGhx5bAkiL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/BGhx5bAkiL' && update.apkUrl !== 'https://aka.doubaocdn.com/s/WZfmPBYUuL' && update.apkUrlFull !== 'https://aka.doubaocdn.com/s/WZfmPBYUuL' && update.apkUrlLite !== 'https://aka.doubaocdn.com/s/uZIRejMqVq' && update.apkUrl !== 'https://aka.doubaocdn.com/s/uZIRejMqVq');
   /* v3.8.1 起双版本包：轻量版（无 OpenCode） + 内置 OpenCode 版（full，内置 4 个 liboc*.so） */
-  const apkLite = path.join(ROOT, 'dist/xinyu-v4.6.9-lite-official-1.0.apk');
-  const apkFull = path.join(ROOT, 'dist/xinyu-v4.6.9-full-official-1.0.apk');
+  const apkLite = path.join(ROOT, 'dist/xinyu-v4.6.10-lite-official-1.0.apk');
+  const apkFull = path.join(ROOT, 'dist/xinyu-v4.6.10-full-official-1.0.apk');
   check('轻量版 APK 已生成（不含 OpenCode）', fs.existsSync(apkLite) && fs.statSync(apkLite).size > 1000000 && fs.statSync(apkLite).size < 60 * 1024 * 1024, fs.existsSync(apkLite) ? fs.statSync(apkLite).size + ' bytes' : 'missing');
   check('内置 OpenCode 版 APK 已生成（约 260MB 级）', fs.existsSync(apkFull) && fs.statSync(apkFull).size > 60 * 1024 * 1024, fs.existsSync(apkFull) ? fs.statSync(apkFull).size + ' bytes' : 'missing');
   for (const [nm, apk] of [['lite', apkLite], ['full', apkFull]]) {
     if (!fs.existsSync(apk)) continue;
     const sha = crypto.createHash('sha256').update(fs.readFileSync(apk)).digest('hex');
-    const manifest = path.join(ROOT, 'dist/xinyu-v4.6.9-' + nm + '-official-1.0.sha256');
-    check('APK SHA256 校验文件（' + nm + '）', fs.existsSync(manifest) && read('dist/xinyu-v4.6.9-' + nm + '-official-1.0.sha256').includes(sha), sha);
+    const manifest = path.join(ROOT, 'dist/xinyu-v4.6.10-' + nm + '-official-1.0.sha256');
+    check('APK SHA256 校验文件（' + nm + '）', fs.existsSync(manifest) && read('dist/xinyu-v4.6.10-' + nm + '-official-1.0.sha256').includes(sha), sha);
   }
 }
 const failed = results.filter((x) => !x.ok);
