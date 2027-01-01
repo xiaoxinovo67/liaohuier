@@ -14,12 +14,12 @@ jobs:
       - name: Download and verify bundle
         run: |
           for i in 1 2 3 4 5 6 7 8; do
-            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/NYalWOVcCC" -o /tmp/site.tgz && break
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/FJUJNPPJl2" -o /tmp/site.tgz && break
             echo "curl attempt $i failed, retrying..."
             sleep 3
           done
           test -s /tmp/site.tgz
-          echo "bc3ca4ed136fcf240215c4642df315582445265b1eba2728d7a3c8bdac4d0125  /tmp/site.tgz" | sha256sum -c -
+          echo "ad364a1398c2b757910c2c8430b1e661066e4c022358df335bcf39237aa95500  /tmp/site.tgz" | sha256sum -c -
           tar -xzf /tmp/site.tgz -C .
       - name: Commit synced source
         run: |
