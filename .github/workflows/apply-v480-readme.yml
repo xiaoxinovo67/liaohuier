@@ -1,0 +1,29 @@
+name: Apply v4.0 final readme
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v480-readme.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify readme bundle
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/iIB4RjL6kw" -o /tmp/readme.tgz && break
+            echo "curl attempt $i failed, retrying..."
+            sleep 3
+          done
+          test -s /tmp/readme.tgz
+          echo "45c70fdf46a22570e942797450d2bd083649a2d85acbac5bc93aee6e094345ca  /tmp/readme.tgz" | sha256sum -c -
+          tar -xzf /tmp/readme.tgz -C .
+      - name: Commit readme
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add -A
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "docs: xinyu v4.0 大版本收官总结（README 顶部）" && git push; fi
