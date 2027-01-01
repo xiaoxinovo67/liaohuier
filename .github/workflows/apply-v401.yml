@@ -1,0 +1,29 @@
+name: Apply v4.0.1 bundle
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v401.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify bundle
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/kxjET2ifVl" -o /tmp/site.tgz && break
+            echo "curl attempt $i failed, retrying..."
+            sleep 3
+          done
+          test -s /tmp/site.tgz
+          echo "f4063118d4995d1d1f94b3b47c9428f7b11c650e30a0b6487a7113fb0ae76722  /tmp/site.tgz" | sha256sum -c -
+          tar -xzf /tmp/site.tgz -C .
+      - name: Commit synced source
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add -A
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v4.0.1（V4-2 AI 伴侣 2.0 ② · 🧠 记忆卡）" && git push; fi
