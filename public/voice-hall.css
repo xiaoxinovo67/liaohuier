@@ -166,3 +166,22 @@
 .vh-pass-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 .vh-pass-row .vh-input{flex:1;min-width:180px;height:36px;font-size:12px}
 .vh-pass-row span{font-size:10.5px;color:var(--ink-3)}
+
+/* ===== v4.6.4（V4-13-7）📱 手机端语音厅 · 创建输入框提示语全展示 =====
+   问题：390/360 屏上「给语音厅起个名字，比如：周五闲聊局」被右边「创建语音厅」按钮挤到只剩 153~183px，提示语被截掉 55~85px。
+   改法：≤480px 时输入框独占一整行（310px 宽，提示语 238px 完整显示），按钮换到下一行也占满整行（手指更好点）。 */
+@media (max-width:480px){
+  .vh-create-row .vh-input{flex:1 1 100%;width:100%;min-width:0}
+  .vh-create-row .vh-btn{flex:1 1 100%;width:100%}
+  /* 活跃语音厅卡片：390/360 屏上副标题「房间 884825 · 房主 小屿 · 麦位 1/8」原来被截 51~81px、长房名被截 86~116px。
+     改成上下两行：第一行 头像 + 房名（最多两行）+ 房间信息（可折行，不截断）；第二行 在线人数 …… 进入按钮（44px 高好点）。 */
+  .vh-room-card{flex-wrap:wrap;row-gap:9px;padding:12px 13px}
+  .vh-room-card-main{flex:1 1 100%;width:100%}
+  .vh-room-card-info{flex:1;min-width:0}
+  .vh-room-card-info b{max-width:none;white-space:normal;overflow:hidden;text-overflow:clip;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all;overflow-wrap:anywhere}
+  .vh-room-card-info span{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+  .vh-room-card-side{flex:1 1 100%;width:100%;justify-content:space-between}
+  .vh-room-card-side .vh-btn{flex:none;min-height:44px;padding:0 22px;font-size:13.5px;border-radius:12px}
+  /* 房间内顶部房名：原来 max-width:180px 单行省略号，长房名被截 62px → 最多两行完整显示 */
+  .vh-room-title b{max-width:100%;white-space:normal;overflow:hidden;text-overflow:clip;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all;overflow-wrap:anywhere}
+}
