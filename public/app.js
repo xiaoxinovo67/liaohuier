@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '3.9.29';
+  const APP_VERSION = '3.9.30';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=3.9.29';
+      l.href = 'liquid-dock.css?v=3.9.30';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=3.9.29';
+    s.src = 'liquid-dock.js?v=3.9.30';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -5860,9 +5860,11 @@
       box.replaceChildren(el('div', 'dm-empty' + (comp ? ' ai-comp-empty' : ''), comp ? ('和「' + state.aiCurrent.name + '」的悄悄话还没开始，先说句“在吗”吧～') : '还没有聊天记录，发一句试试看（点右上角「面板」能改人设、换模型、设谁能 @ 它）。'));
       if (comp && state.aiCurrent && state.aiPoke && state.aiPoke.id === state.aiCurrent.id && Date.now() - state.aiPoke.ts < 3400) box.appendChild(el('div', 'ai-comp-poke-pill', '👉 你戳了戳 ' + state.aiCurrent.name + ' · ' + state.aiPoke.text));
       if (nyBub) box.appendChild(aiCompNyBubbleRow(state.aiCurrent));
-      /* v3.9.29（NY-30）和 ta 的 2027 第一张合照：元旦三天每个 AI 好友一张（纯本机，排在新年红包条上面） */
+      /* v3.9.30（NY-32）和 ta 猜拳 · 新年彩头：一张入口条（排在卡片区最上面，最显眼；纯本机） */
+      if (comp && aiRpsInWindow()) box.appendChild(aiRpsRowEl(state.aiCurrent));
+      /* v3.9.30（NY-30）和 ta 的 2027 第一张合照：元旦三天每个 AI 好友一张（纯本机，排在新年红包条上面） */
       if (comp && aiPhotoInWindow()) box.appendChild(aiPhotoRowEl(state.aiCurrent));
-      /* v3.9.29（NY-29）2027 新年红包：元旦三天（1-1 00:00 ~ 1-4 00:00）每个 AI 好友一个（纯本机，排在开年签条上面） */
+      /* v3.9.30（NY-29）2027 新年红包：元旦三天（1-1 00:00 ~ 1-4 00:00）每个 AI 好友一个（纯本机，排在开年签条上面） */
       if (comp && aiRedInWindow()) box.appendChild(aiRedRowEl(state.aiCurrent));
       if (comp && aiSignInWindow()) box.appendChild(aiSignRowEl(state.aiCurrent));
       if (comp && aiLetterInWindow()) box.appendChild(aiCompLetterRow(state.aiCurrent));
@@ -5904,18 +5906,22 @@
       }
       if (state.aiPoke && state.aiPoke.id === state.aiCurrent.id && Date.now() - state.aiPoke.ts < 3400) frag.appendChild(el('div', 'ai-comp-poke-pill', '👉 你戳了戳 ' + state.aiCurrent.name + ' · ' + state.aiPoke.text));
       if (nyBub) frag.appendChild(aiCompNyBubbleRow(state.aiCurrent));
-      /* v3.9.29（NY-30）和 ta 的 2027 第一张合照：元旦三天每个 AI 好友一张（纯本机，排在新年红包条上面） */
+      /* v3.9.30（NY-32）和 ta 猜拳 · 新年彩头：一张入口条（排在卡片区最上面，最显眼；纯本机） */
+      if (aiRpsInWindow()) frag.appendChild(aiRpsRowEl(state.aiCurrent));
+      /* v3.9.30（NY-30）和 ta 的 2027 第一张合照：元旦三天每个 AI 好友一张（纯本机，排在新年红包条上面） */
       if (aiPhotoInWindow()) frag.appendChild(aiPhotoRowEl(state.aiCurrent));
-      /* v3.9.29（NY-29）2027 新年红包：元旦三天每个 AI 好友一个（纯本机，排在开年签条上面） */
+      /* v3.9.30（NY-29）2027 新年红包：元旦三天每个 AI 好友一个（纯本机，排在开年签条上面） */
       if (aiRedInWindow()) frag.appendChild(aiRedRowEl(state.aiCurrent));
-      /* v3.9.29（NY-28）2027 开年签：元旦第一周每天一支（纯本机，排在信封卡上面） */
+      /* v3.9.30（NY-28）2027 开年签：元旦第一周每天一支（纯本机，排在信封卡上面） */
       if (aiSignInWindow()) frag.appendChild(aiSignRowEl(state.aiCurrent));
-      /* v3.9.29（NY-26）元旦来信：消息流末尾一张信封卡（1-1 00:00 ~ 1-4 00:00，纯本机） */
+      /* v3.9.30（NY-26）元旦来信：元旦三天一张信封卡（1-1 00:00 ~ 1-4 00:00，纯本机） */
       if (aiLetterInWindow()) frag.appendChild(aiCompLetterRow(state.aiCurrent));
     }
     box.replaceChildren(frag);
     aiCompApply();
     box.scrollTop = box.scrollHeight;
+    /* v3.9.30（NY-32）元旦当天 ta 的零点祝福气泡：卡片最多有 5 张（猜拳/合照/红包/开年签/信封卡），会把气泡顶出首屏——滚到底后再把气泡带回可见区（滚到它刚好露出来） */
+    if (nyBub) { const nb = box.querySelector('.ai-comp-ny-bubble'); if (nb && nb.scrollIntoView) { try { nb.scrollIntoView({ block: 'nearest' }); } catch (e) {} } }
   }
   /* ===== v3.9.5（NY-6）AI 伴侣私聊形态 v1：界面 + 本机数据，零新接口 =====
      默认对每个 AI 好友生效（xy_ai_comp_<id> 里 off:true 才关掉，关掉即原样普通 AI 私聊）。
@@ -6085,7 +6091,7 @@
     const bar = el('div', 'ai-comp-bar'); const fill = el('i'); fill.style.width = s.pct + '%'; bar.appendChild(fill); main.appendChild(bar);
     const mrow = el('div', 'ai-comp-moodrow');
     mrow.appendChild(el('span', 'ai-comp-mood', m.emoji + ' ' + m.state + ' · ' + m.mood));
-    /* v3.9.29（NY-31）元旦四件套集齐（1-1 ~ 1-4）：mood 行多一枚金色小胶囊（没集齐不出现，不占位） */
+    /* v3.9.30（NY-31）元旦四件套集齐（1-1 ~ 1-4）：mood 行多一枚金色小胶囊（没集齐不出现，不占位） */
     const kitS = nyKitState(ai.id);
     if (kitS.inWindow && kitS.celebrated) { const kb = el('span', 'ai-comp-kit', '🏅 元旦四件套'); kb.id = 'aiCompKit'; kb.title = '元旦四件套：ta 的元旦来信 · 开年签 · 新年红包 · 第一张合照 全收齐啦'; mrow.appendChild(kb); }
     /* v3.9.7 NY-8：纪念日胶囊兼「伴侣设定」入口（点一下打开面板并滚到 💞 伴侣设定） */
@@ -6150,7 +6156,7 @@
       return;
     }
     const chipsList = ph === 'eve' ? AI_COMP_NY_EVE_SAYS : AI_COMP_NY_DAY_SAYS;
-    const kitDone = ph === 'day' && nyKitState(ai.id).celebrated;   /* v3.9.29 NY-31：元旦当天四件套集齐后标题变「🏅 元旦四件套集齐 · 和 <ta> 的 2027 开门红」 */
+    const kitDone = ph === 'day' && nyKitState(ai.id).celebrated;   /* v3.9.30 NY-31：元旦当天四件套集齐后标题变「🏅 元旦四件套集齐 · 和 <ta> 的 2027 开门红」 */
     const sig = ph + '|' + ai.id + '|' + (kitDone ? 'kit|' : '') + chipsList.map((c) => c[1]).join('|');
     if (bar.dataset.sig === sig && !bar.hidden) {
       const cd0 = $('#aiCompNyCd'); if (cd0 && ph === 'eve') cd0.textContent = aiCompNyHms(aiCompNyLeft(t));
@@ -6184,7 +6190,7 @@
     if (ph === 'eve') { const cd = $('#aiCompNyCd'); if (cd) cd.textContent = aiCompNyHms(aiCompNyLeft(t)); }
     if (t >= AI_COMP_NY_END) aiCompNyStop();
   }
-  /* ===== v3.9.29（NY-26）💌 ta 的元旦来信：AI 伴侣私聊里的元旦限定手写信（1-1 00:00 ~ 1-4 00:00，纯本机生成 · 零新接口） =====
+  /* ===== v3.9.30（NY-26）💌 ta 的元旦来信：AI 伴侣私聊里的元旦限定手写信（1-1 00:00 ~ 1-4 00:00，纯本机生成 · 零新接口） =====
      入口：AI 伴侣私聊消息流末尾一张「💌 阿澈 的元旦来信」信封卡（未读有红点）→ 点开全屏信纸浮层；「💗 收下这封信」+5 亲密值（只加一次）。
      信的内容由 ta 的名字 / 称呼 / 关系 / 语气 / 在一起天数 / 聊了多少句 / 连续天数 / 戳一戳次数 拼出来，全在本机，不发任何请求。 */
   const AI_LETTER_START = Date.parse('2027-01-01T00:00:00+08:00');
@@ -6203,7 +6209,7 @@
   };
   let aiLetterAiId = '';
   function aiLetterInWindow(now) { const t = now == null ? Date.now() : now; return t >= AI_LETTER_START && t < AI_LETTER_END; }
-  /* v3.9.29（NY-27）回信：xy_ai_letter2027_<id> 从「纯数字时间戳」升级成 JSON {readAt, reply, replyAt}，旧格式照样认 */
+  /* v3.9.30（NY-27）回信：xy_ai_letter2027_<id> 从「纯数字时间戳」升级成 JSON {readAt, reply, replyAt}，旧格式照样认 */
   function aiLetterState(aiId) {
     try {
       const raw = localStorage.getItem(AI_LETTER_PREFIX + aiId);
@@ -6258,7 +6264,7 @@
     b.appendChild(el('span', 'ai-letter-go', st.reply ? '✉️ 已回信' : (seen ? '♥ 再看' : '拆开 ›')));
     return b;
   }
-  /* v3.9.29（NY-27）回信：收下信以后可以回一封（≤120 字）——没写过显示「✍️ 给 ta 回一封」，写过显示「你的回信」小卡片 */
+  /* v3.9.30（NY-27）回信：收下信以后可以回一封（≤120 字）——没写过显示「✍️ 给 ta 回一封」，写过显示「你的回信」小卡片 */
   function aiLetterReplyEls(ai, st) {
     const frag = document.createDocumentFragment();
     if (st && st.reply) {
@@ -6357,12 +6363,12 @@
     if (btn) { btn.classList.add('is-read'); btn.textContent = gain > 0 ? ('♥ 收好了 · 亲密值 +' + gain) : '♥ 收好了'; }
     if (note) note.textContent = (gain > 0 ? ('💗 这封信让亲密度 +' + gain + ' · 现在是 ' + cfg.pts + '%（' + lv + '）') : '💗 你们已经是 100% 的灵魂伴侣啦') + (lv !== beforeLv ? (' · 升级到「' + lv + '」啦') : '');
     toast('💗 收下了 ' + ai.name + ' 的元旦信' + (gain > 0 ? ' · 亲密值 +' + gain : '') + (lv !== beforeLv ? ' · 升级「' + lv + '」' : ''));
-    nyKitAfter(ai.id);   /* v3.9.29 NY-31：元旦四件套集章（第 1 件：来信） */
+    nyKitAfter(ai.id);   /* v3.9.30 NY-31：元旦四件套集章（第 1 件：来信） */
     const cardNow = m.querySelector('.ai-letter');
     if (cardNow && !$('#aiLetterReplyBtn', cardNow) && !$('#aiLetterReplyBox', cardNow) && !$('#aiLetterReplyQuote', cardNow)) cardNow.appendChild(aiLetterReplyEls(ai, aiLetterState(id)));
     if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
   }
-  /* ===== v3.9.29（NY-28）🎋 2027 开年签：AI 伴侣私聊里的元旦第一周小玩法（1-1 00:00 ~ 1-8 00:00，纯本机 · 零新接口） =====
+  /* ===== v3.9.30（NY-28）🎋 2027 开年签：AI 伴侣私聊里的元旦第一周小玩法（1-1 00:00 ~ 1-8 00:00，纯本机 · 零新接口） =====
      入口：AI 伴侣私聊消息流里（信封卡上面）一张「🎋 2027 开年签」玻璃条 → 点开全屏签筒浮层；
      点「🎋 摇一摇」→ 签筒晃一晃 → 抽出今天的一支签（每天一签，本机按天记在 xy_ny_sign2027）；
      签面：签级 + 签题 + 四句签诗 + 解签 + 宜 / 忌 + 幸运色 / 幸运数字；「💬 让 ta 解签」= 把签发进聊天，ta 亲自帮你解（复用 sendAiMessage）。 */
@@ -6488,7 +6494,7 @@
       aiSignSaveState(st);
       const sg = AI_SIGNS[idx];
       toast('🎋 抽到了：' + sg.rank + ' · ' + sg.title);
-      nyKitAfter(ai.id);   /* v3.9.29 NY-31：元旦四件套集章（第 2 件：开年签） */
+      nyKitAfter(ai.id);   /* v3.9.30 NY-31：元旦四件套集章（第 2 件：开年签） */
       if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
     }
     aiSignPaint(ai);
@@ -6505,7 +6511,7 @@
     toast('🎋 签已经递给 ' + ai.name + ' 啦');
   }
 
-  /* ===== v3.9.29（NY-29）🧧 2027 新年红包：AI 伴侣私聊元旦三天小玩法（1-1 00:00 ~ 1-4 00:00，纯本机 · 零新接口） =====
+  /* ===== v3.9.30（NY-29）🧧 2027 新年红包：AI 伴侣私聊元旦三天小玩法（1-1 00:00 ~ 1-4 00:00，纯本机 · 零新接口） =====
      入口：AI 伴侣私聊消息流里（开年签条上面）一张「🧧 2027 新年红包」玻璃条 → 点开全屏红包浮层；
      点「🧧 拆红包」→ 红封套晃一晃 → 拆出一个压岁金额 + 一句吉祥话（每个 AI 好友一个，本机记在 xy_ny_red2027_<aiId>）；
      「💬 跟 ta 说声谢谢」= 把谢谢发进聊天，ta 会接着回你（复用 sendAiMessage）。 */
@@ -6617,7 +6623,7 @@
       aiRedSaveState(ai.id, st);
       const rd = AI_REDS[idx];
       toast('🧧 拆到 ¥' + rd.amt + ' · ' + rd.word);
-      nyKitAfter(ai.id);   /* v3.9.29 NY-31：元旦四件套集章（第 3 件：新年红包） */
+      nyKitAfter(ai.id);   /* v3.9.30 NY-31：元旦四件套集章（第 3 件：新年红包） */
       if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
     }
     aiRedPaint(ai);
@@ -6634,7 +6640,7 @@
     toast('🧧 谢谢已经递给 ' + ai.name + ' 啦');
   }
 
-  /* ===== v3.9.29（NY-30）📸 和 ta 的 2027 第一张合照：AI 伴侣私聊元旦三天小玩法（1-1 00:00 ~ 1-4 00:00，纯本机 · 零新接口） =====
+  /* ===== v3.9.30（NY-30）📸 和 ta 的 2027 第一张合照：AI 伴侣私聊元旦三天小玩法（1-1 00:00 ~ 1-4 00:00，纯本机 · 零新接口） =====
      入口：AI 伴侣私聊消息流里（新年红包条上面）一张「📸 和 ta 的 2027 第一张合照」玻璃条 → 点开全屏拍立得浮层；
      「📸 收下这张合照」= 收进你的 2027 相册（+5 亲密值，每个 AI 好友一张，本机记在 xy_ny_photo2027_<aiId>）；
      「⬇ 保存到相册」= Canvas 在本机画一张 1080×1350 拍立得照片（系统相册 / 本机下载）；「💬 给 ta 看看」= 把合照拿给 ta 看（复用 sendAiMessage）。 */
@@ -6756,7 +6762,7 @@
     st.at = Date.now(); aiPhotoSaveState(ai.id, st);
     const lv = aiCompLv(Math.round(Number(cfg.pts) || 0));
     toast('📸 合照收好啦' + (gain > 0 ? ' · 亲密值 +' + gain : '') + (lv !== beforeLv ? ' · 升级「' + lv + '」' : ''));
-    nyKitAfter(ai.id);   /* v3.9.29 NY-31：元旦四件套集章（第 4 件：第一张合照） */
+    nyKitAfter(ai.id);   /* v3.9.30 NY-31：元旦四件套集章（第 4 件：第一张合照） */
     aiPhotoPaint(ai);
     if (state.aiCurrent && state.aiCurrent.id === ai.id) renderAiMessages();
   }
@@ -6842,7 +6848,7 @@
     finally { if (btn) btn.disabled = false; }
   }
 
-  /* ===== v3.9.29（NY-31）🎁 元旦四件套 · 集章：AI 伴侣私聊元旦三天小玩法（1-1 00:00 ~ 1-4 00:00，纯本机 · 零新接口） =====
+  /* ===== v3.9.30（NY-31）🎁 元旦四件套 · 集章：AI 伴侣私聊元旦三天小玩法（1-1 00:00 ~ 1-4 00:00，纯本机 · 零新接口） =====
      四件套 = 💌 ta 的元旦来信 + 🎋 2027 开年签 + 🧧 2027 新年红包 + 📸 和 ta 的 2027 第一张合照（都只看各自的本机记录，不发请求）。
      每收下一件 → 追加一条小提示 toast「🎁 元旦四件套 1/4 · 还差 …」；四件全收齐 → 庆祝 toast「🎉 元旦四件套集齐啦！和 <ta> 的 2027 开门红 🏅」
      + 本机记 xy_ny_kit2027_<aiId> = {at} + 伴侣卡 mood 行多一枚金色小胶囊「🏅 元旦四件套」+（元旦当天）跨年条标题变「🏅 元旦四件套集齐 · 和 <ta> 的 2027 开门红」。 */
@@ -6876,6 +6882,122 @@
     if (st.celebrated) return;
     try { localStorage.setItem(NY_KIT_PREFIX + aiId, JSON.stringify({ at: Date.now() })); } catch (e) {}
     toast('🎉 元旦四件套集齐啦！和 ' + nyKitAiName(ai) + ' 的 2027 开门红 🏅');
+  }
+
+  /* ===== v3.9.30（NY-32）✊✌️🖐️ 和 ta 猜拳：AI 伴侣私聊元旦三天小玩法（1-1 00:00 ~ 1-4 00:00，纯本机 · 零新接口） =====
+     石头剪刀布，点一下就出结果：赢 → 新年彩头（每天第一胜亲密值 +2）；输/平 → ta 按语气回一句；战绩存本机 xy_ny_rps2027_<aiId> = { w, l, t, streak, best, winDay, at }。 */
+  const AI_RPS_START = Date.parse('2027-01-01T00:00:00+08:00');
+  const AI_RPS_END = Date.parse('2027-01-04T00:00:00+08:00');
+  const AI_RPS_PREFIX = 'xy_ny_rps2027_';
+  const AI_RPS_KEYS = ['rock', 'scissors', 'paper'];
+  const AI_RPS_EMOJI = { rock: '✊', scissors: '✌️', paper: '🖐️' };
+  const AI_RPS_NAMES = { rock: '石头', scissors: '剪刀', paper: '布' };
+  const AI_RPS_BEAT = { rock: 'scissors', scissors: 'paper', paper: 'rock' };
+  const AI_RPS_SAYS = {
+    soft: { win: '你赢啦～ 新年彩头都归你 🎉', lose: '嘿嘿，这次我赢啦～ 抱抱，下一局你肯定行', tie: '心有灵犀呀，我们出的一样～' },
+    norm: { win: '哇，被你猜中了！彩头给你 🎉', lose: '我赢咯～ 再来一局？', tie: '平局！再来一局定输赢～' },
+    clingy: { win: '呜… 输给你了，你要请我吃糖 🍬', lose: '耶！我赢啦～ 快夸夸我 😝', tie: '我们好有默契呀～ ♥' }
+  };
+  let aiRpsAiId = '';
+  let aiRpsLast = null;
+  function aiRpsInWindow(now) { const t = now == null ? Date.now() : now; return t >= AI_RPS_START && t < AI_RPS_END; }
+  function aiRpsState(aiId) {
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(AI_RPS_PREFIX + aiId) || 'null'); } catch (e) {}
+    return { w: Math.max(0, Number(o && o.w) || 0), l: Math.max(0, Number(o && o.l) || 0), t: Math.max(0, Number(o && o.t) || 0), streak: Math.max(0, Number(o && o.streak) || 0), best: Math.max(0, Number(o && o.best) || 0), winDay: (o && o.winDay) || '', at: Number(o && o.at) || 0 };
+  }
+  function aiRpsSaveState(aiId, st) { try { localStorage.setItem(AI_RPS_PREFIX + aiId, JSON.stringify({ w: st.w, l: st.l, t: st.t, streak: st.streak, best: st.best, winDay: st.winDay, at: st.at })); } catch (e) {} }
+  function aiRpsAiName(ai) { const callTa = String(aiCompCfg(ai.id).callTa || '').trim(); return callTa || ai.name; }
+  function aiRpsCurAi() { const id = aiRpsAiId; return (state.ais || []).find((x) => x.id === id) || (state.aiCurrent && state.aiCurrent.id === id ? state.aiCurrent : null); }
+  function aiRpsRowSub(ai) {
+    const st = aiRpsState(ai.id), n = st.w + st.l + st.t;
+    if (!n) return '石头剪刀布 · 赢了 ta 给你发新年彩头';
+    return '已玩 ' + n + ' 局 · 你赢 ' + st.w + ' · ' + aiRpsAiName(ai) + ' 赢 ' + st.l + ' · 平 ' + st.t + (st.streak >= 2 ? ' · 🔥 连胜 ' + st.streak : '');
+  }
+  function aiRpsRowEl(ai) {
+    const b = el('button', 'ai-rps-row'); b.type = 'button'; b.id = 'aiRpsRow'; b.dataset.aiRpsOpen = '1';
+    b.setAttribute('aria-label', '和 ' + aiRpsAiName(ai) + ' 猜拳赢新年彩头');
+    b.appendChild(el('span', 'ai-rps-ico', '✊'));
+    const tx = el('span', 'ai-rps-tx');
+    tx.appendChild(el('b', 'ai-rps-t', '和 ' + aiRpsAiName(ai) + ' 猜拳 · 新年彩头'));
+    tx.appendChild(el('span', 'ai-rps-sub', aiRpsRowSub(ai)));
+    b.appendChild(tx);
+    b.appendChild(el('span', 'ai-rps-go', '去猜拳 ›'));
+    return b;
+  }
+  function aiRpsSyncRow(ai) { const sub = document.querySelector('#aiRpsRow .ai-rps-sub'); if (sub && ai) sub.textContent = aiRpsRowSub(ai); }
+  function aiRpsPaint(ai) {
+    const m = $('#aiRpsMask'); if (!m) return;
+    const nm = aiRpsAiName(ai), cfg = aiCompLoad(ai), tone = AI_RPS_SAYS[cfg && cfg.tone] ? cfg.tone : 'norm';
+    const st = aiRpsState(ai.id), last = aiRpsLast, today = dayKey(Date.now());
+    const card = el('div', 'ai-rps');
+    const x = el('button', 'ai-rps-x', '×'); x.type = 'button'; x.dataset.aiRpsClose = '1'; x.setAttribute('aria-label', '收起猜拳');
+    card.append(x, el('div', 'ai-rps-top', '2027 · 猜拳 · 昕屿'), el('h3', 'ai-rps-h', '✊✌️🖐️ 和 ' + nm + ' 猜拳'));
+    const stage = el('div', 'ai-rps-stage');
+    const me = el('div', 'ai-rps-side'); me.appendChild(el('span', 'ai-rps-who', '你'));
+    const mh = el('span', 'ai-rps-hand' + (last ? ' is-pop' : ''), last ? AI_RPS_EMOJI[last.me] : '❔'); me.appendChild(mh);
+    const ta = el('div', 'ai-rps-side'); ta.appendChild(el('span', 'ai-rps-who', nm));
+    const th = el('span', 'ai-rps-hand' + (last ? ' is-pop' : ''), last ? AI_RPS_EMOJI[last.ta] : '❔'); ta.appendChild(th);
+    stage.append(me, el('span', 'ai-rps-vs', 'VS'), ta);
+    card.appendChild(stage);
+    if (last) {
+      const rt = last.res === 'win' ? '🎉 你赢啦！' : (last.res === 'lose' ? (nm + ' 赢啦～') : '🤝 平局！');
+      card.appendChild(el('div', 'ai-rps-res is-' + last.res, '你出 ' + AI_RPS_NAMES[last.me] + ' ' + AI_RPS_EMOJI[last.me] + ' · ' + nm + ' 出 ' + AI_RPS_NAMES[last.ta] + ' ' + AI_RPS_EMOJI[last.ta] + ' → ' + rt));
+      card.appendChild(el('p', 'ai-rps-say', '「' + AI_RPS_SAYS[tone][last.res] + '」'));
+    } else {
+      card.appendChild(el('p', 'ai-rps-tip', '选一个出拳，看看 ' + nm + ' 会出什么～'));
+    }
+    card.appendChild(el('div', 'ai-rps-score', '你 ' + st.w + ' 胜 · ' + nm + ' ' + st.l + ' 胜 · 平 ' + st.t + ' 局' + (st.streak >= 2 ? ' · 🔥 ' + st.streak + ' 连胜' : '')));
+    const btns = el('div', 'ai-rps-btns');
+    AI_RPS_KEYS.forEach((k) => {
+      const b = el('button', 'ai-rps-btn'); b.type = 'button'; b.dataset.aiRpsPick = k;
+      b.appendChild(el('span', 'ai-rps-bj', AI_RPS_EMOJI[k])); b.appendChild(el('span', 'ai-rps-bn', AI_RPS_NAMES[k]));
+      btns.appendChild(b);
+    });
+    card.appendChild(btns);
+    card.appendChild(el('p', 'ai-rps-foot', st.winDay === today ? '今天的彩头已经收下啦～ 继续玩，赢了照样记战绩' : '赢一局就收下新年彩头 · 每天第一胜亲密值 +2'));
+    m.replaceChildren(card);
+  }
+  function aiRpsOpen(ai) {
+    if (!ai) return;
+    let m = $('#aiRpsMask');
+    if (!m) {
+      m = el('div', 'ai-rps-mask'); m.id = 'aiRpsMask'; m.hidden = true; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', '和 ta 猜拳');
+      m.addEventListener('click', (e) => {
+        if (e.target === m || e.target.closest('[data-ai-rps-close]')) { aiRpsClose(); return; }
+        const p = e.target.closest('[data-ai-rps-pick]'); if (p) aiRpsPick(p.dataset.aiRpsPick);
+      });
+      document.body.appendChild(m);
+    }
+    aiRpsAiId = ai.id; aiRpsLast = null;
+    aiRpsPaint(ai); m.hidden = false;
+  }
+  function aiRpsClose() { const m = $('#aiRpsMask'); if (m) m.hidden = true; aiRpsAiId = ''; aiRpsLast = null; }
+  function aiRpsTaPick() { return AI_RPS_KEYS[Math.floor(Math.random() * 3) % 3]; }
+  function aiRpsJudge(me, ta) { return me === ta ? 'tie' : (AI_RPS_BEAT[me] === ta ? 'win' : 'lose'); }
+  function aiRpsPick(me) {
+    const m = $('#aiRpsMask'); if (!m || m.hidden || !aiRpsAiId || AI_RPS_KEYS.indexOf(me) < 0) return;
+    const ai = aiRpsCurAi(); if (!ai) { aiRpsClose(); return; }
+    const nm = aiRpsAiName(ai), ta = aiRpsTaPick(), res = aiRpsJudge(me, ta);
+    const st = aiRpsState(ai.id), today = dayKey(Date.now());
+    st.at = Date.now();
+    if (res === 'win') { st.w++; st.streak++; if (st.streak > st.best) st.best = st.streak; } else if (res === 'lose') { st.l++; st.streak = 0; } else { st.t++; }
+    let gain = 0;
+    if (res === 'win' && st.winDay !== today) {
+      st.winDay = today;
+      const cfg = aiCompLoad(ai), before = Math.round(Number(cfg.pts) || 0), beforeLv = aiCompLv(before);
+      gain = Math.min(2, Math.max(0, 100 - before));
+      if (gain > 0) { cfg.pts = before + gain; aiCompSave(ai.id, cfg); state.aiCompPlus = { id: ai.id, at: Date.now(), n: gain }; }
+      const lv = aiCompLv(Math.round(Number(cfg.pts) || 0));
+      toast('🎉 赢了 ' + nm + ' 一局 · 新年彩头到手' + (gain > 0 ? ' · 亲密值 +' + gain : '') + (lv !== beforeLv ? ' · 升级「' + lv + '」' : ''));
+    } else if (res === 'win') {
+      toast('🎉 又赢 ' + nm + ' 一局！' + (st.streak >= 2 ? ' 🔥 ' + st.streak + ' 连胜' : ''));
+    }
+    aiRpsSaveState(ai.id, st);
+    aiRpsLast = { me: me, ta: ta, res: res };
+    aiRpsPaint(ai);
+    aiRpsSyncRow(ai);
+    if (gain > 0) aiCompApply();
   }
 
   /* v3.9.6 NY-7：戳一戳——卡片抖一下 + 胶囊提示 + ta 回一句俏皮话，次数记在本机 */
@@ -7745,13 +7867,16 @@
 
   $('#msgAis') && $('#msgAis').addEventListener('click', (e) => { const item = e.target.closest('[data-ai-open]'); if (!item) return; openAiChat(item.dataset.aiOpen); });
   $('#aiMessages') && $('#aiMessages').addEventListener('click', (e) => {
-    /* v3.9.29（NY-30）合照条 → 打开拍立得合照浮层 */
+    /* v3.9.30（NY-30）合照条 → 打开拍立得合照浮层 */
     const phtb = e.target.closest('[data-ai-photo-open]');
     if (phtb) { if (state.aiCurrent) aiPhotoOpen(state.aiCurrent); return; }
-    /* v3.9.29（NY-29）新年红包条 → 打开红包浮层 */
+    /* v3.9.30（NY-32）猜拳条 → 打开猜拳浮层 */
+    const rpsb = e.target.closest('[data-ai-rps-open]');
+    if (rpsb) { if (state.aiCurrent) aiRpsOpen(state.aiCurrent); return; }
+    /* v3.9.30（NY-29）新年红包条 → 打开红包浮层 */
     const rdtb = e.target.closest('[data-ai-red-open]');
     if (rdtb) { if (state.aiCurrent) aiRedOpen(state.aiCurrent); return; }
-    /* v3.9.29（NY-28）开年签条 → 打开签筒浮层 */
+    /* v3.9.30（NY-28）开年签条 → 打开签筒浮层 */
     const sgt = e.target.closest('[data-ai-sign-open]');
     if (sgt) { if (state.aiCurrent) aiSignOpen(state.aiCurrent); return; }
     const lt = e.target.closest('[data-ai-letter-open]');
