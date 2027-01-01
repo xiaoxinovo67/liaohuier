@@ -1,0 +1,69 @@
+/* ===== v4.1.0（V4-4）3D 小岛：每个人一块地 + 岛心大广场（按需加载；不点「🏝️ 我的小岛」不加载）===== */
+.i3d-head-btn{font-size:17px;line-height:1}
+.i3d-root{position:fixed;inset:0;z-index:3500;overflow:hidden;background:#0b1a2a;color:#14293c;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+.i3d-root[hidden]{display:none!important}
+.i3d-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.i3d-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.i3d-lab{position:absolute;left:0;top:0;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;color:#17324a;background:rgba(255,255,255,.86);box-shadow:0 3px 12px rgba(8,26,52,.22),inset 0 1px 0 rgba(255,255,255,.8);white-space:nowrap;will-change:transform}
+.i3d-lab.is-me{background:linear-gradient(135deg,#ffa5c9,#ff6f9c);color:#fff}
+.i3d-lab.is-ai{background:linear-gradient(135deg,#ffe6f2,#ffd0e6);color:#c0296a;box-shadow:0 3px 12px rgba(192,41,106,.28),inset 0 1px 0 #fff}
+.i3d-lab.is-plaza{background:linear-gradient(135deg,#fff0b8,#ffd166);color:#7a4d00}
+.i3d-lab.is-empty{background:rgba(255,255,255,.62);color:#5b6d80;font-weight:600}
+.i3d-hud{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));box-sizing:border-box}
+.i3d-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.i3d-glass{background:rgba(255,255,255,.42);-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);border:1px solid rgba(255,255,255,.58);box-shadow:0 10px 30px rgba(10,30,60,.20),inset 0 1px 0 rgba(255,255,255,.7)}
+.i3d-title{border-radius:18px;padding:8px 13px;pointer-events:auto;min-width:0}
+.i3d-title b{display:block;font-size:15px;color:#142c40;letter-spacing:.2px;white-space:nowrap}
+.i3d-title span{display:block;font-size:11px;margin-top:2px;color:rgba(20,44,64,.72);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.i3d-top-right{display:flex;align-items:center;gap:6px;pointer-events:auto;flex:0 0 auto}
+.i3d-weather{border-radius:16px;padding:7px 11px;font-size:12px;font-weight:700;color:#1d3a52;white-space:nowrap;pointer-events:auto}
+.i3d-close{width:38px;height:38px;border:0;border-radius:50%;font-size:20px;line-height:1;font-weight:700;color:#142c40;cursor:pointer;background:rgba(255,255,255,.5);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 4px 14px rgba(10,30,60,.18),inset 0 1px 0 rgba(255,255,255,.75);pointer-events:auto;flex:0 0 auto}
+.i3d-modes{align-self:center;display:flex;gap:5px;margin-top:8px;pointer-events:auto;flex-wrap:wrap;justify-content:center}
+.i3d-mode{border:0;border-radius:999px;padding:6px 11px;font-size:12px;font-weight:700;color:#24415c;cursor:pointer;background:rgba(255,255,255,.5);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 4px 14px rgba(10,30,60,.14),inset 0 1px 0 rgba(255,255,255,.7);white-space:nowrap}
+.i3d-mode.is-on{background:#fff;color:#0d2438;box-shadow:0 6px 18px rgba(10,30,60,.22),inset 0 0 0 1.5px rgba(255,255,255,.9)}
+.i3d-bottom{display:flex;flex-direction:column;gap:8px}
+.i3d-hint{align-self:center;font-size:11px;color:rgba(255,255,255,.92);text-shadow:0 1px 6px rgba(0,20,40,.55);font-weight:600}
+.i3d-spots{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 2px;scrollbar-width:none;pointer-events:auto}
+.i3d-spots::-webkit-scrollbar{display:none}
+.i3d-spot{flex:0 0 auto;border:0;border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700;color:#1c3a54;cursor:pointer;background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 4px 14px rgba(10,30,60,.16),inset 0 1px 0 rgba(255,255,255,.75);white-space:nowrap}
+.i3d-spot.is-on{background:#fff;box-shadow:0 6px 18px rgba(10,30,60,.24),inset 0 0 0 1.5px #ffb7d3;color:#b3266b}
+.i3d-card{border-radius:24px;padding:13px 14px 14px;pointer-events:auto;color:#14293c}
+.i3d-card .i3d-chead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;row-gap:4px}
+.i3d-card .i3d-chead b{font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.i3d-card .i3d-tag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(255,140,190,.22);color:#b3266b;white-space:nowrap}
+.i3d-card p{margin:6px 0 10px;font-size:12.5px;line-height:1.5;color:rgba(20,41,60,.82)}
+.i3d-acts{display:flex;gap:8px}
+.i3d-acts button{flex:1 1 0;min-height:42px;border:0;border-radius:14px;font-size:13px;font-weight:700;cursor:pointer;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.i3d-acts .i3d-primary{background:linear-gradient(135deg,#ff7fae,#ff4f8b);color:#fff;box-shadow:0 6px 16px rgba(255,79,139,.35)}
+.i3d-acts .i3d-ghost{background:rgba(255,255,255,.7);color:#1d3a54;box-shadow:inset 0 0 0 1px rgba(20,44,64,.12)}
+.i3d-toast{position:absolute;left:50%;bottom:150px;transform:translateX(-50%) translateY(8px);background:rgba(18,32,48,.86);color:#fff;font-size:12.5px;padding:8px 14px;border-radius:999px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap;max-width:calc(100% - 28px);overflow:hidden;text-overflow:ellipsis}
+.i3d-toast.is-on{opacity:1;transform:translateX(-50%) translateY(0)}
+.i3d-fallback{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;background:linear-gradient(180deg,#12263c,#0b1a2a);color:#eaf4ff;text-align:center;font-size:14px;line-height:1.6}
+.i3d-fallback button{min-height:44px;padding:0 22px;border:0;border-radius:14px;background:linear-gradient(135deg,#ff7fae,#ff4f8b);color:#fff;font-weight:700;font-size:14px}
+.i3d-root.is-night .i3d-title b{color:#eaf4ff}
+.i3d-root.is-night .i3d-title span{color:rgba(234,244,255,.75)}
+.i3d-root.is-night .i3d-title,.i3d-root.is-night .i3d-weather,.i3d-root.is-night .i3d-card{background:rgba(20,32,56,.55);border-color:rgba(150,180,255,.28);color:#eaf4ff;box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.16)}
+.i3d-root.is-night .i3d-weather{color:#dbe7ff}
+.i3d-root.is-night .i3d-card p{color:rgba(234,244,255,.82)}
+.i3d-root.is-night .i3d-tag{background:rgba(255,140,190,.26);color:#ffc6dd}
+.i3d-root.is-night .i3d-close{background:rgba(20,32,56,.6);color:#eaf4ff;border:1px solid rgba(150,180,255,.3)}
+.i3d-root.is-night .i3d-mode,.i3d-root.is-night .i3d-spot{background:rgba(20,32,56,.6);color:#dbe7ff;box-shadow:0 4px 14px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.14)}
+.i3d-root.is-night .i3d-mode.is-on{background:#eaf4ff;color:#0d2438}
+.i3d-root.is-night .i3d-spot.is-on{background:#eaf4ff;color:#b3266b;box-shadow:0 6px 18px rgba(0,0,0,.35),inset 0 0 0 1.5px #ffb7d3}
+.i3d-root.is-night .i3d-acts .i3d-ghost{background:rgba(255,255,255,.12);color:#eaf4ff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.i3d-root.is-night .i3d-lab{background:rgba(18,30,54,.78);color:#eaf4ff;box-shadow:0 3px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.16)}
+.i3d-root.is-night .i3d-lab.is-me{background:linear-gradient(135deg,#ff8bb8,#ff5c8f);color:#fff}
+.i3d-root.is-night .i3d-lab.is-ai{background:linear-gradient(135deg,#6b3a8f,#4a2a6b);color:#ffd0e6}
+.i3d-root.is-night .i3d-lab.is-plaza{background:linear-gradient(135deg,#ffe08a,#ffc24d);color:#5a3700}
+@media (max-width:360px){
+  .i3d-title b{font-size:14px}
+  .i3d-title{padding:7px 11px}
+  .i3d-title span{white-space:normal;line-height:1.35}
+  .i3d-mode{padding:6px 9px;font-size:11.5px}
+  .i3d-spot{padding:7px 10px;font-size:11.5px}
+  .i3d-hint{font-size:10.5px}
+  .i3d-card{padding:12px 12px 12px;border-radius:20px}
+}
+@media (prefers-reduced-motion:reduce){ .i3d-toast{transition:none} .i3d-mode,.i3d-spot,.i3d-acts button{transition:none} }
+html[data-fx-off] .i3d-glass, html[data-fx-off] .i3d-title, html[data-fx-off] .i3d-weather, html[data-fx-off] .i3d-card, html[data-fx-off] .i3d-close, html[data-fx-off] .i3d-mode, html[data-fx-off] .i3d-spot { -webkit-backdrop-filter:none; backdrop-filter:none; background:rgba(255,255,255,.88) }
+html[data-fx-off] .i3d-root.is-night .i3d-title, html[data-fx-off] .i3d-root.is-night .i3d-weather, html[data-fx-off] .i3d-root.is-night .i3d-card, html[data-fx-off] .i3d-root.is-night .i3d-mode, html[data-fx-off] .i3d-root.is-night .i3d-spot, html[data-fx-off] .i3d-root.is-night .i3d-close { background:rgba(20,32,56,.92) }

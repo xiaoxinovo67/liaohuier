@@ -9,20 +9,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; font-src 'self' data:; connect-src 'self' https: http:; media-src 'self' blob: https://xiaoxinovo.cc.cd https://xinyu.pc.ci; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>昕屿 · 慢慢说，有人听</title>
-<link rel="icon" href="favicon.svg?v=4.0.2" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=4.0.2">
-<link rel="stylesheet" href="glass.css?v=4.0.2">
-<link rel="stylesheet" href="wallpapers.css?v=4.0.2">
-<link rel="stylesheet" href="games-online.css?v=4.0.2">
-<link rel="stylesheet" href="voice-hall.css?v=4.0.2">
-<link rel="stylesheet" href="listen-room.css?v=4.0.2">
-<link rel="stylesheet" href="points.css?v=4.0.2">
-<link rel="stylesheet" href="dress.css?v=4.0.2">
-<link rel="stylesheet" href="v32.css?v=4.0.2">
-<link rel="stylesheet" href="v33.css?v=4.0.2">
-<link rel="stylesheet" href="v34.css?v=4.0.2">
-<link rel="stylesheet" href="v35.css?v=4.0.2">
-<link rel="stylesheet" href="v36-newyear.css?v=4.0.2">
+<link rel="icon" href="favicon.svg?v=4.1.0" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=4.1.0">
+<link rel="stylesheet" href="glass.css?v=4.1.0">
+<link rel="stylesheet" href="wallpapers.css?v=4.1.0">
+<link rel="stylesheet" href="games-online.css?v=4.1.0">
+<link rel="stylesheet" href="voice-hall.css?v=4.1.0">
+<link rel="stylesheet" href="listen-room.css?v=4.1.0">
+<link rel="stylesheet" href="points.css?v=4.1.0">
+<link rel="stylesheet" href="dress.css?v=4.1.0">
+<link rel="stylesheet" href="v32.css?v=4.1.0">
+<link rel="stylesheet" href="v33.css?v=4.1.0">
+<link rel="stylesheet" href="v34.css?v=4.1.0">
+<link rel="stylesheet" href="v35.css?v=4.1.0">
+<link rel="stylesheet" href="v36-newyear.css?v=4.1.0">
 </head>
 <body>
 
@@ -188,6 +188,9 @@
         <button class="side-link" type="button" id="btnIslandSide">
           <svg class="ico"><use href="#i-logo"/></svg><span>岛屿大厅</span><b class="tag-soon">地图</b>
         </button>
+        <button class="side-link" type="button" id="btnIsland3dSide">
+          <svg class="ico"><use href="#i-logo"/></svg><span>我的小岛</span><b class="tag-soon">3D</b>
+        </button>
         <button class="side-link" type="button" id="btnLettersSide">
           <svg class="ico"><use href="#i-send"/></svg><span>时光邮筒</span><b class="tag-soon">未来</b>
         </button>
@@ -256,6 +259,7 @@
       <div class="head-actions">
         <button class="pill-btn" id="btnMembers" type="button" aria-label="查看在线成员"><span class="online-dot"></span><span id="whoText">0 在线</span></button>
         <button class="icon-btn v34-island-btn" id="btnOpenIsland" type="button" aria-label="打开岛屿大厅" title="岛屿大厅"><svg class="ico"><use href="#i-logo"/></svg></button>
+        <button class="icon-btn i3d-head-btn" id="btnIsland3dHead" type="button" aria-label="打开 3D 小岛" title="我的小岛 3D">🏝️</button>
         <button class="icon-btn v34-ambient-btn" id="btnAmbient" type="button" aria-label="海面音景混音器" title="海面音景"><svg class="ico"><use href="#i-volume"/></svg></button>
         <button class="icon-btn only-mobile" id="btnMobileMusic" type="button" aria-label="打开电台"><svg class="ico"><use href="#i-music"/></svg></button>
         <button class="icon-btn only-mobile" id="btnMembersMobile" type="button" aria-label="在线成员与皮肤"><svg class="ico"><use href="#i-users"/></svg></button>
@@ -896,7 +900,7 @@
     </form>
     <div class="divider"></div>
     <div class="update-card">
-      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v4.0.2 · 进入软件时优先提醒新版本</em></div>
+      <div class="update-card-copy"><b>正式版 1.0 纪念版</b><em>技术版本 v4.1.0 · 进入软件时优先提醒新版本</em></div>
       <button class="btn btn-ghost btn-sm" type="button" id="btnCheckUpdate">检查更新</button>
     </div>
     <div class="divider"></div>
@@ -1175,15 +1179,18 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js?v=4.0.2"></script>
-<script src="app.js?v=4.0.2" defer></script>
-<script src="games-online.js?v=4.0.2" defer></script>
-<script src="voice-hall.js?v=4.0.2" defer></script>
-<script src="listen-room.js?v=4.0.2" defer></script>
-<script src="points.js?v=4.0.2" defer></script>
-<script src="dress.js?v=4.0.2" defer></script>
-<script src="v34.js?v=4.0.2" defer></script>
-<script src="v35.js?v=4.0.2" defer></script>
-<script src="newyear.js?v=4.0.2" defer></script>
+<!-- v4.1.0（V4-4）3D 小岛：点「🏝️ 我的小岛」才按需加载，内容都在里面 -->
+<div class="i3d-root" id="island3dRoot" hidden></div>
+
+<script src="config.js?v=4.1.0"></script>
+<script src="app.js?v=4.1.0" defer></script>
+<script src="games-online.js?v=4.1.0" defer></script>
+<script src="voice-hall.js?v=4.1.0" defer></script>
+<script src="listen-room.js?v=4.1.0" defer></script>
+<script src="points.js?v=4.1.0" defer></script>
+<script src="dress.js?v=4.1.0" defer></script>
+<script src="v34.js?v=4.1.0" defer></script>
+<script src="v35.js?v=4.1.0" defer></script>
+<script src="newyear.js?v=4.1.0" defer></script>
 </body>
 </html>

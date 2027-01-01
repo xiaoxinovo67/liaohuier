@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v4.0.2 · 正式版 1.0 · 双版本包 + AI 伴侣 2.0 第三章·小情绪（冷落 1 天委屈「🥺 已经 1 天没找我了」· 冷落 2 天闹别扭「😤 哼，才不想理你」· 哄一句「抱抱」立刻被哄好「🥰」· 提别的 AI 好友会吃醋「🍋」；纯本机零新接口）+ 第二章 🧠 记忆卡 + 第一章 💬 主动留言（你不在的时候 ta 给你留了话：离开 AI 伴侣私聊超过半小时再回来，聊天最上面一张玻璃留言卡留 1~3 条话 → 回一句就并进聊天记录；伴侣卡「💬 N 条留言」小红点 + AI 好友列表「💬 N」；纯本机零新接口）+ 元旦限定系列（✊✌️🖐️ 和 ta 猜拳 · 🎁 元旦四件套 · 📸 第一张合照 · 🧧 新年红包 · 🎋 开年签 · ✍️ 给 ta 回一封 · 💌 元旦来信 · 🏮 灯谜会）+ 跨年主题 / 烟花许愿墙 / 跨年一起玩 / 零点跨年时刻 / 2026 年度回忆册 / 今晚跨年时间表）
+# 昕屿 XIN ISLE · 聊天室（v4.1.0 · 正式版 1.0 · 双版本包 + 🏝️ 3D 小岛（每个人一块地：我的小屋 + AI 伴侣 + 好友 + 空地 · 岛心大广场灯塔/许愿树/公告牌/邮筒 · 点小屋直接去私聊/许愿墙/跨年活动 · 白天/黄昏/夜晚自动跟真实时间 · three.js 本地按需加载零新接口）+ AI 伴侣 2.0 第三章·小情绪（冷落 1 天委屈「🥺 已经 1 天没找我了」· 冷落 2 天闹别扭「😤 哼，才不想理你」· 哄一句「抱抱」立刻被哄好「🥰」· 提别的 AI 好友会吃醋「🍋」；纯本机零新接口）+ 第二章 🧠 记忆卡 + 第一章 💬 主动留言（你不在的时候 ta 给你留了话：离开 AI 伴侣私聊超过半小时再回来，聊天最上面一张玻璃留言卡留 1~3 条话 → 回一句就并进聊天记录；伴侣卡「💬 N 条留言」小红点 + AI 好友列表「💬 N」；纯本机零新接口）+ 元旦限定系列（✊✌️🖐️ 和 ta 猜拳 · 🎁 元旦四件套 · 📸 第一张合照 · 🧧 新年红包 · 🎋 开年签 · ✍️ 给 ta 回一封 · 💌 元旦来信 · 🏮 灯谜会）+ 跨年主题 / 烟花许愿墙 / 跨年一起玩 / 零点跨年时刻 / 2026 年度回忆册 / 今晚跨年时间表）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,34 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v4.1.0（V4-4 🏝️ 3D 小岛落进正式版：每个人一块地 + 岛心大广场 —— 我的小屋 / 💗 AI 伴侣小屋 / 3 位好友小屋 / 3 块空地块 + 灯塔 · 许愿树 · 公告牌 · 邮筒；点小屋飞近出玻璃卡，按钮全部真跳转；白天/黄昏/夜晚自动跟真实时间；three.js 本地按需加载，零新接口）
+
+- **为什么做**：聊天室是「说话的地方」，小岛是「待着的地方」。用户 2027-01-01 点头 5 件事里的第 2 件——把已经出过小样的 3D 小岛正式接进昕屿，而且**不拖慢首屏**。
+- **新增文件**（3 个，全部随 APK 打包、随服务器部署）：
+  - `public/vendor/three.min.js`（608,081B）—— 老牌 3D 引擎 three.js r149 本地版，**不走 CDN**，国内手机也能秒开
+  - `public/island3d.js`（44,948B）—— 小岛全部逻辑（IIFE，零依赖，只读 `xyApp.state` 里已有的 me / ais / friends）
+  - `public/island3d.css`（8,701B）—— `.i3d-` 前缀全套样式：全屏浮层 `z-index:3500`、液态玻璃标题/天气/卡片/按钮、深色 `is-night`、≤360 宽适配、reduced-motion、`html[data-fx-off]` 去 blur
+- **改了什么**（`public/app.js` 683,363→685,317B；`public/index.html` 87,094→87,598B；`public/update.json` 52,017→53,776B（4.1.0 更新说明 + 新 APK 链接）；`server.js` 只改 VERSION；`glass.css` / `newyear.js` / `v36-newyear.css` 不动；`android/sync-assets.sh` 补上 `island3d.css island3d.js` 与 `vendor/three.min.js`（否则 APK 里的本地页面点小岛会加载失败）；`package.json` 4.1.0；`build.gradle` versionCode 86 / versionName "4.1.0"；`MainActivity` UA `XinyuApp/4.1.0`；`scripts/audit-v36.cjs` 新增 7 条 v4.1.0 断言 + 旧 CDN 追加 `M8RIz16IFd` / `zh6jCgUFSR`（204/204，--release 222/222）：
+  - 入口：页头 `#btnIsland3dHead`「🏝️」+ 侧栏 `#btnIsland3dSide`「我的小岛 3D」；`app.js` 新增 `openIsland3d()`——**点的时候才**依次注入 `island3d.css?v=4.1.0` → `vendor/three.min.js?v=4.1.0` → `island3d.js?v=4.1.0`（`link[data-island3d-css]` 防重、失败 toast「3D 小岛加载失败，检查网络后再试试」）；`xyHandleBack` 开头先关小岛；`xyApp` 导出 `openIsland3d` / `island3dState()`
+  - 场景（`buildWorld`）：岛体 4 层（岩石/沙滩/草地/草皮）+ 岛心广场（圆台 + 金环）+ 灯塔（红白塔身、灯球、2 道旋转光束，mark `lh`）+ 许愿树（14 颗会呼吸的金色愿望点，mark `tree`）+ 公告牌（4 张彩色便签，mark `board`）+ 邮筒（mark `mail`）+ 2 长椅 + 8 棵树 + 3 块石头 + 6 段栈桥 + 4 朵云 + 天空渐变球 + 420 颗星 + 夜烟花 4 朵 + 海面 44×44 段波浪
+  - 8 块地（R=4.95）：`me`（90°，粉屋顶 0xff6f9c，大一号 1.34，门前 8 颗小灯）· `ai`（137°，紫屋顶 0xc77dff，取 `state.ais` 第一个未封禁的）· `f1`（43°，蓝 0x4ab3f0）· `f2`（180°，橙 0xffa64d）· `f3`（2°，绿 0x5ecfa0）取 `state.friends` 前 3 位（另存 `note` 备注名）· 没有 AI / 好友时对应地块变木牌「＋ 空地块」（mark `empty`）；另有 `empty1/2/3`（225°/270°/318°）永远空着。门朝岛心 `rotation.y = Math.atan2(-px,-pz)`
+  - 地点玻璃卡（`SPOTS` / `runAct`）：卡上两个按钮**全部真跳转** ——
+    - 我的小屋：「进屋看看」 toast「这是你的小屋 · 常来岛上坐坐，小屋会一点点长大」/「装扮小屋」→ 关岛 + `setView('dress')`
+    - 💗 AI 小屋：「去串门 / 私聊 ta」→ 关岛 + `openAiChat(ai)`（无 AI 时「去认识 ta」→ 消息页）
+    - 🏠 好友小屋：「去串门 / 私聊 ta」→ 关岛 + `openDM({id,name,avatar,online})`
+    - 🏮 岛心广场 / 灯塔：「看看今晚活动」→ 关岛 + `xyNewYear.open()`；「去许愿墙」→ 关岛 + 打开后 40ms 点 `#xyNewYearRoot [data-action="wall"]`
+    - 🎋 许愿树：「写下新愿望 / 看看大家的愿望」→ 同上直达许愿墙
+    - 📌 公告牌：「知道了」toast「📌 公告牌 · 动态广场马上就挂上去，下一版见」/「先去漂流瓶」→ `showBottles()`
+    - 📮 邮筒：「打开时光邮筒」→ 点 `#btnLettersSide`（v34 的时光来信）；「去和 ta 私聊」→ AI 私聊
+    - ＋ 空地块：「邀请朋友」toast「＋ 这块地还空着 · 去「好友」邀请一位朋友上岛吧」/「先看看」toast
+  - 镜头：球坐标 `cam{az,pol,dist,tx,ty,tz}`，5 个机位 `GOALS`（me 21 / ai 20 / friend 20 / plaza 27 / tree 20），`openSpot(key,true)` 用 easeOutCubic 飞过去（`camAnim.t += dt * 4.2`）；拖拽 / 缩放随时打断
+  - 白天 / 黄昏 / 夜晚：`MOODS` 三套（天空渐变 / 雾 / 半球光 / 太阳月亮强度 / 星星 / 光束 / 海色 / 云色 / 窗灯 / 灯塔 / 天气文案「☀️ 晴 12° / 🌇 黄昏 9° / 🌙 夜晚 7°」），默认「🕒 自动」按真实时间（`autoMoodKey`：6-17 白天，17-19 黄昏，其余夜晚），手动点白天/黄昏/夜晚后退出自动；夜晚根节点加 `is-night`（深色玻璃）
+  - 交互：pointerdown/move/up 单指旋转（`az -= dx*0.006`，`pol` 夹 0.52~1.3）、双指缩放（dist 12~60）、wheel、位移 ≤6px 算点击 → `Raycaster` 遍历 `pickables` 逐级找 `userData.pick` → `openSpot(key,true)`；底部 5 颗胶囊 `#i3dSpots`
+  - 手机省电：`close()` 停 rAF；`visibilitychange` 切后台停 / 回来继续；`reduced()`（`prefers-reduced-motion` 或 `html[data-fx-off]`）→ 不跑 rAF、`renderStatic()` 定格一帧（换心情/换地点立即重画）；`lowEndDevice()`（`hardwareConcurrency<=4 || deviceMemory<=2`）→ 烟花 2 朵×56 粒 + 星星 160 + 海面 28 段隔帧更新 + pixelRatio 1.5 + 关抗锯齿
+  - 数据签名 `sigNow()`（me 昵称 | AI id:名字 | 好友们）在 `open()` 时比对，变了才重建 `buildWorld()`；WebGL 创建失败 → 根节点内 `.i3d-fallback`「这个设备暂时看不到 3D 小岛」+「返回昕屿」（不动 body）
+  - 调试出口 `window.xyIsland3d = { open, close, isOpen, setMood, setAutoMood, openSpot, rebuild, info }`（`info()` 返回 plots / labels / spots / modes / cardText / cam / render.calls 等，供手机探针断言）
+- **测试**：`.testdata/probe-v410-island.cjs`（WebGL 用 swiftshader）**25/25 全过**，截图 6 张在 `dist/v4.1.0-test-evidence/`（`v410-island-day-390` / `v410-island-me-card-390` / `v410-island-ai-card-390` / `v410-island-night-390` / `v410-island-dark-360` / `v410-island-static-390`）—— 按需加载前 0 请求、8 块地 + 9 个标签、岛民/在线数、5 颗胶囊、9 张玻璃卡、卡片按钮真跳转（AI 私聊 / 好友私聊）、自动跟时间（22 点夜 / 18 点黄昏 / 9 点白天）、关闭即停 rAF、返回键先关岛、360×640 深色不溢出、减弱动态静态定格、低端机 2 朵烟花 + 1.5x 像素比、全程 0 pageerror；`audit-v36.cjs` **204/204** + `--release` **222/222**；回归 13 项全过：v410-island 25/25、v400-pro 16/16、v401-mem 16/16、v402-emo 15/15、v395-comp 28/28、v396-comp2 25/25、v397-comp3 28/28、v372-ai 54/54、v3930-rps 15/15、e2e-newyear 22/22、e2e-login-restore 5/5、e2e-local-archive 19/19、perf-mobile **fps 60.3 / jank 1% / 启动 396ms**（首屏未回退，0 pageErrors）
 
 ## v4.0.2（V4-3 AI 伴侣 2.0 第三章 · 小情绪：ta 也会委屈、闹别扭、吃醋，被哄一句就开心 —— 冷落 1 天「🥺 有点委屈 · 已经 1 天没找我了」/ 2 天「😤 有点闹别扭 · 已经 2 天没找我了」/ 哄一句「抱抱」→「🥰 被你哄好了 · 正开心着呢」/ 提别的 AI 好友 →「🍋 吃醋了」；纯本机零新接口）
 

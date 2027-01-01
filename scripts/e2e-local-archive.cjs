@@ -13,7 +13,7 @@ const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const EVD = path.join(ROOT, 'dist/v4.0.2-test-evidence');
+const EVD = path.join(ROOT, 'dist/v4.1.0-test-evidence');
 const DATA_DIR = path.join(ROOT, '.testdata/e2e-local-archive');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const CHROME = process.env.XY_CHROME || '/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome';

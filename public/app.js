@@ -10,7 +10,7 @@
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.0.2';
+  const APP_VERSION = '4.1.0';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -259,12 +259,12 @@
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.0.2';
+      l.href = 'liquid-dock.css?v=4.1.0';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.0.2';
+    s.src = 'liquid-dock.js?v=4.1.0';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -1850,6 +1850,7 @@
   });
   // 安卓返回键：先关抽屉，再回聊天，最后交给系统退出
   window.xyHandleBack = function () {
+    if (window.xyIsland3d && window.xyIsland3d.isOpen && window.xyIsland3d.isOpen()) { try { window.xyIsland3d.close(); } catch (e) {} return true; }
     if (appEl.classList.contains('members-open') || appEl.classList.contains('side-open')) { closeDrawers(); return true; }
     const open = Array.from(document.querySelectorAll('.modal')).find((m) => !m.hidden);
     if (open) {
@@ -11344,6 +11345,39 @@
     });
   })();
 
+  /* ===== v4.1.0（V4-4）3D 小岛：点「🏝️ 我的小岛」才按需加载（首屏不加载 three.js，不点零负担） ===== */
+  let island3dState = 'idle';   /* idle | loading | ready | failed */
+  let island3dWant = false;
+  function openIsland3d() {
+    if (window.xyIsland3d && island3dState === 'ready') { try { window.xyIsland3d.open(); return; } catch (e) {} }
+    island3dWant = true;
+    if (island3dState === 'loading') return;
+    island3dState = 'loading';
+    if (!document.querySelector('link[data-island3d-css]')) {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = 'island3d.css?v=4.1.0';
+      l.dataset.island3dCss = '1';
+      document.head.appendChild(l);
+    }
+    const fail = () => { island3dState = 'failed'; island3dWant = false; toast('3D 小岛加载失败，检查网络后再试试', 'warn'); };
+    const loadJs = (src) => new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = src; s.async = true;
+      s.addEventListener('load', () => res());
+      s.addEventListener('error', () => rej(new Error('load ' + src)));
+      document.head.appendChild(s);
+    });
+    loadJs('vendor/three.min.js?v=4.1.0')
+      .then(() => loadJs('island3d.js?v=4.1.0'))
+      .then(() => {
+        island3dState = 'ready';
+        if (island3dWant && window.xyIsland3d) { try { window.xyIsland3d.open(); } catch (e) { fail(); } }
+      })
+      .catch(fail);
+  }
+  const island3dSide = $('#btnIsland3dSide'); if (island3dSide) island3dSide.addEventListener('click', () => { closeDrawers(); openIsland3d(); });
+  const island3dHead = $('#btnIsland3dHead'); if (island3dHead) island3dHead.addEventListener('click', () => { openIsland3d(); });
   window.xyApp = {
     state, api, toast, selectRoom, setView, askConfirm, openUserProfile, showBottles, showMessages, openDM, closeDM, openGroup, loadGroups, closeGroupModals,
     openAiChat, loadAiFriends, openAiPanel, aiArchiveTick, aiSaveCfg, aiLoadCfg, aiLoadChat, sendAiMessage, closeAiModals, openRoomAiModal,
@@ -11359,7 +11393,9 @@
     quickBlessInfo: () => ({ on: nyBlessOn(), items: NY_BLESS.slice() }), activeQuickInput, quickInsertPhrase,
     openViewer, checkDayRollover,
     archiveRecent, archiveGetRoom, archiveStats, exportLocalArchive, importLocalArchive, loadOlderMessages,
-    sendText: deliverTextMessage
+    sendText: deliverTextMessage,
+    openIsland3d,
+    island3dState: () => island3dState
   };
   boot();
 })();
