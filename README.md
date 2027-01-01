@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v4.3.0 · 正式版 1.0 · 双版本包 + 🏝️ 3D 小岛（每个人一块地：我的小屋 + AI 伴侣 + 好友 + 空地 · 岛心大广场灯塔/许愿树/公告牌/邮筒 · 点小屋直接去私聊/许愿墙/跨年活动 · 白天/黄昏/夜晚自动跟真实时间 · three.js 本地按需加载零新接口）+ AI 伴侣 2.0 第三章·小情绪（冷落 1 天委屈「🥺 已经 1 天没找我了」· 冷落 2 天闹别扭「😤 哼，才不想理你」· 哄一句「抱抱」立刻被哄好「🥰」· 提别的 AI 好友会吃醋「🍋」；纯本机零新接口）+ 第二章 🧠 记忆卡 + 第一章 💬 主动留言（你不在的时候 ta 给你留了话：离开 AI 伴侣私聊超过半小时再回来，聊天最上面一张玻璃留言卡留 1~3 条话 → 回一句就并进聊天记录；伴侣卡「💬 N 条留言」小红点 + AI 好友列表「💬 N」；纯本机零新接口）+ 元旦限定系列（✊✌️🖐️ 和 ta 猜拳 · 🎁 元旦四件套 · 📸 第一张合照 · 🧧 新年红包 · 🎋 开年签 · ✍️ 给 ta 回一封 · 💌 元旦来信 · 🏮 灯谜会）+ 跨年主题 / 烟花许愿墙 / 跨年一起玩 / 零点跨年时刻 / 2026 年度回忆册 / 今晚跨年时间表 + 📌 动态广场 24h 图文流（发一句话 / 配一张 ≤300KB 的图 → 广场滚动 → 点赞 / 评论 → 24 小时自动消失））
+# 昕屿 XIN ISLE · 聊天室（v4.4.0 · 正式版 1.0 · ⚡ 首屏懒加载瘦身（首屏只加载 app.js + 4 个基础样式，8 个模块点进去才加载；首屏 CSS 698KB→346KB、JS 1.17MB→728KB，启动 447→285ms）+ 双版本包 + 🏝️ 3D 小岛（每个人一块地：我的小屋 + AI 伴侣 + 好友 + 空地 · 岛心大广场灯塔/许愿树/公告牌/邮筒 · 点小屋直接去私聊/许愿墙/跨年活动 · 白天/黄昏/夜晚自动跟真实时间 · three.js 本地按需加载零新接口）+ AI 伴侣 2.0 第三章·小情绪（冷落 1 天委屈「🥺 已经 1 天没找我了」· 冷落 2 天闹别扭「😤 哼，才不想理你」· 哄一句「抱抱」立刻被哄好「🥰」· 提别的 AI 好友会吃醋「🍋」；纯本机零新接口）+ 第二章 🧠 记忆卡 + 第一章 💬 主动留言（你不在的时候 ta 给你留了话：离开 AI 伴侣私聊超过半小时再回来，聊天最上面一张玻璃留言卡留 1~3 条话 → 回一句就并进聊天记录；伴侣卡「💬 N 条留言」小红点 + AI 好友列表「💬 N」；纯本机零新接口）+ 元旦限定系列（✊✌️🖐️ 和 ta 猜拳 · 🎁 元旦四件套 · 📸 第一张合照 · 🧧 新年红包 · 🎋 开年签 · ✍️ 给 ta 回一封 · 💌 元旦来信 · 🏮 灯谜会）+ 跨年主题 / 烟花许愿墙 / 跨年一起玩 / 零点跨年时刻 / 2026 年度回忆册 / 今晚跨年时间表 + 📌 动态广场 24h 图文流（发一句话 / 配一张 ≤300KB 的图 → 广场滚动 → 点赞 / 评论 → 24 小时自动消失））
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -31,6 +31,22 @@ liaohuier/
 └── data/                      # 本地运行时生成的 db.json（已 gitignore）
 ```
 
+
+## v4.4.0（V4-7 ⚡ 首屏懒加载瘦身：首屏只加载 app.js + 4 个基础样式（styles.css / glass.css / v32.css / v33.css）；游戏厅 / 语音厅 / 一起听 / 积分中心 / 主题装扮 点进去才加载（手指碰到入口就先下好），跨年活动 / v35 / v34 首屏空闲后再补；173KB 的 base64 壁纸 wallpapers.css 不再加载（改用 glass.css 里的 wallpapers/*.webp）；首屏 CSS 698KB→346KB、JS 1.17MB→728KB，启动 447→285ms）
+
+- **瘦了什么**：`index.html` 以前一上来就挂着 13 个 `<link>` + 9 个 `<script>`（全部 defer 解析）；现在首屏只有 4 个样式（`styles.css` / `glass.css` / `v32.css` / `v33.css`）+ 2 个脚本（`config.js` / `app.js`）。8 个模块的 CSS（约 179KB）+ JS（约 452KB）合计约 631KB 挪到用时再下。
+- **谁点谁加载**（`public/app.js` 顶部 `XY_LAZY` 懒加载器，就在液态玻璃导航那段下面）：
+  - 页面级 5 个：`games`（游戏厅）/ `voice`（语音厅）/ `listen`（一起听）/ `points`（积分中心）/ `dress`（主题装扮）——`setView` 里改成 `xyLazyView('games', 'game', 'xyGamesOpen')` 这种写法：没加载过就动态插 `<link>` + `<script async>`，加载好且用户还停在这个页面才调原来的 `open`；加载过直接调。
+  - 预加载：`pointerover` / `pointerdown` / `touchstart` / `focusin` 命中 `[data-view]` / `[data-mtab]` 入口按钮就 `xyLazyLoad`（还没点就先下好，点进去秒开）。
+  - 全局 3 个：`v35` → `newyear` → `v34` 在 `showApp()` 后由 `xyLazyWarm(true)` 用 `requestIdleCallback`（timeout 2200ms，后台暂停）一个一个补；登录页 `showAuth()` 只 `xyLazyWarm(false)` 补 `newyear`（登录页小条）。顺序先 `v35` 再 `newyear`：两者都往 `.head-actions` 最前面插按钮，`v35.js` 改成「有 `.ny-head-entry`（🎆）就排在它后面」，保持头部「🎆 再 🛠」的顺序。
+  - 单点功能：消息操作栏「纸条」→ `xyLazyWhen('v34', 'xyOpenWhisper', …)`、「回忆」→ `await xyLazyLoad('v34')`、「稍后提醒」→ `xyLazyWhen('v35', 'xyV35Remind', …)`、组队邀请 → `await xyLazyLoad('games')` 后 `xyGamesJoinInvite`。
+  - 失败重试：`<script>` 触发 `error` 时把 `xyLazyTask[key]` 删掉并 toast「加载失败，检查网络后再点一下试试」，再点一次会重新下。
+  - 调试出口：`xyApp.lazyInfo()` → `{ games: 'idle|loading|ready', … }`；`xyApp.lazyLoad(key)` 手动加载。
+- **壁纸**：`wallpapers.css`（173KB，把两张壁纸写成 base64 data URI）不再挂进 `index.html` —— `glass.css` 里 `--wall:url("wallpapers/wall-blue.webp")` 本来就指向上线的 webp 文件（`/wallpapers/wall-blue.webp` 200 · 60KB，APK 的 `sync-assets.sh` 也一直带着 `wallpapers/*.webp`），文件还在没删，只是首屏不下载了。
+- **实测**（`scripts/perf-mobile.cjs`，390×844：`dist/v4.4.0-test-evidence/perf-v440-before.json` vs `perf-v440-after.json`）：bootMs 447 → 285ms；dockReadyMs 804 → 709ms；启动长任务总时长 156 → 113ms；jsHeap 8.1 → 7.0MB；滚动 fps 60.1 → 59.7（液态玻璃没动，手机端还是原来的渐变玻璃 + 桌面端 blur）。
+- **测试**：`.testdata/probe-v440-lazy.cjs` 26/26（首屏 DOM 只有 4 样式 2 脚本 / 登录页只补 newyear / 进应用空闲后补 v35→跨年→v34 + 头部顺序 🎆→🛠 / 点「游戏」tab 才请求 games-online 各 1 次 / pointerover 提前加载 listen 且不重复请求 / voice·points·dress 进入才加载且渲染 / `.paper-bg` 用 wall-blue.webp 且图片加载成功 / 360×640 深色积分中心不溢出 / 0 pageerror）；截图 `dist/v4.4.0-test-evidence/v440-lazy-*.png`。
+- **回归**：audit 222/222 · `--release` 240/240；v430-plaza 36/36 · v420-hourly 21/21 · v410-island 25/25 · v400-pro 16/16 · v401-mem 16/16 · v402-emo 15/15 · v395-comp 28/28 · v396-comp2 25/25 · v397-comp3 28/28 · v372-ai 54/54 · v3930-rps 15/15 · e2e-newyear 22/22 · e2e-login-restore 5/5 · e2e-local-archive 19/19。
+- **零新负担**：服务器 `server.js` 只改版本号（`VERSION = '4.4.0'`）；没有新接口、没有新定时器、没动 `db.json`；`newyear.js` / `v36-newyear.css` / `glass.css` 一个字没改（跨年活动原样）。
 
 ## v4.3.0（V4-6 📌 动态广场：只存在 24 小时的图文流 —— 发一句话 / 配一张图（自动压缩 ≤300KB）→ 广场滚动看大家的此刻 → 点赞 / 评论 → 24 小时到点自动消失（连图片文件一起删）；5 条最小 `/api/plaza` 接口 + 读写时惰性清理，零新 setInterval、不新写文件；3D 小岛公告牌「已上线」直接跳进来）
 

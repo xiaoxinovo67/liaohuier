@@ -15,7 +15,9 @@
   if (headActions && !$('#btnV35Tools')) {
     const b = el('button', 'icon-btn v35-tools-btn'); b.id = 'btnV35Tools'; b.type = 'button'; b.title = '房间工具'; b.setAttribute('aria-label', '房间公告与房管');
     b.textContent = '🛠'; b.addEventListener('click', () => openPanel('room'));
-    headActions.insertBefore(b, headActions.firstChild);
+    /* v4.4.0（V4-7）：v35 改成懒加载后，和跨年活动按钮（🎆）的加载先后不定 —— 有 🎆 就排在它后面，保持头部「🎆 再 🛠」的固定顺序 */
+    const nyEntry = headActions.querySelector('.ny-head-entry');
+    if (nyEntry && nyEntry.parentNode === headActions) headActions.insertBefore(b, nyEntry.nextSibling); else headActions.insertBefore(b, headActions.firstChild);
   }
   const sideNav = $('.side-nav');
   function addSide(id, icon, label, tag, fn) {

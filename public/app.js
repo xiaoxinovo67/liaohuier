@@ -12,7 +12,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.3.0';
+  const APP_VERSION = '4.4.0';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -261,12 +261,12 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.3.0';
+      l.href = 'liquid-dock.css?v=4.4.0';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.3.0';
+    s.src = 'liquid-dock.js?v=4.4.0';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -319,6 +319,112 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     const glassToggle = $('#glassNavToggle');
     if (glassToggle) glassToggle.addEventListener('change', () => applyGlassNav(glassToggle.checked));
     applyGlassNav(glassNavEnabled(), true);
+  }
+
+  /* ===== v4.4.0（V4-7）懒加载瘦身：首屏只解析 app.js + styles.css + glass.css + v32/v33（基础样式） =====
+   * 以前 index.html 一上来就把 8 个模块的 CSS（约 179KB）+ JS（约 452KB）全部下载解析，其实很多页面用户当天根本没点开。
+   * 现在全部改成按需加载：
+   *   · 游戏厅 / 语音厅 / 一起听 / 积分中心 / 主题装扮 —— 点进对应页面才加载（手指碰到入口按钮、鼠标移到上面就提前开始下载）
+   *   · 跨年活动 / v35 / v34 这类全局小功能 —— 首屏画完、主线程空闲后再加载（不抢启动）
+   * 加载过的模块不会下第二次；加载失败会清掉记录，再点一下就重试。 */
+  const XY_LAZY = {
+    games:   { css: ['games-online.css'], js: ['games-online.js'] },
+    voice:   { css: ['voice-hall.css'],   js: ['voice-hall.js'] },
+    listen:  { css: ['listen-room.css'],  js: ['listen-room.js'] },
+    points:  { css: ['points.css'],       js: ['points.js'] },
+    dress:   { css: ['dress.css'],        js: ['dress.js'] },
+    v34:     { css: ['v34.css'],          js: ['v34.js'] },
+    v35:     { css: ['v35.css'],          js: ['v35.js'] },
+    newyear: { css: ['v36-newyear.css'],  js: ['newyear.js'] },
+  };
+  const xyLazyUrl = (name) => name + '?v=' + APP_VERSION;
+  const xyLazyTask = {};   /* 模块名 -> 加载 Promise（同一次加载只发一遍请求） */
+  const xyLazyDone = {};   /* 模块名 -> true 表示已经加载成功 */
+  function xyLazyInfo() {
+    const out = {};
+    Object.keys(XY_LAZY).forEach((k) => { out[k] = xyLazyDone[k] ? 'ready' : (xyLazyTask[k] ? 'loading' : 'idle'); });
+    return out;
+  }
+  function xyLazyLoad(key) {
+    const def = XY_LAZY[key];
+    if (!def) return Promise.resolve(false);
+    if (xyLazyTask[key]) return xyLazyTask[key];
+    xyLazyTask[key] = new Promise((resolve) => {
+      def.css.forEach((name) => {
+        if (document.querySelector('link[data-xy-lazy-css="' + name + '"]')) return;
+        const l = document.createElement('link');
+        l.rel = 'stylesheet'; l.href = xyLazyUrl(name); l.dataset.xyLazyCss = name;
+        document.head.appendChild(l);
+      });
+      let i = 0;
+      const next = () => {
+        if (i >= def.js.length) { resolve(true); return; }
+        const name = def.js[i++];
+        const sc = document.createElement('script');
+        sc.src = xyLazyUrl(name); sc.async = true; sc.dataset.xyLazy = key;
+        sc.addEventListener('load', () => { if (i >= def.js.length) resolve(true); else next(); });
+        sc.addEventListener('error', () => { try { sc.remove(); } catch (e) {} resolve(false); });
+        document.head.appendChild(sc);
+      };
+      next();
+    }).then((ok) => {
+      if (ok) xyLazyDone[key] = true; else delete xyLazyTask[key];   /* 失败：清掉记录，下次触碰/点击会重新加载 */
+      return ok;
+    });
+    return xyLazyTask[key];
+  }
+  /* 页面级模块：进页面时调用；如果模块还没加载，就等它加载完 —— 且用户还停在这个页面 —— 再调原来的 open */
+  function xyLazyView(key, view, fnName) {
+    const run = () => {
+      if (state.view !== view) return;
+      if (typeof window[fnName] === 'function') { try { window[fnName](); } catch (e) {} }
+    };
+    if (typeof window[fnName] === 'function') { run(); return; }
+    xyLazyLoad(key).then((ok) => { if (ok) run(); else if (state.view === view) toast('加载失败，检查网络后再点一下试试', 'warn'); });
+  }
+  /* 单点小功能（纸条 / 回忆 / 稍后提醒）：用到哪一个就先确保它的模块加载好 */
+  function xyLazyWhen(key, fnName, run) {
+    if (typeof window[fnName] === 'function') { try { run(); } catch (e) {} return; }
+    xyLazyLoad(key).then((ok) => {
+      if (ok && typeof window[fnName] === 'function') { try { run(); } catch (e) {} }
+      else toast('功能还在加载，检查网络后再点一下试试', 'warn');
+    });
+  }
+  /* 手指碰到 / 鼠标移到入口按钮就提前开始下载（还没点就先下好，点进去秒开） */
+  (function xyLazyPreload() {
+    const map = { game: 'games', voice: 'voice', listen: 'listen', points: 'points', dress: 'dress' };
+    const hit = (e) => {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const el = t.closest('[data-view],[data-mtab]');
+      if (!el) return;
+      const k = map[el.dataset.view || el.dataset.mtab];
+      if (k) xyLazyLoad(k);
+    };
+    document.addEventListener('pointerover', hit, true);
+    document.addEventListener('pointerdown', hit, true);
+    document.addEventListener('touchstart', hit, { capture: true, passive: true });
+    document.addEventListener('focusin', hit, true);
+  })();
+  /* 全局性小模块（v35 / 跨年活动 / v34）：首屏画完、主线程闲下来后一个一个补上。
+     v35 先于跨年活动：两者都是插到头部按钮区最前面，保持原来「🎆 再 🛠」的顺序。 */
+  let xyLazyWarmTimer = 0;
+  function xyLazyWarm(full) {
+    const seq = full === false ? ['newyear'] : ['v35', 'newyear', 'v34'];
+    if (xyLazyWarmTimer) clearTimeout(xyLazyWarmTimer);
+    xyLazyWarmTimer = setTimeout(() => {
+      xyLazyWarmTimer = 0;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        let i = 0;
+        const step = () => {
+          if (i >= seq.length) return;
+          const key = seq[i++];
+          if (document.hidden) { setTimeout(step, 900); return; }
+          xyLazyLoad(key).then(() => setTimeout(step, 30));
+        };
+        if ('requestIdleCallback' in window) requestIdleCallback(() => step(), { timeout: 2200 }); else setTimeout(step, 300);
+      }));
+    }, 120);
   }
 
   /* ================= 状态 ================= */
@@ -669,6 +775,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     try { resetArchiveSessionView(); } catch {}
     appEl.hidden = true; authView.hidden = false; bootScreen.classList.add('is-gone');
     try { window.dispatchEvent(new CustomEvent('xy:auth-hidden')); } catch {}
+    try { xyLazyWarm(false); } catch (e) {}   /* v4.4.0（V4-7）：登录页只提前补跨年活动（登录页小条要用） */
     const tf = $('#loginTotpField'); if (tf) tf.hidden = true;
     const ti = $('#loginTotp'); if (ti) ti.value = '';
   }
@@ -686,6 +793,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     // 主界面已经显示：等第一帧画完再加载液态玻璃导航（登录页不加载 485KB 的导航脚本）
     appShownOnce = true;
     queueLiquidDockLoad(220);
+    try { xyLazyWarm(true); } catch (e) {}   /* v4.4.0（V4-7）：首屏画完的空闲时间再补 v35 / 跨年活动 / v34 */
   }
   function handleAuthLost(err) {
     state.me = null;
@@ -1794,34 +1902,20 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     const voiceView = $('#voiceView'); if (voiceView) voiceView.hidden = view !== 'voice';
     updateHeader();
     closeDrawers();
-    if (view === 'game') {
-      if (typeof window.xyGamesOpen === 'function') { try { window.xyGamesOpen(); } catch {} }
-    } else if (typeof window.xyGamesBlur === 'function') {
-      try { window.xyGamesBlur(); } catch {}
-    }
-    if (view === 'voice') {
-      if (typeof window.xyVoiceOpen === 'function') { try { window.xyVoiceOpen(); } catch {} }
-    } else if (typeof window.xyVoiceBlur === 'function') {
-      try { window.xyVoiceBlur(); } catch {}
-    }
+    /* v4.4.0（V4-7）懒加载：这 5 个页面的 CSS + JS 现在点进来才加载（没加载过就先加载，加载好再调原来的 open） */
+    if (view === 'game') xyLazyView('games', 'game', 'xyGamesOpen');
+    else if (typeof window.xyGamesBlur === 'function') { try { window.xyGamesBlur(); } catch {} }
+    if (view === 'voice') xyLazyView('voice', 'voice', 'xyVoiceOpen');
+    else if (typeof window.xyVoiceBlur === 'function') { try { window.xyVoiceBlur(); } catch {} }
     const listenView = $('#listenView'); if (listenView) listenView.hidden = view !== 'listen';
-    if (view === 'listen') {
-      if (typeof window.xyListenOpen === 'function') { try { window.xyListenOpen(); } catch {} }
-    } else if (typeof window.xyListenBlur === 'function') {
-      try { window.xyListenBlur(); } catch {}
-    }
+    if (view === 'listen') xyLazyView('listen', 'listen', 'xyListenOpen');
+    else if (typeof window.xyListenBlur === 'function') { try { window.xyListenBlur(); } catch {} }
     const pointsView = $('#pointsView'); if (pointsView) pointsView.hidden = view !== 'points';
-    if (view === 'points') {
-      if (typeof window.xyPointsOpen === 'function') { try { window.xyPointsOpen(); } catch {} }
-    } else if (typeof window.xyPointsBlur === 'function') {
-      try { window.xyPointsBlur(); } catch {}
-    }
+    if (view === 'points') xyLazyView('points', 'points', 'xyPointsOpen');
+    else if (typeof window.xyPointsBlur === 'function') { try { window.xyPointsBlur(); } catch {} }
     const dressView = $('#dressView'); if (dressView) dressView.hidden = view !== 'dress';
-    if (view === 'dress') {
-      if (typeof window.xyDressOpen === 'function') { try { window.xyDressOpen(); } catch {} }
-    } else if (typeof window.xyDressBlur === 'function') {
-      try { window.xyDressBlur(); } catch {}
-    }
+    if (view === 'dress') xyLazyView('dress', 'dress', 'xyDressOpen');
+    else if (typeof window.xyDressBlur === 'function') { try { window.xyDressBlur(); } catch {} }
     if (view === 'plaza') { try { plazaOnOpen(); } catch (e) {} } else { try { plazaOnLeave(); } catch (e) {} }
     try { window.dispatchEvent(new CustomEvent('xy:view', { detail: { view } })); } catch {}
   }
@@ -2514,8 +2608,13 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     const m = state.messages.find((x) => x.id === id);
     if (!m) return;
     if (btn.dataset.act === 'pin') { await togglePinMessage(m); return; }
-    if (btn.dataset.act === 'whisper') { if (typeof window.xyOpenWhisper === 'function') window.xyOpenWhisper(m); return; }
-    if (btn.dataset.act === 'memory') { if (typeof window.xyAddMemory === 'function') await window.xyAddMemory(m); return; }
+    if (btn.dataset.act === 'whisper') { xyLazyWhen('v34', 'xyOpenWhisper', () => window.xyOpenWhisper(m)); return; }   /* v4.4.0（V4-7）v34 懒加载：没加载好就先加载再开 */
+    if (btn.dataset.act === 'memory') {
+      const mok = await xyLazyLoad('v34');
+      if (mok && typeof window.xyAddMemory === 'function') await window.xyAddMemory(m);
+      else toast('功能还在加载，检查网络后再点一下试试', 'warn');
+      return;
+    }
     if (btn.dataset.act === 'retry') {
       if (state.failedMedia.has(id)) {
         const p = state.failedMedia.get(id); state.failedMedia.delete(id);
@@ -2534,7 +2633,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     }
     if (m._failed) return;
     if (btn.dataset.act === 'reply') { setReply(m); return; }
-    if (btn.dataset.act === 'remind') { if (typeof window.xyV35Remind === 'function') window.xyV35Remind(m); else toast('提醒功能加载中，请稍后再试', 'warn'); return; }
+    if (btn.dataset.act === 'remind') { xyLazyWhen('v35', 'xyV35Remind', () => window.xyV35Remind(m)); return; }   /* v4.4.0（V4-7）v35 懒加载：没加载好就先加载再设提醒 */
     if (btn.dataset.act === 'favorite') { await toggleFavoriteMessage(m); return; }
     if (btn.dataset.act === 'recall') {
       const ok = await askConfirm({
@@ -8591,7 +8690,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     try { await api('/api/games/invites/' + encodeURIComponent(inv.id) + '/dismiss', { method: 'POST', body: {} }); } catch {}
     if (!ok) return;
     try { if (window.LHSetView) window.LHSetView('game'); } catch {}
-    if (typeof window.xyGamesJoinInvite === 'function') {
+    const gok = await xyLazyLoad('games');   /* v4.4.0（V4-7）游戏厅懒加载：等它的 CSS+JS 到位再 join */
+    if (gok && typeof window.xyGamesJoinInvite === 'function') {
       try { await window.xyGamesJoinInvite(inv.roomId); } catch (err) { toast(err.message || '加入房间失败', 'warn'); }
     } else toast('游戏厅还在加载，请稍后再试', 'warn');
   }
@@ -11373,7 +11473,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-island3d-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'island3d.css?v=4.3.0';
+      l.href = 'island3d.css?v=4.4.0';
       l.dataset.island3dCss = '1';
       document.head.appendChild(l);
     }
@@ -11385,8 +11485,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       s.addEventListener('error', () => rej(new Error('load ' + src)));
       document.head.appendChild(s);
     });
-    loadJs('vendor/three.min.js?v=4.3.0')
-      .then(() => loadJs('island3d.js?v=4.3.0'))
+    loadJs('vendor/three.min.js?v=4.4.0')
+      .then(() => loadJs('island3d.js?v=4.4.0'))
       .then(() => {
         island3dState = 'ready';
         if (island3dWant && window.xyIsland3d) { try { window.xyIsland3d.open(); } catch (e) { fail(); } }
@@ -11911,7 +12011,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     openIsland3d,
     island3dState: () => island3dState,
     hourlyInfo: () => window.xyHourly.info(), hourlyOpen: hourlyOpenOverlay, hourlyClose: hourlyCloseOverlay,
-    plazaInfo: () => window.xyPlaza.info(), plazaOpen: openPlaza
+    plazaInfo: () => window.xyPlaza.info(), plazaOpen: openPlaza,
+    lazyInfo: xyLazyInfo, lazyLoad: xyLazyLoad
   };
   boot();
 })();
