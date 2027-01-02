@@ -290,19 +290,7 @@ button, [role="button"], .side-link, .room-btn { -webkit-tap-highlight-color: tr
 .pwd-toggle:active { transform: translateY(-50%) scale(.94); background: rgba(46, 141, 235, .18); color: #2E8DEB; }
 .pwd-toggle[aria-pressed="true"] { background: rgba(46, 141, 235, .18); color: #2E8DEB; }
 
-#mobilePlayer, #lobbyBanner, #pinnedBanner, #v34Strip > *, #siteBanners .banner, .toast {
-  touch-action: pan-y; will-change: transform, opacity;
-  transition: transform .2s cubic-bezier(.2,.85,.25,1), opacity .2s ease;
-}
-.is-swiping-out { pointer-events: none; }
-html[data-dismiss~="player"] #mobilePlayer,
-html[data-dismiss~="lobbyBanner"] #lobbyBanner,
-html[data-dismiss~="pinnedBanner"] #pinnedBanner,
-html[data-dismiss~="mood"] #moodTideCard,
-html[data-dismiss~="dailyCard"] #dailyCard,
-html[data-dismiss~="nightCard"] #nightLighthouseCard,
-html[data-dismiss~="ambientTag"] #ambientTag,
-html[data-dismiss~="memoryWall"] #btnMemoryWall { display: none !important; }
+/* v4.6.14（V4-17）：左滑收起手势基础样式 + html[data-dismiss] 隐藏规则已挪到首屏 glass.css（冷启动前 3 秒也生效，稳态不变） */
 
 @keyframes profilePageIn { from { opacity: .7; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
@@ -352,39 +340,7 @@ html[data-dismiss~="memoryWall"] #btnMemoryWall { display: none !important; }
   .ambient-tag { font-size: 11px; gap: 4px; white-space: nowrap; }
   .ambient-tag b { white-space: nowrap; }
 
-  /* 音乐条更矮，歌名一行就够 */
-  .mobile-player { height: 44px; padding: 0 6px 0 10px; }
-  .mp-cover { width: 30px; height: 30px; border-radius: 8px; padding-bottom: 6px; }
-  .mp-open { gap: 8px; }
-  .mp-info b { font-size: 12px; }
-  .mp-info span { display: none; }
-  .mp-play { width: 36px !important; height: 36px !important; }
-
-  /* 大厅横幅压成一行，不抢聊天区 */
-  .lobby-banner { margin: 6px 10px 0 !important; padding: 5px 8px !important; gap: 6px; min-height: 34px; border-radius: 11px; }
-  .lobby-banner-mark { width: 24px; height: 24px; border-radius: 7px; }
-  .lobby-banner-tag { display: none; }
-  .lobby-banner-body p { display: block !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px !important; line-height: 1.4; -webkit-line-clamp: unset; }
-  .lobby-banner-edit { height: 30px; }
-  .pinned-banner { margin: 6px 10px 0 !important; padding: 5px 8px !important; border-radius: 11px; }
-  .pinned-body p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-  /* 消息：平时只显示气泡，点一下气泡才展开操作，聊天记录能多看几屏 */
-  .chat-view .messages { padding: 8px 10px 4px; }
-  .msg-list { gap: 10px; }
-  .msg { max-width: 90%; }
-  .msg-acts { display: none !important; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
-  .msg.is-actions-open .msg-acts { display: flex !important; }
-  .msg-reactions { display: none !important; }
-  .msg.is-actions-open .msg-reactions { display: flex !important; }
-  .msg-acts .msg-act { min-height: 34px; padding: 6px 12px; font-size: 12px; }
-  .bubble { padding: 8px 12px; }
-  .banners { gap: 4px; margin-bottom: 8px; }
-  .banners .banner { padding: 6px 9px; font-size: 11.5px; border-radius: 9px; }
-
-  /* 轻提示移到顶栏下方，不挡输入框和底部消息，也可以左滑划掉 */
-  .toasts { top: calc(60px + env(safe-area-inset-top)); bottom: auto; max-width: calc(100vw - 28px); pointer-events: none; }
-  .toast { pointer-events: auto; font-size: 12px; padding: 7px 11px; max-width: 100%; border-radius: 14px; box-shadow: 0 8px 24px rgba(20,60,110,.18); }
+  /* v4.6.14（V4-17）：音乐条 / 大厅横幅 / 置顶条 / 消息气泡 / 轻提示 的手机端紧凑规则已挪到首屏 glass.css（冷启动前 3 秒也生效，稳态不变） */
 }
 
 /* 切回前台的第一瞬间：暂停动画/过渡，避免 WebView 恢复时集中重绘卡顿 */

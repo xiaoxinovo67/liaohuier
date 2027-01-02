@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v4.6.13 · 正式版 1.0 · 📱 修复：聊天页顶部卡片冷启动前 3 秒裸文字 + 「📌 动态广场 24h」胶囊被误写成「回忆墙」（.v34-strip / .memory-wall-link 从 v34.css 挪进首屏 glass.css · .mw-label 缩写只限 #btnMemoryWall）+ 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
+# 昕屿 XIN ISLE · 聊天室（v4.6.14 · 正式版 1.0 · 📱 修复：冷启动前 3 秒手机聊天页还是电脑宽松版式 + 左滑收起过的条闪回来（左滑手势 / data-dismiss 隐藏 / 音乐条 44 / 大厅横幅单行 / 气泡紧凑 / 轻提示顶部 从 v34.css 挪进首屏 glass.css）+ 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -39,6 +39,25 @@ liaohuier/
 - **最终版 APK（v4.4.0 · vc 89）**：内置 OpenCode 版（full，148.3MB）https://aka.doubaocdn.com/s/zMYXAbSvVl ｜ 轻量版（lite，25.1MB）https://aka.doubaocdn.com/s/v2N2MxMFnm
 - **收官数据**：audit 222/222、`--release` 240/240、新探针 7 个全过（v400-pro 16/16 · v401-mem 16/16 · v402-emo 15/15 · v410-island 25/25 · v420-hourly 21/21 · v430-plaza 36/36 · v440-lazy 26/26）+ 旧探针全回归、e2e-newyear 22/22 · e2e-login-restore 5/5 · e2e-local-archive 19/19、perf-mobile boot 285ms / dockReady 709ms / 长任务 113ms / 59.7fps / jank 1%、线上两域名复核 32/32、GitHub main rawcheck 12/12。
 - **完整总结**：`dist/autoloop/FINAL-v4.md`（下载表、5 件大事逐项说明、7 版本时间线、验证数据、铁律核对、下一步建议）。
+
+## v4.6.14（V4-17 📱 修复：冷启动前 3 秒手机聊天页还是「电脑宽松版式」+ 左滑收起过的条闪回来 · 左滑手势 / `html[data-dismiss]` 隐藏 / 音乐条 44 / 大厅横幅单行 / 置顶条 / 气泡紧凑 / 轻提示顶部 从 v34.css 挪进首屏 glass.css）
+
+- **修了什么**（390×844 / 360×640 手机实测，v4.4.0 懒加载后遗症第三弹：`v34.css` 靠空闲预热，boot 后 ~3 秒才到）：
+  1. **刚打开 App 前 ~3 秒界面是「电脑宽松版」**：音乐条 38→44px、大厅横幅两行 71px（缩成一行 42px 时整页往上跳）、置顶条、消息气泡内边距 10/14→8/12、消息间距 13→10、最大宽 88→90%、消息区高度 415→436px；3 秒后「咔」一下全变紧凑版。原因：这批 `@media (max-width:860px)` 手机端规矩写在按需加载的 `v34.css` 里，前 3 秒还没加载。
+  2. **左滑收起过的条会闪回来**：`html[data-dismiss~="player"] #mobilePlayer …` 隐藏规则也写在 `v34.css`，这一会话里划掉的音乐条 / 大厅横幅 / 置顶条、左滑手势的 `transition: transform .2s` 和 `.is-swiping-out` 都在前 3 秒失效 → 划掉的条重新冒出来再消失；这时左滑也没有过渡动画。
+  3. **轻提示先弹底部再跳顶部**：`.toasts` 的「移到顶栏下 60px」也写在 `v34.css`，前 3 秒提示弹在底部 164px，3 秒后位置规则到齐。顺带「平时只显示气泡，点一下才展开操作」（`.msg-acts` / `.msg-reactions` 默认 `display:none`）也在 `v34.css`。
+- **修法（纯 CSS 搬家，零 JS 逻辑改动）**：
+  1. `public/glass.css`（251,418→255,037B）末尾追加 `/* ===== v4.6.14（V4-17）` 段（首屏就加载）：① 左滑手势组 `#mobilePlayer, #lobbyBanner, #pinnedBanner, #v34Strip > *, #siteBanners .banner, .toast { touch-action: pan-y; will-change: transform, opacity; transition: transform .2s cubic-bezier(.2,.85,.25,1), opacity .2s ease; }` + `.is-swiping-out{pointer-events:none}` + `html[data-dismiss~="player"] #mobilePlayer … html[data-dismiss~="memoryWall"] #btnMemoryWall { display:none!important }`；② `@media (max-width:860px)` 里：音乐条 44px / 播放键 36×36 / 歌手小字隐藏，大厅横幅单行 nowrap+省略号+标签隐藏+图标 24px，置顶条，消息内边距 8px 10px 4px / 间距 10 / 最大宽 90% / 气泡 8px 12px / `.msg-acts` `.msg-reactions` 点开才显示，`.toasts` 顶部 `calc(60px + env(safe-area-inset-top))` + `.toast` 12px / 7px 11px / 14px 圆角。
+  2. `public/v34.css`（29,419→26,971B）删掉这两组规则，原位置各留一条 v4.6.14 指路注释；`#modalProfile` 手机全屏、`.v34-strip > .mood-tide / .daily-card / .night-card / .ambient-tag` 胶囊、`content-visibility` 等 v34 专属规则留在原处。
+- **修后实测**（新探针 `probe-v4614-lazycompact` 用 route 拦截 `v34.css` / `v34.js` 模拟「冷启动前 3 秒」，390×844 浅色 + 360×640 深色）：
+  - 场景 A（v34 还没到）：音乐条高 44 / 内边距 0 6px 0 10px / 播放键 36×36 / 歌手小字 none；大厅横幅高 42 / `white-space:nowrap` / 省略号 / 标签 none / 图标 24 / 内边距 5px 8px；置顶条 margin 6px 10px 0 + padding 5px 8px；`#messages` 内边距 8px 10px 4px / `#msgList` gap 10px / 气泡 8px 12px / 消息最大宽 90%；`.msg-acts` `.msg-reactions` 默认 none、`is-actions-open` flex；`.toasts` top 60px 实际距顶 60px；`#mobilePlayer` `transition-property: transform,opacity` 0.2s + `touch-action: pan-y`；0 横向溢出。
+  - 场景 A2（`sessionStorage.xy_swiped_away = ["player","lobbyBanner"]`）：`html[data-dismiss]` 读回后，v34 还没到时这两条已经 `display:none`、高 0（不闪回来）。
+  - 场景 B（正常加载）：v34 ready 后数值与场景 A 完全一致（稳态外观没变）。
+  - 截图：`dist/v4.6.14-test-evidence/v4614-cold-390.png`、`v4614-cold-360-dark.png`、`v4614-dismiss-390.png`、`v4614-dismiss-360-dark.png`、`v4614-steady-390.png`、`v4614-steady-360-dark.png`。
+- **验证**：新探针 `.testdata/probe-v4614-lazycompact.cjs` **35/35**；回归 probe-v4613-lazystrip 30/30 · probe-v4612-lazycss 35/35 · probe-v4611-voicebanner 20/20 · probe-v440-lazy 26/26 · probe-v462-phone 19/19 · probe-v4610-head 14/14 · probe-v461-head 16/16 · probe-v450-day 17/17 · e2e-newyear 22/22 · e2e-local-archive 19/19 · perf-mobile 60.7fps / 0% jank / idle longTasks 0 / pageErrors []；audit **271/271**（267+4）· `--release` **289/289**（285+4）；线上双域名复核 **16/16**；GitHub rawcheck 12/12。
+- **文件**：`public/glass.css` 251,418→255,037B；`public/v34.css` 29,419→26,971B；app.js / index.html / server.js / package.json / build.gradle（vc 106）/ MainActivity / update.json / audit-v36 / e2e / perf 仅版本号 4.6.13→4.6.14 与断言同步；零新接口、零新定时器、不多写数据库。
+- **APK**：内置 OpenCode 版 `https://aka.doubaocdn.com/s/LAVraz7V68`（155,506,182B sha256 `f316979730e6867f87ff78a6acc733aa7c9715949aee4431c1462838209ea56d`）；轻量版 `https://aka.doubaocdn.com/s/CIRwH54yKm`（26,345,263B sha256 `a0c3fcdc3da26b2920c3678ca37e6c1c409fcc1b37c711c7d8185a9758b11cdc`）
+- **GitHub main**：v4.6.14 bundle **40 文件**（与 v4.6.13 同清单，含已改的 glass.css / v34.css / app.js / index.html / update.json / server.js）。
 
 ## v4.6.13（V4-16 📱 修复：聊天页顶部卡片冷启动前 3 秒裸文字 + 「📌 动态广场 24h」胶囊被误写成「📌 回忆墙 24h」 · `.v34-strip` / `.memory-wall-link` 从 v34.css 挪进首屏 glass.css · `.mw-label` 缩写只限 `#btnMemoryWall`）
 
