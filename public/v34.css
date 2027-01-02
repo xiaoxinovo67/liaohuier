@@ -230,19 +230,7 @@ html[data-color-mode="dark"] .ambient-chip { background: rgba(255,255,255,.07); 
 .ambient-control b { width: 40px; text-align: right; color: var(--v34-ink); font-size: 12px; }
 .ambient-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 18px 16px; font-size: 12px; color: var(--v34-sub); }
 
-/* ---------- 一起听 DJ 轮值 ---------- */
-.lt-dj-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-  margin: 8px 0 10px; padding: 9px 12px; border-radius: 16px;
-  background: rgba(255,255,255,.56); border: 1px solid rgba(255,255,255,.78);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-}
-html[data-color-mode="dark"] .lt-dj-bar { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.14); }
-.lt-dj-now { font-size: 12px; color: var(--v34-ink); min-width: 0; flex: 1; line-height: 1.45; }
-.lt-dj-now b { color: var(--v34-blue); }
-.lt-dj-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
-.lt-dj-actions select { border-radius: 999px; border: 1px solid rgba(130,165,200,.3); background: rgba(255,255,255,.82); color: var(--v34-ink); font-size: 12px; padding: 5px 8px; min-height: 32px; }
-html[data-color-mode="dark"] .lt-dj-actions select { background: rgba(255,255,255,.1); }
+/* 一起听 DJ 轮值条样式已挪到 listen-room.css（v4.6.12 · V4-15：这组 DOM 是 listen-room.js 画的，样式跟着它一起加载） */
 
 /* ---------- 消息动作 / 跟手优化 ---------- */
 .msg-act[data-act="whisper"], .msg-act[data-act="memory"] { color: var(--v34-sub); }
@@ -280,7 +268,6 @@ button, [role="button"], .side-link, .room-btn { -webkit-tap-highlight-color: tr
   .v34-modal { padding: 12px; align-items: flex-end; }
   .v34-modal-card { border-radius: 26px 26px 0 0; max-height: 90vh; padding-bottom: env(safe-area-inset-bottom, 0); }
   .v34-modal-body { padding-bottom: 22px; }
-  .lt-dj-bar { margin: 6px 0 8px; padding: 8px 10px; }
 }
 @media (max-width: 360px) {
   .mood-btn { font-size: 10.5px; }

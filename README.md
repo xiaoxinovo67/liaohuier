@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v4.6.11 · 正式版 1.0 · 📱 修复：游戏厅「语音厅」入口卡丢样式（.og-voice-* 从 voice-hall.css 挪回 games-online.css · 第一次进游戏厅就有 48px 图标 + 18px 圆角渐变卡 + 标题/介绍两行）+ 顶栏 5 枚圆按钮统一 36/32 · AI 私聊跨年条胶囊 30px · 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
+# 昕屿 XIN ISLE · 聊天室（v4.6.12 · 正式版 1.0 · 📱 修复：一起听「DJ 轮值条」和提示条 toast 在按需加载下丢样式（.lt-dj-* 从 v34.css 挪到 listen-room.css · 公共 .og-toast 从 games-online.css 挪回首屏 glass.css · 第一次进一起听就是 16px 玻璃 DJ 条 + 底部的黑底提示条）+ 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -39,6 +39,23 @@ liaohuier/
 - **最终版 APK（v4.4.0 · vc 89）**：内置 OpenCode 版（full，148.3MB）https://aka.doubaocdn.com/s/zMYXAbSvVl ｜ 轻量版（lite，25.1MB）https://aka.doubaocdn.com/s/v2N2MxMFnm
 - **收官数据**：audit 222/222、`--release` 240/240、新探针 7 个全过（v400-pro 16/16 · v401-mem 16/16 · v402-emo 15/15 · v410-island 25/25 · v420-hourly 21/21 · v430-plaza 36/36 · v440-lazy 26/26）+ 旧探针全回归、e2e-newyear 22/22 · e2e-login-restore 5/5 · e2e-local-archive 19/19、perf-mobile boot 285ms / dockReady 709ms / 长任务 113ms / 59.7fps / jank 1%、线上两域名复核 32/32、GitHub main rawcheck 12/12。
 - **完整总结**：`dist/autoloop/FINAL-v4.md`（下载表、5 件大事逐项说明、7 版本时间线、验证数据、铁律核对、下一步建议）。
+
+## v4.6.12（V4-15 📱 修复：一起听「DJ 轮值条」在按需加载下变裸文本 + 提示条 toast 跑到屏幕外 · `.lt-dj-*` 从 v34.css 挪到 listen-room.css · 公共 `.og-toast` 从 games-online.css 挪回首屏 glass.css）
+
+- **修了什么**：和 v4.6.11 同一类「懒加载搬家」遗留的手机端可见 bug，这次在**一起听**：
+  1. 第一次进一起听时，「🎧 一起听 DJ 轮值 · 本轮 DJ」那条是**裸的**：`display:block`、圆角 0、无底色，下拉框是系统灰、按钮挤成两行（截图 `dist/v4.6.12-test-evidence/` 前诊断 `.testdata/diag-v4612-before.png`）。原因：「一起听 DJ 轮值」那 7 条 `.lt-dj-*` 规则写在 `v34.css`，而 v4.4.0 按需加载里一起听只加载 `listen-room.css`，`v34.css` 还没加载。
+  2. 点「排队当 DJ」后提示条（`.og-toast`，如「已加入 DJ 轮值，播完当前轮到你」）**不显示**：它写在 `games-online.css` 里，一起听页面不加载游戏厅 CSS → `position:static`、落在屏幕最底下 844px 处，眼睛看不到；语音厅聊天里「房间号不对」的 toast 同理。
+- **修法（纯 CSS 搬家，零 JS 逻辑改动）**：
+  1. `public/v34.css` 删掉「/* ---------- 一起听 DJ 轮值 ---------- */」7 条 + 720px 媒体查询里的 `.lt-dj-bar`，原位置留注释；整块按原样挪到 `public/listen-room.css` 末尾（带 `/* ===== v4.6.12（V4-15）` 注释 + 自带 `@media (max-width:720px)`），颜色变量换成带兜底的 `var(--v34-ink, var(--ink))` / `var(--v34-blue, var(--accent))`（v34.css 没加载时用主题色，不靠 v34 的变量）。
+  2. `public/games-online.css` 删掉 `.og-toast` / `.og-toast.is-ok` / `.og-toast.is-out` 3 条留注释 → 原样加到首屏就加载的 `public/glass.css` 末尾 `/* ===== v4.6.12（V4-15）` 段（`position:fixed;left:50%;bottom:86px;transform:translate(-50%,8px)` · 12px 圆角 · `rgba(32,50,42,.92)` 底白字 · z-index 120，显示时 `is-out` 去掉变 `translate(-50%,0)` 淡入）。
+- **修后实测**（390×844 浅色 + 360×640 深色，新探针 `probe-v4612-lazycss` 用 route 拦截 v34.css/games-online.css 模拟「第一次进」）：
+  - 场景 A（只加载 listen-room.css）：DJ 条 `display:flex` 一行排开、16px 圆角玻璃底 `rgba(255,255,255,.56)`（深色 `.08`）+ 1px 边、高 66px 在屏内；「本轮 DJ」12px 撑满剩余宽（flex:1）和右侧按钮同一行；歌曲数下拉 999px 圆角、高 32px；点「排队当 DJ」→ toast `position:fixed`、12px 圆角、深底白字、水平居中、离底 78px（bottom 86 − 起始 translate 8）可见。
+  - 场景 B（正常加载）：一起听 DJ 条 / toast、语音厅错房间号 toast 同样正常，0 pageerror。
+  - 截图：`dist/v4.6.12-test-evidence/v4612-listen-djbar-390.png`、`v4612-listen-toast-390.png`、`v4612-listen-djbar-360-dark.png`、`v4612-listen-toast-360-dark.png`、`v4612-voice-toast-390.png`、`v4612-voice-toast-360-dark.png`。
+- **验证**：新探针 `.testdata/probe-v4612-lazycss.cjs` **35/35**；回归 probe-v440-lazy 26/26 · probe-v4611-voicebanner 20/20 · probe-v462-phone 19/19 · probe-v464-voice 45/45 · probe-v4610-head 14/14 · probe-v461-head 16/16 · probe-v450-day 17/17 · e2e-newyear 22/22 · e2e-local-archive 19/19；audit **263/263**（+4 条 v4.6.12 断言：glass.css 带 .og-toast / games-online.css 不再定义 / v34.css 不再留 lt-dj / listen-room.css 带 720 兜底）· `--release` **281/281**；线上双域名复核 **20/20 ALL PASS**（`dist/v4.6.12-test-evidence/verify-online-v4612.log`）。
+- **文件**：`public/glass.css` 248,573→249,487B；`public/games-online.css` 27,538→27,263B；`public/v34.css` 30,894→29,998B；`public/listen-room.css` 13,905→15,449B；app.js / index.html / server.js / package.json / build.gradle（vc 104）/ MainActivity / update.json / audit-v36 / e2e / perf 仅版本号 4.6.11→4.6.12 与断言同步；零新接口、零新定时器、不多写数据库。
+- **APK**：内置 OpenCode 版 `https://aka.doubaocdn.com/s/CbjWMV3zM1`（155,504,874B sha256 `2ebda7024da45154a112c55a3603abfd5331eff82c966df0b6589f6403cc593e`）；轻量版 `https://aka.doubaocdn.com/s/dSkbHROPAK`（26,343,955B sha256 `42d2953d93d2a1fb06258600a6a9744df39b44cb99400b750c98cb60e108730f`）
+- **GitHub main**：v4.6.12 bundle **40 文件**（与 v4.6.11 同清单，含已改的 glass.css / games-online.css / v34.css / listen-room.css）`dist/site-v4.6.12.tgz`（sha256 见 STATE.md）。
 
 ## v4.6.11（V4-14 📱 修复：游戏厅「语音厅」入口卡在按需加载下丢样式 · `.og-voice-*` 5 条规则从 voice-hall.css 挪回 games-online.css）
 

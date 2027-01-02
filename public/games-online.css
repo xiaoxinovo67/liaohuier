@@ -188,10 +188,7 @@
 .og-log.is-system{color:var(--accent-2);font-weight:600}
 .og-log b{color:var(--ink)}
 
-/* 轻提示 */
-.og-toast{position:fixed;left:50%;bottom:86px;transform:translate(-50%,8px);z-index:120;max-width:min(86vw,420px);padding:10px 16px;border-radius:12px;background:rgba(32,50,42,.92);color:#fff;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.18);opacity:1;transition:opacity .25s,transform .25s;text-align:center;pointer-events:none}
-.og-toast.is-ok{background:rgba(46,74,60,.94)}
-.og-toast.is-out{opacity:0;transform:translate(-50%,14px)}
+/* 轻提示 .og-toast 已挪到首屏 glass.css（v4.6.12 · V4-15：语音厅 / 一起听 也用同一个提示条，不能再只挂在按需加载的 games-online.css 里） */
 
 @media (max-width:720px){
   .og-game-grid{grid-template-columns:1fr}

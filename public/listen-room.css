@@ -146,3 +146,22 @@
 .lt-pass-row input{flex:1;min-width:180px;height:34px;padding:0 11px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);font-size:12px}
 .lt-pass-row input:focus{outline:none;border-color:var(--accent)}
 .lt-pass-row span{font-size:10px;color:var(--ink-3)}
+
+/* ===== v4.6.12（V4-15）一起听 DJ 轮值条 .lt-dj-*（原在 v34.css → 挪到这里，跟着 listen-room.js 一起加载） =====
+   之前写在 v34.css（首屏闲时 warm 才加载），刚进应用就点「一起听」时样式还没到：条子变普通文字块、选择框是系统灰。
+   v34.css 没加载时没有 --v34-ink / --v34-blue → 用 var(--v34-ink, var(--ink)) / var(--v34-blue, var(--accent)) 兜底；v34 加载后观感与原来一致。 */
+.lt-dj-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin: 8px 0 10px; padding: 9px 12px; border-radius: 16px;
+  background: rgba(255,255,255,.56); border: 1px solid rgba(255,255,255,.78);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+html[data-color-mode="dark"] .lt-dj-bar { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.14); }
+.lt-dj-now { font-size: 12px; color: var(--v34-ink, var(--ink)); min-width: 0; flex: 1; line-height: 1.45; }
+.lt-dj-now b { color: var(--v34-blue, var(--accent)); }
+.lt-dj-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.lt-dj-actions select { border-radius: 999px; border: 1px solid rgba(130,165,200,.3); background: rgba(255,255,255,.82); color: var(--v34-ink, var(--ink)); font-size: 12px; padding: 5px 8px; min-height: 32px; }
+html[data-color-mode="dark"] .lt-dj-actions select { background: rgba(255,255,255,.1); }
+@media (max-width: 720px) {
+  .lt-dj-bar { margin: 6px 0 8px; padding: 8px 10px; }
+}
