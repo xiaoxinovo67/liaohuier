@@ -2665,3 +2665,15 @@ html[data-dismiss~="memoryWall"] #btnMemoryWall { display: none !important; }
   #modalProfile .modal-foot { padding-bottom: 8px; }
   #modalProfile .modal-foot .btn { flex: 1 1 calc(50% - 6px); justify-content: center; min-height: 44px; }
 }
+
+/* 密码框「显示」小按钮（登录 / 注册 / 「我的」修改密码共用）：同属冷启动前 3 秒「我的」页样式不全，一起从 v34.css 挪来（位置/样式原样） */
+.pwd-wrap { position: relative; display: block; width: 100%; }
+.pwd-wrap .input { width: 100%; box-sizing: border-box; padding-right: 68px !important; }
+.pwd-toggle {
+  position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+  min-width: 52px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 10px;
+  background: rgba(120, 160, 200, .14); color: var(--ink-2, #35618f); font-size: 12px; font-weight: 700;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.pwd-toggle:active { transform: translateY(-50%) scale(.94); background: rgba(46, 141, 235, .18); color: #2E8DEB; }
+.pwd-toggle[aria-pressed="true"] { background: rgba(46, 141, 235, .18); color: #2E8DEB; }

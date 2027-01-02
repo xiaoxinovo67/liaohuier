@@ -279,16 +279,8 @@ button, [role="button"], .side-link, .room-btn { -webkit-tap-highlight-color: tr
 /* v4.6.13（V4-16）：.memory-wall-link 胶囊样式已挪到首屏 glass.css（含 :active / b / 深色兜底）。 */
 
 /* ================= v3.4.1 · 手机优先 / 全屏我的 / 左滑收起 ================= */
-.pwd-wrap { position: relative; display: block; width: 100%; }
-.pwd-wrap .input { width: 100%; box-sizing: border-box; padding-right: 68px !important; }
-.pwd-toggle {
-  position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
-  min-width: 52px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 10px;
-  background: rgba(120, 160, 200, .14); color: var(--ink-2, #35618f); font-size: 12px; font-weight: 700;
-  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
-}
-.pwd-toggle:active { transform: translateY(-50%) scale(.94); background: rgba(46, 141, 235, .18); color: #2E8DEB; }
-.pwd-toggle[aria-pressed="true"] { background: rgba(46, 141, 235, .18); color: #2E8DEB; }
+/* v4.6.15（V4-18）：密码框 .pwd-wrap / .pwd-toggle（「显示」小按钮）已挪到首屏 glass.css（冷启动前 3 秒登录页 / 「我的」里的「显示」也在输入框里，不掉到下一行） */
+
 
 /* v4.6.14（V4-17）：左滑收起手势基础样式 + html[data-dismiss] 隐藏规则已挪到首屏 glass.css（冷启动前 3 秒也生效，稳态不变） */
 
