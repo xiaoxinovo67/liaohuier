@@ -27,12 +27,21 @@
     const savedToken = store.get('lh_token'); if (savedToken) headers.Authorization = 'Bearer ' + savedToken;
     const init = { method: opts.method || 'GET', headers, credentials: IS_WEB ? 'same-origin' : 'omit', cache: 'no-store' };
     if (opts.body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
-    const res = await fetch(apiUrl(path), init);
-    let out = null; try { out = await res.json(); } catch {}
-    if (!res.ok || !out || out.ok === false) {
-      const err = new Error((out && (out.msg || out.error)) || ('请求失败 ' + res.status)); err.status = res.status; err.data = out; throw err;
-    }
-    return out;
+    /* v4.6.18（V4-21 / S4）弱网恢复：请求最多等 20 秒；超时清掉 busy，让签到 / 兑换按钮可以重新点，不再一直转圈。 */
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, opts.timeout || 20000) : 0;
+    if (ctrl) init.signal = ctrl.signal;
+    try {
+      const res = await fetch(apiUrl(path), init);
+      let out = null; try { out = await res.json(); } catch {}
+      if (!res.ok || !out || out.ok === false) {
+        const err = new Error((out && (out.msg || out.error)) || ('请求失败 ' + res.status)); err.status = res.status; err.data = out; throw err;
+      }
+      return out;
+    } catch (e) {
+      if (e && e.name === 'AbortError') { const err = new Error('网络有点慢，这次没完成，请再试一次'); err.network = true; throw err; }
+      throw e;
+    } finally { if (timer) clearTimeout(timer); }
   }
 
   function refreshBadge() {
@@ -172,7 +181,7 @@
       notify(e.message || '操作失败');
       if (e.data && e.data.summary) { data = e.data.summary; render(); refreshBadge(); }
     }
-    finally { busy = false; wheelBusy = false; }
+    finally { busy = false; wheelBusy = false; if (btn && btn.isConnected) btn.disabled = false; }
   }
 
   root.addEventListener('click', (e) => {

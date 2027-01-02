@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v4.6.17 · 正式版 1.0 · 📱 手机抽屉「通知中心」先收抽屉再打开，关闭直接回聊天 + 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
+# 昕屿 XIN ISLE · 聊天室（v4.6.18 · 正式版 1.0 · 📱 连点不重复 + 积分弱网 20 秒后可重试 + 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -39,6 +39,17 @@ liaohuier/
 - **最终版 APK（v4.4.0 · vc 89）**：内置 OpenCode 版（full，148.3MB）https://aka.doubaocdn.com/s/zMYXAbSvVl ｜ 轻量版（lite，25.1MB）https://aka.doubaocdn.com/s/v2N2MxMFnm
 - **收官数据**：audit 222/222、`--release` 240/240、新探针 7 个全过（v400-pro 16/16 · v401-mem 16/16 · v402-emo 15/15 · v410-island 25/25 · v420-hourly 21/21 · v430-plaza 36/36 · v440-lazy 26/26）+ 旧探针全回归、e2e-newyear 22/22 · e2e-login-restore 5/5 · e2e-local-archive 19/19、perf-mobile boot 285ms / dockReady 709ms / 长任务 113ms / 59.7fps / jank 1%、线上两域名复核 32/32、GitHub main rawcheck 12/12。
 - **完整总结**：`dist/autoloop/FINAL-v4.md`（下载表、5 件大事逐项说明、7 版本时间线、验证数据、铁律核对、下一步建议）。
+
+## v4.6.18（V4-21 / S4 📱 连点不重复 + 积分弱网 20 秒后可重试）
+
+- **连点实测**：390×844 浅色与 360×640 深色下，房间、私聊、群聊快速点两次发送都只产生 1 条请求、1 条消息；每日签到连点也只提交 1 次。原有频道 `state.sending`、私聊 / 群聊发送按钮禁用、积分 `busy` 防连点逻辑全部保留。
+- **弱网恢复**：`public/points.js` 的请求以前没有超时，签到网络一直不返回时按钮会一直处于发送中。现在 `api()` 用 `AbortController` 在 20 秒后中止挂起请求，提示「网络有点慢，这次没完成，请再试一次」；`act()` 的 `finally` 同时恢复 `busy` 和仍在页面上的按钮，用户可以直接重试，不用刷新。计时器随请求完成 / 失败清理。
+- **范围**：只改 `public/points.js` 前端请求超时与失败恢复 + 全链路版本号；零新接口、零新服务器定时任务、不多写数据库，液态玻璃和首屏资源清单不变。
+- **验证**：新探针 `.testdata/probe-v4618-sendguard.cjs` **18/18**（两种手机尺寸连点 + 390 真 20 秒挂起恢复；截图 `dist/v4.6.18-test-evidence/v4618-sendguard-points-{390,360-dark}.png`、`v4618-points-timeout-recovered-390.png`）；回归 v386 全过 · v4617 12 · v4616 41 · v4615 38 · v4614 35 · v4613 30 · v4612 35 · v440 26 · e2e-newyear 22 · e2e-local-archive 19 · e2e-login-restore 5；perf 60.1fps / jank 0% / boot 317ms / dockReady 650ms；audit **282/282** · --release **300/300**。
+- **APK**：versionCode 110 / 4.6.18，签名不变，lite liboc 0 / full 4；CDN 下载哈希与本地一致。
+  - full 155,507,794B，sha256 `bfcaccd92ed8fbcb7031aaa0c89c51843cd5833fdc3baae2262c258bf6548ae2`：`https://aka.doubaocdn.com/s/yEUTuKUmxc`；sha 文件 `https://aka.doubaocdn.com/s/L1TGUkxE74`
+  - lite 26,346,879B，sha256 `1b854240c66a68746e6cced894a17b1af02a767312f3e4084856e02145cddbed`：`https://aka.doubaocdn.com/s/komC36O037`；sha 文件 `https://aka.doubaocdn.com/s/qAuVdSAC9p`
+- **线上复核**：Altare 备份 `dist/pre-release-online-backup/pre-v4618-live` → 部署 5 文件 5/5 sha-match + restart；两域名 **16/16 ALL PASS**（首次单域健康检查遇到重启瞬时 503，重试后恢复）。
 
 ## v4.6.17（V4-20 📱 手机抽屉「通知中心」少退一步）
 
