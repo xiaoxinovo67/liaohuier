@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v4.6.14 · 正式版 1.0 · 📱 修复：冷启动前 3 秒手机聊天页还是电脑宽松版式 + 左滑收起过的条闪回来（左滑手势 / data-dismiss 隐藏 / 音乐条 44 / 大厅横幅单行 / 气泡紧凑 / 轻提示顶部 从 v34.css 挪进首屏 glass.css）+ 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
+# 昕屿 XIN ISLE · 聊天室（v4.6.15 · 正式版 1.0 · 📱 修复：冷启动前 3 秒点「我的」还是半截下弹窗（#modalProfile 整页全屏规则 + profilePageIn 动画 从 v34.css 挪进首屏 glass.css）+ 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -39,6 +39,23 @@ liaohuier/
 - **最终版 APK（v4.4.0 · vc 89）**：内置 OpenCode 版（full，148.3MB）https://aka.doubaocdn.com/s/zMYXAbSvVl ｜ 轻量版（lite，25.1MB）https://aka.doubaocdn.com/s/v2N2MxMFnm
 - **收官数据**：audit 222/222、`--release` 240/240、新探针 7 个全过（v400-pro 16/16 · v401-mem 16/16 · v402-emo 15/15 · v410-island 25/25 · v420-hourly 21/21 · v430-plaza 36/36 · v440-lazy 26/26）+ 旧探针全回归、e2e-newyear 22/22 · e2e-login-restore 5/5 · e2e-local-archive 19/19、perf-mobile boot 285ms / dockReady 709ms / 长任务 113ms / 59.7fps / jank 1%、线上两域名复核 32/32、GitHub main rawcheck 12/12。
 - **完整总结**：`dist/autoloop/FINAL-v4.md`（下载表、5 件大事逐项说明、7 版本时间线、验证数据、铁律核对、下一步建议）。
+
+## v4.6.15（V4-18 📱 修复：冷启动前 3 秒点「我的」还是半截下弹窗（卡片 743px / 底边超出屏 36px / 灰蒙层 + 拖条） · `#modalProfile` 整页全屏规则 + `profilePageIn` 入场动画 从 v34.css 挪进首屏 glass.css）
+
+- **修了什么**（390×844 / 360×640 手机实测，v4.4.0 懒加载后遗症第四弹：`v34.css` 靠空闲预热，boot 后 ~3 秒才到）：
+  1. **刚打开 App 前 ~3 秒点底部「我的」会先弹出一张半截下弹窗**：容器 `align-items:flex-end`、卡片 390×743、top 137 / bottom 880（底边超出屏幕 36px）、灰蒙层没藏、顶部小拖条（`::before`）还在、标题 20px 不是 24px、关闭键 38×38、密码框的「显示」小按钮掉到输入框下面；过 1~3 秒才「啪」地变成整页全屏。
+  2. 原因：「我的」整页全屏规则（`#modalProfile { align-items: stretch; … }` / `.modal-card { width:100% !important; height:100dvh; max-height:none; border:0; border-radius:0; … animation: profilePageIn .2s … }` / `.modal-scrim { display:none }` / `.modal-head h2 { font-size:24px }` / `.modal-close` 40×40 / `.modal-foot .btn` 两列）和 `@keyframes profilePageIn` 都写在按需加载的 `v34.css` 里。
+- **修法（纯 CSS 搬家，零 JS 逻辑改动）**：
+  1. `public/glass.css`（首屏就加载）末尾追加 `/* ===== v4.6.15（V4-18）` 段：`@keyframes profilePageIn { from { opacity:.7; transform: translateY(16px); } to { opacity:1; transform:none; } }` + `@media (max-width: 860px) { #modalProfile … }` 整段原样搬过来。
+  2. `public/v34.css` 删掉这两样，原位置各留一条 v4.6.15 指路注释；`.v34-strip > .mood-tide / .daily-card / .night-card / .ambient-tag` 胶囊、`.pwd-toggle`、`content-visibility` 等 v34 专属规则留在原处。
+- **修后实测**（新探针 `probe-v4615-profilefull` 用 route 拦截 `v34.css` / `v34.js` 模拟「冷启动前 3 秒」，390×844 浅色 + 360×640 深色）：
+  - 场景 A（v34 还没到）：点「我的」= 整页全屏 `align-items:stretch` + 背景 `var(--panel)` + `.modal-scrim` display none；卡片铺满整屏 390×844（360×640 同理）top 0 / bottom 844；`::before` 拖条 display none + `profilePageIn` 动画生效；标题 24px、关闭键 40×40 贴右上（right 10）；密码框两个「显示」按钮都在输入框里；底部按钮 44 高 + 滚到底「退出登录」完整可见；点关闭键能关掉；0 pageerror。
+  - 场景 B（正常加载 v34）：和冷启动签名完全一致（稳态外观没变）。
+  - 截图：`dist/v4.6.15-test-evidence/v4615-profile-cold-390.png`、`v4615-profile-cold-360-dark.png`、`v4615-profile-steady-390.png`、`v4615-profile-steady-360-dark.png`、`v4615-profile-bottom-cold-390.png`。
+- **验证**：新探针 `.testdata/probe-v4615-profilefull.cjs` **38/38**；回归 probe-v4614-lazycompact 35/35 · probe-v4613-lazystrip 30/30 · probe-v4612-lazycss 35/35 · probe-v440-lazy 26/26 · e2e-newyear 22/22 · e2e-local-archive 19/19 · perf-mobile 60.5fps / 0% jank / idle longTasks 0 / pageErrors []；audit **274/274**（271+3）· `--release` **292/292**（289+3）；线上双域名复核 **16/16**；GitHub rawcheck 12/12。
+- **文件**：`public/glass.css` 255,037→257,235B；`public/v34.css` 26,971→25,806B；app.js / index.html / server.js / package.json / build.gradle（vc 107）/ MainActivity / update.json / audit-v36 / e2e / perf 仅版本号 4.6.14→4.6.15 与断言同步；零新接口、零新定时器、不多写数据库。
+- **APK**：内置 OpenCode 版 `https://aka.doubaocdn.com/s/GnIM7wFwgX`（155,506,614B sha256 `8149a2349d88dad156d96c607fb6547584654c9d8fd9d0d39a1ebb6286e83a74`）；轻量版 `https://aka.doubaocdn.com/s/OL8pwHHUEM`（26,345,695B sha256 `1f4cb1b2e66e43f859187ff5bad9edee5a2f9eea2d6df0e8ce0491baae27d035`）
+- **GitHub main**：v4.6.15 bundle **40 文件**（与 v4.6.14 同清单，含已改的 glass.css / v34.css / app.js / index.html / update.json / server.js）。
 
 ## v4.6.14（V4-17 📱 修复：冷启动前 3 秒手机聊天页还是「电脑宽松版式」+ 左滑收起过的条闪回来 · 左滑手势 / `html[data-dismiss]` 隐藏 / 音乐条 44 / 大厅横幅单行 / 置顶条 / 气泡紧凑 / 轻提示顶部 从 v34.css 挪进首屏 glass.css）
 
