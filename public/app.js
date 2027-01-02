@@ -12,7 +12,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   const apiUrl = (path) => API_BASE + path;
   const IS_WEB = /^https?:$/.test(location.protocol);
   // 对外展示“正式版 1.0 纪念版”；技术版本必须递增，旧版才能识别并提示更新
-  const APP_VERSION = '4.6.15';
+  const APP_VERSION = '4.6.16';
   // 手机端标记：仅用于非视觉的省电/降频策略（音乐进度、滚动检测等），不改变液态玻璃外观
   const MOBILE_LITE = (() => {
     try {
@@ -261,12 +261,12 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-liquid-dock-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'liquid-dock.css?v=4.6.15';
+      l.href = 'liquid-dock.css?v=4.6.16';
       l.dataset.liquidDockCss = '1';
       document.head.appendChild(l);
     }
     const s = document.createElement('script');
-    s.src = 'liquid-dock.js?v=4.6.15';
+    s.src = 'liquid-dock.js?v=4.6.16';
     s.async = true;
     s.dataset.liquidDock = '1';
     // P10：液态玻璃脚本执行期间，把它给 window 挂的 resize 回调截下来（见上方注释），加载完马上还原 addEventListener
@@ -1839,7 +1839,29 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
   }
   $('#btnMenu').addEventListener('click', () => openDrawer('side-open'));
   // v4.6.1（V4-13-4）手机端顶栏减负：🌊 海面音景挪进左侧抽屉「玩法」，点它等于点原来的顶栏按钮
-  { const ab = $('#btnAmbientSide'); if (ab) ab.addEventListener('click', () => { closeDrawers(); const h = $('#btnAmbient'); if (h) h.click(); }); }
+  // v4.6.16（V4-19）冷启动前 3 秒抽屉里的「岛屿大厅 / 时光邮筒 / 海面音景」点了没反应：这三个入口的点击处理写在 v34.js 里，
+  //   而 v34 靠空闲预热（boot 后 ~3 秒才到）→ 现在 v34 还没到就先把它拉过来，到了再替用户点一次；v34 已加载时直接放行，走 v34.js 原来的监听。
+  {
+    const v34Ready = () => !!xyLazyDone.v34;
+    const v34Then = (run) => {
+      xyLazyLoad('v34').then((ok) => { if (ok) run(); else toast('功能还在加载，检查网络后再点一下试试', 'warn'); });
+    };
+    const guardV34Entry = (sel) => {
+      const b = $(sel); if (!b) return;
+      b.addEventListener('click', (e) => {
+        if (v34Ready()) return;                              /* 已加载好：不拦，交给 v34.js 自己的监听 */
+        e.stopImmediatePropagation();
+        v34Then(() => b.click());                            /* 加载完再点一次，这次 v34.js 接得住 */
+      });
+    };
+    guardV34Entry('#btnIslandSide');
+    guardV34Entry('#btnLettersSide');
+    const ab = $('#btnAmbientSide');
+    if (ab) ab.addEventListener('click', () => {
+      const go = () => { closeDrawers(); const h = $('#btnAmbient'); if (h) h.click(); };
+      if (v34Ready()) go(); else v34Then(go);
+    });
+  }
   $('#btnMembers').addEventListener('click', () => openDrawer('members-open'));
   const btnMembersMobile = $('#btnMembersMobile');
   if (btnMembersMobile) btnMembersMobile.addEventListener('click', () => openDrawer('members-open'));
@@ -11670,7 +11692,7 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
     if (!document.querySelector('link[data-island3d-css]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
-      l.href = 'island3d.css?v=4.6.15';
+      l.href = 'island3d.css?v=4.6.16';
       l.dataset.island3dCss = '1';
       document.head.appendChild(l);
     }
@@ -11682,8 +11704,8 @@ if (location.protocol === 'http:' && /^(?:www\.)?(?:xinyu\.pc\.ci|xiaoxinovo\.cc
       s.addEventListener('error', () => rej(new Error('load ' + src)));
       document.head.appendChild(s);
     });
-    loadJs('vendor/three.min.js?v=4.6.15')
-      .then(() => loadJs('island3d.js?v=4.6.15'))
+    loadJs('vendor/three.min.js?v=4.6.16')
+      .then(() => loadJs('island3d.js?v=4.6.16'))
       .then(() => {
         island3dState = 'ready';
         if (island3dWant && window.xyIsland3d) { try { window.xyIsland3d.open(); } catch (e) { fail(); } }

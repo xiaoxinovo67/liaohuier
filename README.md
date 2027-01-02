@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v4.6.15 · 正式版 1.0 · 📱 修复：冷启动前 3 秒点「我的」还是半截下弹窗（#modalProfile 整页全屏规则 + profilePageIn 动画 从 v34.css 挪进首屏 glass.css）+ 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
+# 昕屿 XIN ISLE · 聊天室（v4.6.16 · 正式版 1.0 · 📱 修复：冷启动前 3 秒抽屉里的「岛屿大厅 / 时光邮筒 / 海面音景」点了没反应（app.js 冷启动护航：v34 没到先拉 v34，到了自动补点一次）+ 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -39,6 +39,23 @@ liaohuier/
 - **最终版 APK（v4.4.0 · vc 89）**：内置 OpenCode 版（full，148.3MB）https://aka.doubaocdn.com/s/zMYXAbSvVl ｜ 轻量版（lite，25.1MB）https://aka.doubaocdn.com/s/v2N2MxMFnm
 - **收官数据**：audit 222/222、`--release` 240/240、新探针 7 个全过（v400-pro 16/16 · v401-mem 16/16 · v402-emo 15/15 · v410-island 25/25 · v420-hourly 21/21 · v430-plaza 36/36 · v440-lazy 26/26）+ 旧探针全回归、e2e-newyear 22/22 · e2e-login-restore 5/5 · e2e-local-archive 19/19、perf-mobile boot 285ms / dockReady 709ms / 长任务 113ms / 59.7fps / jank 1%、线上两域名复核 32/32、GitHub main rawcheck 12/12。
 - **完整总结**：`dist/autoloop/FINAL-v4.md`（下载表、5 件大事逐项说明、7 版本时间线、验证数据、铁律核对、下一步建议）。
+
+## v4.6.16（V4-19 📱 修复：冷启动前 3 秒左侧抽屉里的「岛屿大厅 / 时光邮筒 / 海面音景」点了没反应 · app.js 给三个 v34 入口加「冷启动护航」）
+
+- **修了什么**（390×844 / 360×640 手机实测，v4.4.0 懒加载后遗症第五弹）：刚打开 App 的前 ~3 秒（`v34.js` 靠空闲预热还没到）在左侧抽屉「玩法」里点这三个入口，点了没反应——诊断脚本 `.testdata/diag-v4616-entries.cjs` 拦掉 `v34.css/v34.js` 实测：点「岛屿大厅」→ `#islandOverlay` 仍 `hidden`、`v34` 仍 `idle`（抽屉纹丝不动）；点「时光邮筒」→ `#v34Modal` 仍 `hidden`；点「海面音景」→ 抽屉被关掉了、`#ambientPanel` 仍 `hidden`（什么也没打开）。稳态（v34 已加载）三个都正常打开。
+- **原因**：这三个入口的 `addEventListener('click', …)` 写在按需加载的 `v34.js` 里（`#btnIslandSide` → `openIslandMap`、`#btnLettersSide` → `openLetters`、`#btnAmbient` → `openAmbient`；抽屉的 `#btnAmbientSide` 由 app.js 转发点击 `#btnAmbient`）——前 3 秒 v34 还没到，谁都没接住这次点击。
+- **修法（只改 `public/app.js` 十几行判断，零新接口 / 零新定时器 / 不多写数据库）**：在首屏绑定 `#btnAmbientSide` 的位置加 `v4.6.16（V4-19）` 段——
+  1. `guardV34Entry('#btnIslandSide')` / `guardV34Entry('#btnLettersSide')`：v34 还没加载好（`!xyLazyDone.v34`）时先 `stopImmediatePropagation()` 拦住，`xyLazyLoad('v34')` 把它拉过来，加载完自动 `b.click()` 补点一次（这次走 `v34.js` 原来的监听）；v34 已加载时直接 `return` 放行，行为与原来完全一致。
+  2. `#btnAmbientSide`：未加载时先 `v34Then(go)`（加载完再 `closeDrawers()` + `#btnAmbient.click()`）；已加载时照旧 `go()`。
+  3. 加载失败时轻提示「功能还在加载，检查网络后再点一下试试」（和 `xyLazyWhen` 同款文案）。
+- **修后实测**（新探针 `.testdata/probe-v4616-coldentries.cjs`：冷场景 `addInitScript` 冻住 `requestIdleCallback` + route 拦截 v34，保证点之前 v34 确实是 `idle`、无 v34 link）：
+  - 场景 A 冷启动（390×844 浅色 + 360×640 深色 × 岛屿大厅 / 时光邮筒 / 海面音景 三个入口各开一个干净上下文）：点下去 → 自动拉 v34 → 界面打开——岛屿大厅 `#islandOverlay` `hidden:false / display:flex / position:fixed / 390×844`（360×640 同理）；时光邮筒 `#v34Modal` `display:flex`、标题「时光邮筒」；海面音景 `#ambientPanel` `hidden:false / display:flex / position:fixed`；v34 就绪、只插 1 个 link / 1 个 script、0 pageerror。
+  - 场景 B 稳态（正常加载 v34）：三个入口照常打开、点关闭键都能关掉、v34 仍只有 1 个 link / 1 个 script、0 pageerror。
+  - 截图：`dist/v4.6.16-test-evidence/v4616-cold-island-390.png`、`v4616-cold-island-360-dark.png`、`v4616-cold-letters-390.png`、`v4616-cold-letters-360-dark.png`、`v4616-steady-after-390.png`、`v4616-steady-after-360-dark.png`。
+- **验证**：新探针 **41/41**；回归 probe-v4615-profilefull 38/38 · probe-v4614-lazycompact 35/35 · probe-v4613-lazystrip 30/30 · probe-v4612-lazycss 35/35 · probe-v440-lazy 26/26 · e2e-newyear 22/22 · e2e-local-archive 19/19 · perf-mobile（boot 498ms / dockReady 981ms / 60.5fps / jank 0% / idle longTasks 0 / pageErrors []）；`node scripts/audit-v36.cjs` **277/277**（+3 条 v4.6.16 断言，另把 v4.6.1「海面音景挪进抽屉」那条的字面量断言改成匹配新的 `const go = () => { closeDrawers(); const h = $('#btnAmbient'); if (h) h.click(); };`）· `--release` **295/295**；线上双域名复核 **16/16 ALL PASS**。
+- **文件**：`public/app.js` 767,310→768,469B（+ 冷启动护航段）；`public/index.html` 仅 `?v=4.6.16`×7 + 技术版本；`public/update.json`（version + notes + 三链接）；`server.js` 仅 VERSION；`public/glass.css` / `public/v34.css` 本版未改；app.js / index.html / server.js / package.json / build.gradle（vc 108）/ MainActivity / audit-v36 / e2e / perf 版本号 4.6.15→4.6.16。
+- **APK**：内置 OpenCode 版 `https://aka.doubaocdn.com/s/Sj9soJcVTH`（155,507,354B sha256 `b049be2652ff272147efaaeadf0ea1b332f5333c94d70b5fb617be75a609bd72`）；轻量版 `https://aka.doubaocdn.com/s/ppjEsdu3l3`（26,346,439B sha256 `79d09fc863d017329d7db5a9b96533dcd8870f94d9ec2b5a9542ff4855358ea3`）；证书 `a913bcc9…de29d`；aapt2 vc 108 / 4.6.16；lite liboc 0 / full 4。
+- **GitHub main**：v4.6.16 bundle **40 文件**（同清单，含已改的 app.js / index.html / update.json / server.js / README / audit / package.json / e2e / perf）。
 
 ## v4.6.15（V4-18 📱 修复：冷启动前 3 秒点「我的」还是半截下弹窗（卡片 743px / 底边超出屏 36px / 灰蒙层 + 拖条） · `#modalProfile` 整页全屏规则 + `profilePageIn` 入场动画 从 v34.css 挪进首屏 glass.css）
 
