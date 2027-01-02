@@ -22,9 +22,7 @@ html[data-color-mode="dark"] {
 }
 
 /* ---------- 聊天页顶部特色条 ---------- */
-.v34-strip { display: flex; flex-wrap: wrap; gap: 7px 8px; padding: 0 18px 8px; position: relative; z-index: 3; }
-.v34-strip:empty { display: none; }
-.v34-strip > *[hidden] { display: none !important; }
+/* v4.6.13（V4-16）：.v34-strip 容器和 .memory-wall-link 胶囊的基础样式已挪到首屏 glass.css（冷启动前 3 秒也有胶囊样式）；这里只留 v34 卡片专属规则。 */
 .v34-strip > .mood-tide, .v34-strip > .daily-card, .v34-strip > .night-card { flex: 0 0 100%; width: 100%; box-sizing: border-box; }
 
 .mood-tide {
@@ -244,7 +242,6 @@ html[data-color-mode="dark"] .ambient-chip { background: rgba(255,255,255,.07); 
 button, [role="button"], .side-link, .room-btn { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
 @media (max-width: 720px) {
-  .v34-strip { padding: 0 12px 6px; gap: 6px; }
   .mood-tide { padding: 6px 8px 9px; border-radius: 16px; gap: 5px; }
   .mood-tide-title, .mood-sum { display: none; }
   .mood-options { gap: 4px; width: 100%; }
@@ -257,9 +254,9 @@ button, [role="button"], .side-link, .room-btn { -webkit-tap-highlight-color: tr
   .night-card { padding: 8px 10px; border-radius: 16px; }
   .ambient-tag { padding: 6px 9px; font-size: 11px; gap: 5px; }
   .ambient-tag button { padding: 3px 8px; font-size: 10.5px; }
-  .memory-wall-link { padding: 6px 10px; min-height: 30px; }
-  .mw-label { font-size: 0; }
-  .mw-label::after { content: '回忆墙'; font-size: 12px; }
+  /* v4.6.13（V4-16）：只给「房间回忆墙」按钮缩写（以前 .mw-label 不限按钮，把「动态广场」也改成了「回忆墙」） */
+  #btnMemoryWall .mw-label { font-size: 0; }
+  #btnMemoryWall .mw-label::after { content: '回忆墙'; font-size: 12px; }
   .island-overlay { padding: 10px; }
   .island-shell { max-height: 96vh; border-radius: 26px; }
   .island-head { padding: 14px 16px 4px; }
@@ -279,14 +276,7 @@ button, [role="button"], .side-link, .room-btn { -webkit-tap-highlight-color: tr
   .island-g, .v34-btn, .mood-btn, .daily-btn, .ambient-chip { transition: none; }
 }
 
-.memory-wall-link {
-  align-self: flex-start; border: 1px solid var(--v34-line); background: var(--v34-glass); color: var(--v34-ink);
-  border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer; min-height: 32px;
-  display: inline-flex; align-items: center; gap: 6px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  transition: transform .14s ease; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
-}
-.memory-wall-link:active { transform: scale(.95); }
-.memory-wall-link b { color: var(--v34-blue); font-size: 11px; }
+/* v4.6.13（V4-16）：.memory-wall-link 胶囊样式已挪到首屏 glass.css（含 :active / b / 深色兜底）。 */
 
 /* ================= v3.4.1 · 手机优先 / 全屏我的 / 左滑收起 ================= */
 .pwd-wrap { position: relative; display: block; width: 100%; }
@@ -337,13 +327,9 @@ html[data-dismiss~="memoryWall"] #btnMemoryWall { display: none !important; }
   #modalProfile .modal-foot { padding-bottom: 8px; }
   #modalProfile .modal-foot .btn { flex: 1 1 calc(50% - 6px); justify-content: center; min-height: 44px; }
 
-  /* 聊天页：顶部所有长条压成一行横滑胶囊，左滑就能收起 */
-  .v34-strip {
-    flex-wrap: wrap !important; overflow: visible;
-    padding: 4px 10px 6px !important; gap: 5px 6px !important;
-  }
+  /* 聊天页：顶部所有长条压成一行横滑胶囊，左滑就能收起（v4.6.13：.v34-strip 横滑与 .memory-wall-link 已挪到首屏 glass.css） */
   .v34-strip > .mood-tide, .v34-strip > .daily-card, .v34-strip > .night-card,
-  .v34-strip > .ambient-tag, .v34-strip > .memory-wall-link {
+  .v34-strip > .ambient-tag {
     flex: 0 0 auto !important; width: auto !important; max-width: none; min-height: 36px;
     padding: 4px 8px !important; border-radius: 14px !important; box-sizing: border-box;
   }
@@ -365,7 +351,6 @@ html[data-dismiss~="memoryWall"] #btnMemoryWall { display: none !important; }
   .night-card button { min-height: 30px; padding: 5px 9px; font-size: 11px; }
   .ambient-tag { font-size: 11px; gap: 4px; white-space: nowrap; }
   .ambient-tag b { white-space: nowrap; }
-  .memory-wall-link { min-height: 34px; padding: 4px 10px !important; white-space: nowrap; }
 
   /* 音乐条更矮，歌名一行就够 */
   .mobile-player { height: 44px; padding: 0 6px 0 10px; }

@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v4.6.12 · 正式版 1.0 · 📱 修复：一起听「DJ 轮值条」和提示条 toast 在按需加载下丢样式（.lt-dj-* 从 v34.css 挪到 listen-room.css · 公共 .og-toast 从 games-online.css 挪回首屏 glass.css · 第一次进一起听就是 16px 玻璃 DJ 条 + 底部的黑底提示条）+ 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
+# 昕屿 XIN ISLE · 聊天室（v4.6.13 · 正式版 1.0 · 📱 修复：聊天页顶部卡片冷启动前 3 秒裸文字 + 「📌 动态广场 24h」胶囊被误写成「回忆墙」（.v34-strip / .memory-wall-link 从 v34.css 挪进首屏 glass.css · .mw-label 缩写只限 #btnMemoryWall）+ 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -39,6 +39,24 @@ liaohuier/
 - **最终版 APK（v4.4.0 · vc 89）**：内置 OpenCode 版（full，148.3MB）https://aka.doubaocdn.com/s/zMYXAbSvVl ｜ 轻量版（lite，25.1MB）https://aka.doubaocdn.com/s/v2N2MxMFnm
 - **收官数据**：audit 222/222、`--release` 240/240、新探针 7 个全过（v400-pro 16/16 · v401-mem 16/16 · v402-emo 15/15 · v410-island 25/25 · v420-hourly 21/21 · v430-plaza 36/36 · v440-lazy 26/26）+ 旧探针全回归、e2e-newyear 22/22 · e2e-login-restore 5/5 · e2e-local-archive 19/19、perf-mobile boot 285ms / dockReady 709ms / 长任务 113ms / 59.7fps / jank 1%、线上两域名复核 32/32、GitHub main rawcheck 12/12。
 - **完整总结**：`dist/autoloop/FINAL-v4.md`（下载表、5 件大事逐项说明、7 版本时间线、验证数据、铁律核对、下一步建议）。
+
+## v4.6.13（V4-16 📱 修复：聊天页顶部卡片冷启动前 3 秒裸文字 + 「📌 动态广场 24h」胶囊被误写成「📌 回忆墙 24h」 · `.v34-strip` / `.memory-wall-link` 从 v34.css 挪进首屏 glass.css · `.mw-label` 缩写只限 `#btnMemoryWall`）
+
+- **修了什么**（390×844 手机实测，聊天页顶部那排小胶囊）：
+  1. **冷启动前 ~3 秒裸文字**：刚打开 App 时，顶部那排胶囊里只有一枚「📌 动态广场 24h」，但写法是 `inline-block`、圆角 0、无底色，像一行光秃秃的链接；等 ~2.5s 空闲预热把 `v34.css` 拉下来后（~2.97s ready）才变成 14px 圆角半透明玻璃胶囊。原因：`.v34-strip` 容器和 `.memory-wall-link` 胶囊样式写在按需加载的 `v34.css` 里。
+  2. **手机上胶囊标签被改成「回忆墙」**：`v34.css` 的 720px 媒体查询把 `.mw-label{font-size:0}` + `.mw-label::after{content:'回忆墙'}` 套到了所有 `.mw-label`，于是「📌 动态广场 24h」这枚胶囊显示成「📌 回忆墙 24h」，和旁边真正的「🖼 回忆墙」重名。原因：缩写字规则没限定按钮。
+- **修法（纯 CSS 搬家，零 JS 逻辑改动）**：
+  1. `public/glass.css` 末尾追加 `/* ===== v4.6.13（V4-16）` 段（首屏就加载）：`.v34-strip{display:flex;flex-wrap:wrap;gap:7px 8px;padding:0 18px 8px;position:relative;z-index:3}` + `:empty` / `> *[hidden]`；`.memory-wall-link` 胶囊（`align-self:flex-start` · 1px 边 `var(--v34-line, rgba(255,255,255,.85))` · 玻璃底 `var(--v34-glass, rgba(255,255,255,.72))` · 字色 `var(--v34-ink, #1E3350)` · 14px 圆角 · `backdrop-filter:blur(14px)` 保留液态玻璃）+ `:active` + `b` 数字蓝色 `var(--v34-blue,#2E8DEB)` + 深色兜底 `html.xy-dark`（`rgba(28,38,58,.78)` / `#EAF3FF`）；`@media (max-width:720px)` 与 `@media (max-width:860px)` 里的 `.v34-strip` / `.memory-wall-link` 尺寸规则一并搬过来；颜色变量都没到就自动用同色兜底。
+  2. `public/v34.css`（29,998→29,419B）删掉已搬走的 3 组规则（`.v34-strip` 容器 / `.memory-wall-link` 基础块 / 两处媒体查询里的对应规则），原位置留 v4.6.13 指路注释；`.v34-strip > .mood-tide / .daily-card / .night-card / .ambient-tag` 卡片专属规则留在原处。
+  3. `public/v34.css` 的 `.mw-label{font-size:0}` / `.mw-label::after{content:'回忆墙';...}` 两行改成 `#btnMemoryWall .mw-label{...}` / `#btnMemoryWall .mw-label::after{...}`——缩写只给「房间回忆墙」按钮。
+- **修后实测**（390×844 浅色 + 360×640 深色，新探针 `probe-v4613-lazystrip` 用 route 拦截 `v34.css` / `v34.js` 模拟「冷启动前 3 秒」）：
+  - 场景 A（v34 还没到）：胶囊 `display:flex` / 14px 圆角 / 浅色底 `rgba(255,255,255,.72)`（深色 `rgba(28,38,58,.78)`）/ 字色 `rgb(30,51,80)`（深色 `rgb(234,243,255)`）/ 1px 边 / 内边距 `4px 8px` / 高 34~44 / 12px 600；strip 高 46、gap 6px；`.mw-label` 12px、文案含「动态广场」不含「回忆墙」；点胶囊能进 plaza；glass.css 规则含 `backdrop-filter:blur(14px)`。
+  - 场景 B（正常加载）：boot 完胶囊已有样式，v34 ready 后样式一致；`::after` content 为 `none`；「房间回忆墙」仍 `font-size:0` + `::after: "回忆墙"` 且数字蓝色 `rgb(46,141,235)`；横滑到最右两枚胶囊文字「回忆墙 0」「动态广场 24h」都正确。
+  - 截图：`dist/v4.6.13-test-evidence/v4613-strip-first3s-390.png`、`v4613-strip-first3s-360-dark.png`、`v4613-strip-ready-390.png`、`v4613-strip-ready-360-dark.png`、`v4613-strip-end-390.png`、`v4613-strip-end-360-dark.png`。
+- **验证**：新探针 `.testdata/probe-v4613-lazystrip.cjs` **30/30**；回归 probe-v461-v34strip 16/16 · probe-v440-lazy 26/26 · probe-v4612-lazycss 35/35 · probe-v4611-voicebanner 20/20 · probe-v462-phone 19/19 · probe-v4610-head 14/14 · probe-v461-head 16/16 · probe-v450-day 17/17 · e2e-newyear 22/22 · e2e-local-archive 19/19；perf-mobile bootMs 506 / dockReadyMs 940 / scroll fps 60.4 / jank 1% / idle longTasks 0；audit **267/267**（+4 条 v4.6.13 断言：glass.css 带 v4.6.13 段 / v34.css 不再定义 / 缩写只给 #btnMemoryWall / 懒加载表不变且服务端零改动）· `--release` **285/285**；线上双域名复核 **16/16 ALL PASS**（`dist/v4.6.13-test-evidence/verify-online-v4613.log`）。
+- **文件**：`public/glass.css` 249,487→251,418B；`public/v34.css` 29,998→29,419B；app.js / index.html / server.js / package.json / build.gradle（vc 105）/ MainActivity / update.json / audit-v36 / e2e / perf 仅版本号 4.6.12→4.6.13 与断言同步；零新接口、零新定时器、不多写数据库。
+- **APK**：内置 OpenCode 版 `https://aka.doubaocdn.com/s/x5khLU6FDU`（155,505,506B sha256 `3d32f69c5d29cbbf57cca012015c26f6d9f33da7a9eab2daa84a73e56669cbaf`）；轻量版 `https://aka.doubaocdn.com/s/EWcwYpRzFu`（26,344,587B sha256 `0d2c912fe1a01fb2d436de1c8cc7666af0cea8bcb3f6ee14e3ba2a7617279c5a`）
+- **GitHub main**：v4.6.13 bundle **40 文件**（与 v4.6.12 同清单，含已改的 glass.css / v34.css / app.js / index.html / update.json / server.js）`dist/site-v4.6.13.tgz`（sha256 见 STATE.md）。
 
 ## v4.6.12（V4-15 📱 修复：一起听「DJ 轮值条」在按需加载下变裸文本 + 提示条 toast 跑到屏幕外 · `.lt-dj-*` 从 v34.css 挪到 listen-room.css · 公共 `.og-toast` 从 games-online.css 挪回首屏 glass.css）
 
