@@ -292,28 +292,11 @@ button, [role="button"], .side-link, .room-btn { -webkit-tap-highlight-color: tr
 
 /* v4.6.14（V4-17）：左滑收起手势基础样式 + html[data-dismiss] 隐藏规则已挪到首屏 glass.css（冷启动前 3 秒也生效，稳态不变） */
 
-@keyframes profilePageIn { from { opacity: .7; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+/* v4.6.15（V4-18）：「我的」整页全屏规则（#modalProfile …）与 profilePageIn 入场动画已挪到首屏 glass.css（冷启动前 3 秒点「我的」也是整页全屏，稳态不变） */
 
 @media (max-width: 860px) {
-  /* “我的”改成整页全屏，不再只占下半屏 */
-  #modalProfile { align-items: stretch; justify-content: stretch; padding: 0; background: var(--panel); z-index: 82; }
-  #modalProfile .modal-scrim { display: none; }
-  #modalProfile .modal-card {
-    width: 100% !important; max-width: none; height: 100dvh; max-height: none;
-    border: 0; border-radius: 0; box-shadow: none; margin: 0;
-    padding: calc(20px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom));
-    animation: profilePageIn .2s cubic-bezier(.2,.85,.25,1) both;
-    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
-  }
-  #modalProfile .modal-card::before { display: none; }
-  #modalProfile .modal-close { top: calc(12px + env(safe-area-inset-top)); right: 10px; width: 40px !important; height: 40px !important; }
-  #modalProfile .modal-head { padding-right: 44px; margin-bottom: 16px; }
-  #modalProfile .modal-head h2 { font-size: 24px; }
-  #modalProfile .modal-actions { position: static; margin-top: 8px; padding: 0; background: transparent; }
-  #modalProfile .avatar-edit { padding: 12px; gap: 12px; }
-  #modalProfile .update-card, #modalProfile .mode-card, #modalProfile .nav-switch-card { border-radius: 16px; }
-  #modalProfile .modal-foot { padding-bottom: 8px; }
-  #modalProfile .modal-foot .btn { flex: 1 1 calc(50% - 6px); justify-content: center; min-height: 44px; }
+  /* v4.6.15（V4-18）：「我的」整页全屏规则（#modalProfile …）已挪到首屏 glass.css，详见该文件 v4.6.15 段 */
+
 
   /* 聊天页：顶部所有长条压成一行横滑胶囊，左滑就能收起（v4.6.13：.v34-strip 横滑与 .memory-wall-link 已挪到首屏 glass.css） */
   .v34-strip > .mood-tide, .v34-strip > .daily-card, .v34-strip > .night-card,

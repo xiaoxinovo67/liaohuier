@@ -2638,3 +2638,30 @@ html[data-dismiss~="memoryWall"] #btnMemoryWall { display: none !important; }
   .toasts { top: calc(60px + env(safe-area-inset-top)); bottom: auto; max-width: calc(100vw - 28px); pointer-events: none; }
   .toast { pointer-events: auto; font-size: 12px; padding: 7px 11px; max-width: 100%; border-radius: 14px; box-shadow: 0 8px 24px rgba(20,60,110,.18); }
 }
+
+/* ===== v4.6.15（V4-18）冷启动前 3 秒点「我的」还是半截下弹窗（卡片 743px、底部超出屏 36px、蒙层和拖条都在），约 3 秒后才「啪」地变整页全屏 =====
+ * 同 V4-16 / V4-17：v34.css 靠空闲预热（首屏之后 ~3 秒才到），「我的」整页全屏规则（#modalProfile 对齐 stretch / 卡片 100dvh 去圆角 / 藏 .modal-scrim / 标题 24px / .modal-foot 两列按钮）和 profilePageIn 入场动画都写在 v34.css。
+ * 整段原样挪到首屏 glass.css（v34.css 留指路注释），加载完后的样子完全不变；纯 CSS 搬家，零 JS 改动、零新接口、零新定时器。
+ */
+@keyframes profilePageIn { from { opacity: .7; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@media (max-width: 860px) {
+  /* “我的”改成整页全屏，不再只占下半屏 */
+  #modalProfile { align-items: stretch; justify-content: stretch; padding: 0; background: var(--panel); z-index: 82; }
+  #modalProfile .modal-scrim { display: none; }
+  #modalProfile .modal-card {
+    width: 100% !important; max-width: none; height: 100dvh; max-height: none;
+    border: 0; border-radius: 0; box-shadow: none; margin: 0;
+    padding: calc(20px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom));
+    animation: profilePageIn .2s cubic-bezier(.2,.85,.25,1) both;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  }
+  #modalProfile .modal-card::before { display: none; }
+  #modalProfile .modal-close { top: calc(12px + env(safe-area-inset-top)); right: 10px; width: 40px !important; height: 40px !important; }
+  #modalProfile .modal-head { padding-right: 44px; margin-bottom: 16px; }
+  #modalProfile .modal-head h2 { font-size: 24px; }
+  #modalProfile .modal-actions { position: static; margin-top: 8px; padding: 0; background: transparent; }
+  #modalProfile .avatar-edit { padding: 12px; gap: 12px; }
+  #modalProfile .update-card, #modalProfile .mode-card, #modalProfile .nav-switch-card { border-radius: 16px; }
+  #modalProfile .modal-foot { padding-bottom: 8px; }
+  #modalProfile .modal-foot .btn { flex: 1 1 calc(50% - 6px); justify-content: center; min-height: 44px; }
+}
