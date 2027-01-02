@@ -128,13 +128,6 @@
 .vh-audio-sink{display:none}
 .vh-foot-tip{margin:0;text-align:center;font-size:11.5px;color:var(--ink-3);line-height:1.55}
 
-/* 游戏厅里的语音厅入口 */
-.og-voice-banner{display:flex;align-items:center;gap:12px;padding:15px 16px;border-radius:18px;background:linear-gradient(135deg,var(--accent-soft),var(--panel));border:1px solid var(--line);box-shadow:var(--shadow);flex-wrap:wrap}
-.og-voice-ico{width:48px;height:48px;border-radius:15px;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:23px;flex:none}
-.og-voice-banner>div:nth-child(2){flex:1;min-width:180px;display:flex;flex-direction:column;gap:2px}
-.og-voice-banner b{font-size:15px}
-.og-voice-banner span{font-size:12.5px;color:var(--ink-2);line-height:1.5}
-
 @keyframes vhDot{0%,100%{opacity:.45;transform:scale(.85)}50%{opacity:1;transform:scale(1.1)}}
 @keyframes vhRing{0%{transform:scale(.9);opacity:.8}100%{transform:scale(1.35);opacity:0}}
 @keyframes vhEq{0%,100%{height:3px}50%{height:10px}}

@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v4.6.10 · 正式版 1.0 · 📱 手机端小修 · 顶栏 5 枚圆按钮统一尺寸（🎆 跨年入口 44→36 与 🛠 👥 🔔 🔍 33→36 齐平；≤374 矮屏统一 32）+ 房间名 106→114px · AI 私聊跨年条胶囊 30px + 360×640 矮屏不再藏 + 🎪 整点大事件 4 场 / 36 题库 + 📌 动态广场只看好友 + 🖼 名场面卡 + 📓 ta 的日常 + 🏝️ 3D 小岛 + ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
+# 昕屿 XIN ISLE · 聊天室（v4.6.11 · 正式版 1.0 · 📱 修复：游戏厅「语音厅」入口卡丢样式（.og-voice-* 从 voice-hall.css 挪回 games-online.css · 第一次进游戏厅就有 48px 图标 + 18px 圆角渐变卡 + 标题/介绍两行）+ 顶栏 5 枚圆按钮统一 36/32 · AI 私聊跨年条胶囊 30px · 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -39,6 +39,17 @@ liaohuier/
 - **最终版 APK（v4.4.0 · vc 89）**：内置 OpenCode 版（full，148.3MB）https://aka.doubaocdn.com/s/zMYXAbSvVl ｜ 轻量版（lite，25.1MB）https://aka.doubaocdn.com/s/v2N2MxMFnm
 - **收官数据**：audit 222/222、`--release` 240/240、新探针 7 个全过（v400-pro 16/16 · v401-mem 16/16 · v402-emo 15/15 · v410-island 25/25 · v420-hourly 21/21 · v430-plaza 36/36 · v440-lazy 26/26）+ 旧探针全回归、e2e-newyear 22/22 · e2e-login-restore 5/5 · e2e-local-archive 19/19、perf-mobile boot 285ms / dockReady 709ms / 长任务 113ms / 59.7fps / jank 1%、线上两域名复核 32/32、GitHub main rawcheck 12/12。
 - **完整总结**：`dist/autoloop/FINAL-v4.md`（下载表、5 件大事逐项说明、7 版本时间线、验证数据、铁律核对、下一步建议）。
+
+## v4.6.11（V4-14 📱 修复：游戏厅「语音厅」入口卡在按需加载下丢样式 · `.og-voice-*` 5 条规则从 voice-hall.css 挪回 games-online.css）
+
+- **修了什么**：v4.4.0 懒加载瘦身后留下的一个手机端可见 bug——**第一次进游戏厅**时，最上面那张「🎙️ 语音厅 · 开麦聊天」入口卡是「裸的」：🎙️ 图标被拉成整行，标题和介绍挤成一行「语音厅 · 开麦聊天开个房间，和朋友们上麦聊天，8 个麦位，最多 12 人一起连麦」，只有「先去一次语音厅再回来」才变成正常卡片（新探针 `probe-v4611-voicebanner` 第一次进游戏厅实测：`display:block`、圆角 0、无底色、图标宽 366px、`b` 和 `span` 同一行 top 279）。
+  - **原因**：这张卡是 `games-online.js`（游戏厅）画的，5 条 `.og-voice-*` 样式却写在 `voice-hall.css`（语音厅）里；v4.4.0 改成按需加载后，第一次进游戏厅只加载 `games-online.css`，`voice-hall.css` 还没加载。
+  - **修法（纯 CSS 搬家）**：把 `public/voice-hall.css` 里「/* 游戏厅里的语音厅入口 */」那 5 条规则（`.og-voice-banner` display:flex + 18px 圆角 + 渐变底 + 阴影 / `.og-voice-ico` 48×48 / `>div:nth-child(2)` column 两行 / `b` 15px / `span` 12.5px）整块挪到 `public/games-online.css` 末尾（带 v4.6.11 注释说明来历），`voice-hall.css` 里不再留这两条规则。`XY_LAZY` 懒加载配置没动（games 仍只带 games-online.css）。
+  - **修后实测**：390×844 浅色第一次进游戏厅 → 卡片 `display:flex`、18px 圆角、渐变底、阴影；🎙️ 48×48、字号 23px；标题「语音厅 · 开麦聊天」和介绍「开个房间，和朋友们上麦聊天，8 个麦位，最多 12 人一起连麦」各占一行；卡片整块 141px 高、在屏内、无横向溢出；「进入语音厅」按钮 33px 可点（点进去语音厅正常打开、这时 voice-hall.css 才加载）→ 回游戏厅高度不变；360×640 深色同样通过。
+- **验证**：新探针 `.testdata/probe-v4611-voicebanner.cjs` **20/20**（390×844 浅色 + 360×640 深色；截图 `dist/v4.6.11-test-evidence/v4611-voicebanner-390.png`、`v4611-voicebanner-360-dark.png`）；回归 probe-v440-lazy 26/26 · probe-v464-voice 45/45 · probe-v4610-head 14/14 · probe-v461-head 16/16 · probe-v450-day 17/17 · e2e-newyear 22/22 · e2e-local-archive 19/19；audit **259/259**（+2 条 v4.6.11 断言：games-online.css 带规则 / voice-hall.css 不再留）· `--release` **277/277**；线上双域名复核 **18/18 ALL PASS**
+- **文件**：`public/voice-hall.css` 16,555→15,884B（删 5 条 + 注释）；`public/games-online.css` 26,266→27,538B（加回 5 条 + 6 行说明注释）；app.js / index.html / server.js / package.json / build.gradle（vc 103）/ MainActivity / update.json / audit-v36 / e2e / perf 仅版本号 4.6.10→4.6.11 与断言同步；零新接口、零新定时器、不多写数据库。
+- **APK**：内置 OpenCode 版 `https://aka.doubaocdn.com/s/tkHiE3bkIu`（155,503,826B sha256 `196bf5b241435476357b83a4789dabcf2638605e6c11308b0e9982a06c929867`）；轻量版 `https://aka.doubaocdn.com/s/yn9ChkMUDu`（26,342,907B sha256 `fe609f49d23dc9c0f4589e158c59db1866c82bd4a2d1dad16de82918647aaed5`）
+- **GitHub main**：v4.6.11 bundle **40 文件**（v4.6.10 的 39 文件清单 + `public/games-online.css`）`dist/site-v4.6.11.tgz`（sha256 见 STATE.md）。
 
 ## v4.6.10（V4-13-10 📱 顶栏 5 枚圆按钮统一尺寸 · 🎆 44→36 与 4 枚图标 33→36 / ≤374 统一 32）
 

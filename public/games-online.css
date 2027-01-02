@@ -283,3 +283,15 @@
 .og-fun-opts-line{margin:0;font-size:10.5px!important;color:var(--ink-3)!important}
 .og-fun-hint{margin:10px 0 0;font-size:10.5px;line-height:1.6;color:var(--ink-3)}
 @media(max-width:560px){.og-fun-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.og-fun-modal{width:100%;border-radius:24px 24px 0 0;max-height:90dvh;padding:18px 16px calc(16px + env(safe-area-inset-bottom))}}
+
+/* ===== v4.6.11（V4-14）语音厅入口横幅样式从 voice-hall.css 挪到这里 =====
+ * 游戏厅的「🎙️ 语音厅 · 开麦聊天」入口卡是 games-online.js 画的，但它的 5 条样式原来写在 voice-hall.css 里。
+ * v4.4.0 改成按需加载后，第一次进游戏厅时 voice-hall.css 还没加载 → 这张卡没样式：
+ * 图标被拉成整行、标题和副标题挤在同一行（「语音厅 · 开麦聊天开个房间，和朋友们上麦聊天…」）。
+ * 挪回 games-online.css，进游戏厅就自带样式（不依赖用户先去一次语音厅）。 */
+/* 游戏厅里的语音厅入口 */
+.og-voice-banner{display:flex;align-items:center;gap:12px;padding:15px 16px;border-radius:18px;background:linear-gradient(135deg,var(--accent-soft),var(--panel));border:1px solid var(--line);box-shadow:var(--shadow);flex-wrap:wrap}
+.og-voice-ico{width:48px;height:48px;border-radius:15px;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:23px;flex:none}
+.og-voice-banner>div:nth-child(2){flex:1;min-width:180px;display:flex;flex-direction:column;gap:2px}
+.og-voice-banner b{font-size:15px}
+.og-voice-banner span{font-size:12.5px;color:var(--ink-2);line-height:1.5}
