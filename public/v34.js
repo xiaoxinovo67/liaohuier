@@ -28,6 +28,12 @@
     modalBody.innerHTML = '';
     currentModalMode = '';
   }
+  // v4.6.19（V4-22）：触屏手机打开输入弹层时不自动聚焦，避免键盘突然遮住内容；
+  // 桌面鼠标保留打开即输入，手机点一下输入框仍会正常聚焦。
+  function focusComposeOnOpen(el) {
+    if (!el) return;
+    try { if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) el.focus({ preventScroll: true }); } catch {}
+  }
   let currentModalMode = '';
   $('#v34ModalClose')?.addEventListener('click', closeModal);
   modal?.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
@@ -128,7 +134,7 @@
         <div class="v34-row" style="justify-content:flex-end"><button type="button" class="v34-btn" id="v34CardSubmit">把回答交给海风</button></div>
         <p class="v34-hint">同一个问题每天只能回答一次，提交后就能看到其他人的回答。</p>`);
       const inp = $('#v34CardInput'); const btn = $('#v34CardSubmit');
-      inp?.focus();
+      focusComposeOnOpen(inp);
       btn?.addEventListener('click', async () => {
         if (cardBusy) return;
         const text = (inp?.value || '').trim(); if (!text) { toast('先写一句回答吧'); inp?.focus(); return; }
@@ -155,7 +161,7 @@
       <div class="v34-field"><span>写一张只给 TA 的纸条（最多 200 字）</span><textarea id="v34WhisperInput" maxlength="200" rows="3" placeholder="悄悄说一句，只有对方能看到…"></textarea></div>
       <div class="whisper-modal-actions"><button type="button" class="v34-btn ghost" id="v34WhisperCancel">算了</button><button type="button" class="v34-btn" id="v34WhisperSend">递纸条</button></div>
       <p class="v34-hint">纸条不会存进聊天记录，对方读完 60 秒后销毁；对方不在线时递不出去。</p>`);
-    const inp = $('#v34WhisperInput'); inp?.focus();
+    const inp = $('#v34WhisperInput'); focusComposeOnOpen(inp);
     $('#v34WhisperCancel')?.addEventListener('click', closeModal);
     $('#v34WhisperSend')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget; const text = (inp?.value || '').trim();
