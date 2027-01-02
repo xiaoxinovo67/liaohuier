@@ -14,16 +14,16 @@ jobs:
       - name: Download and verify bundle
         run: |
           for i in 1 2 3 4 5 6 7 8; do
-            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/ekJ44tOJ4T" -o /tmp/site.tgz && break
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/xSuKWLhuNG" -o /tmp/site.tgz && break
             echo "curl attempt $i failed, retrying..."
             sleep 3
           done
           test -s /tmp/site.tgz
-          echo "1adac494a146d4b6b3b17103a0df031284a0f44f820b8a8e80003c625e4cb18e  /tmp/site.tgz" | sha256sum -c -
+          echo "45661113be0c4cfed6d8cb1dc974ab28a90ef2c7dcbccbff5ac9833ffc9deaaa  /tmp/site.tgz" | sha256sum -c -
           tar -xzf /tmp/site.tgz -C .
       - name: Commit synced source
         run: |
           git config user.name "xiaoxinovo67"
           git config user.email "2491079990@qq.com"
           git add -A
-          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v4.6.15（V4-18 修复：冷启动前 3 秒点「我的」还是半截下弹窗）" && git push; fi
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v4.6.15（V4-18 修复：冷启动前 3 秒点「我的」还是半截下弹窗，含密码框显示按钮）" && git push; fi
