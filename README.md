@@ -1,4 +1,4 @@
-# 昕屿 XIN ISLE · 聊天室（v4.6.16 · 正式版 1.0 · 📱 修复：冷启动前 3 秒抽屉里的「岛屿大厅 / 时光邮筒 / 海面音景」点了没反应（app.js 冷启动护航：v34 没到先拉 v34，到了自动补点一次）+ 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
+# 昕屿 XIN ISLE · 聊天室（v4.6.17 · 正式版 1.0 · 📱 手机抽屉「通知中心」先收抽屉再打开，关闭直接回聊天 + 🎪 整点大事件 4 场 / 36 题库 · 📌 动态广场只看好友 · 🖼 名场面卡 · 📓 ta 的日常 · 🏝️ 3D 小岛 · ❤️ AI 伴侣 2.0（主动留言 · 记忆卡 · 小情绪）+ 🎨 懒加载瘦身）
 
 轻量纸张感 UI 聊天室 + 零依赖 Node 后端 + SSE 实时推送 + 安卓客户端。
 v2.3 更名为 **昕屿**，默认「晨雾书页」主题、可切换「粉霞手账」，新增 **漂流瓶 / 好友 / 本地合成音乐电台**，并去掉高开销玻璃与大面积动画以降低卡顿。
@@ -39,6 +39,17 @@ liaohuier/
 - **最终版 APK（v4.4.0 · vc 89）**：内置 OpenCode 版（full，148.3MB）https://aka.doubaocdn.com/s/zMYXAbSvVl ｜ 轻量版（lite，25.1MB）https://aka.doubaocdn.com/s/v2N2MxMFnm
 - **收官数据**：audit 222/222、`--release` 240/240、新探针 7 个全过（v400-pro 16/16 · v401-mem 16/16 · v402-emo 15/15 · v410-island 25/25 · v420-hourly 21/21 · v430-plaza 36/36 · v440-lazy 26/26）+ 旧探针全回归、e2e-newyear 22/22 · e2e-login-restore 5/5 · e2e-local-archive 19/19、perf-mobile boot 285ms / dockReady 709ms / 长任务 113ms / 59.7fps / jank 1%、线上两域名复核 32/32、GitHub main rawcheck 12/12。
 - **完整总结**：`dist/autoloop/FINAL-v4.md`（下载表、5 件大事逐项说明、7 版本时间线、验证数据、铁律核对、下一步建议）。
+
+## v4.6.17（V4-20 📱 手机抽屉「通知中心」少退一步）
+
+- **用户可感知的修复**：从手机左侧抽屉点「通知中心」，现在先收起抽屉再打开通知；关闭通知直接回到聊天页，不再退回抽屉多退一步。顶栏铃铛、通知列表、已读和清空操作不变。
+- **代码**：只改 `public/app.js` 的 `bindNotifyUI()`：`#btnNotifySide` 从直接绑定 `openNotify` 改为 `() => { closeDrawers(); openNotify(); }`。零新接口、零新定时器、零服务端行为改动、不多写数据库；液态玻璃与首屏资源清单不变。
+- **现状巡检**：390×844 冷启动巡检其余 11 个抽屉入口全部可打开；通知入口确认存在 `sideOpen:true`，本版针对性修复，没有动等待用户拍板的 V4-13 两项。
+- **手机证据**：`.testdata/probe-v4617-notifydrawer.cjs` **12/12**（390×844 浅色 / 360×640 深色；收抽屉、通知完整打开、关闭回聊天、顶栏铃铛回归、0 pageerror）；截图与 JSON 在 `dist/v4.6.17-test-evidence/`。
+- **回归**：v4616 41/41 · v4615 38/38 · v4614 35/35 · v4613 30/30 · v4612 35/35 · v440 26/26 · e2e-newyear 22/22 · e2e-local-archive 19/19 · e2e-login-restore 5/5；`perf-mobile --label=v4617`：boot 249ms / dock 587ms / 60.3fps / jank 0% / idle longTasks 0 / pageErrors []。
+- **审计**：`node scripts/audit-v36.cjs` **279/279**；`--release` **297/297**。
+- **APK**：versionCode 109 / versionName 4.6.17，签名证书 SHA-256 仍为 `a913bcc9…de29d`；full 155,507,450B，sha256 `c3e7e56cc32fa346623fc19225d3a6405cf7d96571df43d3166977acc60f8bbb`，CDN `https://aka.doubaocdn.com/s/2jvyaGzOrM`；lite 26,346,531B，sha256 `d04e4f8416d2500035bc1fe83a67f50c44eb2059b346087185805225586dc334`，CDN `https://aka.doubaocdn.com/s/e8LMvR6rdv`。lite liboc 0 / full 4，CDN 下载哈希与本地一致。
+- **线上**：Altare 先备份 v4.6.16 四文件到 `dist/pre-release-online-backup/pre-v4617-live`，写入 app.js / index.html / update.json / server.js 后读回 sha 全一致并重启；两个域名线上复核 **16/16 ALL PASS**。
 
 ## v4.6.16（V4-19 📱 修复：冷启动前 3 秒左侧抽屉里的「岛屿大厅 / 时光邮筒 / 海面音景」点了没反应 · app.js 给三个 v34 入口加「冷启动护航」）
 

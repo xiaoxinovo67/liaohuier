@@ -46,7 +46,7 @@ const totpSetupChallenges = new Map();
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 
-const VERSION = '4.6.16';
+const VERSION = '4.6.17';
 const MAX_BODY = 64 * 1024;
 const MAX_FAVORITES = 100;
 const RECALL_WINDOW_MS = 2 * 60 * 1000;
