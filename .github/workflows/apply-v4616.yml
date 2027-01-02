@@ -1,0 +1,29 @@
+name: Apply v4.6.16 bundle
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v4616.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify bundle
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/cVN8UfVlvV" -o /tmp/site.tgz && break
+            echo "curl attempt $i failed, retrying..."
+            sleep 3
+          done
+          test -s /tmp/site.tgz
+          echo "78e216fd62d059df0e6a69cb4ff26492d9224b156a8f4bc1a34043f6f501c285  /tmp/site.tgz" | sha256sum -c -
+          tar -xzf /tmp/site.tgz -C .
+      - name: Commit synced source
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add -A
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v4.6.16（V4-19 修复：冷启动前 3 秒抽屉里的 岛屿大厅/时光邮筒/海面音景 点了没反应）" && git push; fi
