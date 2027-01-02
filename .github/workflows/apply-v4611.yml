@@ -1,0 +1,29 @@
+name: Apply v4.6.11 bundle
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v4611.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify bundle
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            curl -fsSL --http1.1 --connect-timeout 20 --retry 3 --retry-delay 2 "https://aka.doubaocdn.com/s/CTzqithUly" -o /tmp/site.tgz && break
+            echo "curl attempt $i failed, retrying..."
+            sleep 3
+          done
+          test -s /tmp/site.tgz
+          echo "66d40bb771f9b5458688748627c4005a2c8a2cf785e0487c2659dc5e4ed6ddf5  /tmp/site.tgz" | sha256sum -c -
+          tar -xzf /tmp/site.tgz -C .
+      - name: Commit synced source
+        run: |
+          git config user.name "xiaoxinovo67"
+          git config user.email "2491079990@qq.com"
+          git add -A
+          if git diff --cached --quiet; then echo "already up to date"; else git commit -m "release: xinyu v4.6.11（V4-14 修复：游戏厅「语音厅」入口卡丢样式 —— .og-voice-* 挪回 games-online.css）" && git push; fi
